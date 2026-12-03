@@ -275,7 +275,7 @@ export function makeChatSessions(n: number, seed = 19): ChatSession[] {
           role: "assistant",
           at: "14:02",
           text: ANSWER_MD,
-          model: "claude-opus-5-5",
+          model: "example-model",
           seconds: 18 + Math.floor(r() * 40),
           state: "done",
           steps: [

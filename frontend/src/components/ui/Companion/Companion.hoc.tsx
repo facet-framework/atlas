@@ -476,7 +476,7 @@ function sendStyle(ready: boolean): CSSProperties {
     border: `1px solid ${ready ? color.signal : color.line2}`,
     borderRadius: 0,
     background: ready ? color.signal : color.paper,
-    color: ready ? "#ffffff" : color.faint,
+    color: ready ? "var(--t-signal-ink)" : color.faint,
     fontFamily: font.sans,
     fontSize: fontSize.body,
     cursor: "pointer",

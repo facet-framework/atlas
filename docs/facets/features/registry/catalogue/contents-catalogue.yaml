@@ -5,6 +5,11 @@ intent:
   summary: Browse categories of registry content from one catalogue.
 contract:
   scenarios:
+    - id: search-a-workspace
+      statement: |
+        Given a workspace composed of product registries with distinct record IDs
+        When a reader opens Atlas from the workspace
+        Then the Atlas application shows records and source anchors from the member registries
     - id: contents-catalogue
       statement: |
         Given a loaded registry
@@ -22,6 +27,8 @@ lineage:
   created_at: '2026-11-20'
 verification:
   unit_tests:
+    - id: backend/server/workspace_test.go::TestWorkspaceCorpusIncludesProducts
+      proves: [search-a-workspace]
     - id: frontend/src/screens/contents/contents.spec.tsx::keeps the matrix head docked under the view bar, with no row showing between them
       proves:
         - knowledge-matrix-head

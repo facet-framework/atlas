@@ -914,9 +914,7 @@
   border-width: 1px;
   border-radius: var(--t-r-ctl);
   font-weight: 600;
-  box-shadow:
-    0 1px 2px rgb(0 0 0 / 0.18),
-    0 4px 12px rgb(0 0 0 / 0.12);
+  box-shadow: var(--t-shadow-2);
 }
 .t-a-city3d[data-labels="pin"] .t-a-city3d__label:not(.t-a-city3d__label--district)::before {
   top: 100%;

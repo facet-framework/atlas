@@ -14,13 +14,13 @@ export const panel = {
 export const cell = {
   padding: "10px 16px",
   textAlign: "left",
-  borderBottom: "1px solid var(--t-line, #ddd)",
+  borderBottom: "1px solid var(--t-line)",
   whiteSpace: "nowrap",
 };
 export const control = {
   padding: "9px 12px",
   marginLeft: 8,
-  border: "1px solid var(--t-line-strong, #ccc)",
+  border: "1px solid var(--t-line-strong)",
   borderRadius: 8,
   background: "var(--t-surface, white)",
   color: "inherit",
@@ -29,7 +29,7 @@ export const control = {
 export const action = {
   padding: "10px 16px",
   borderRadius: 8,
-  background: "var(--t-signal, #3a5ce0)",
+  background: "var(--t-signal)",
   color: "var(--t-signal-ink, white)",
   justifySelf: "start",
   cursor: "pointer",

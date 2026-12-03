@@ -104,6 +104,19 @@ func (s *Server) source(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	rel := strings.TrimSpace(r.URL.Query().Get("path"))
+	if len(s.Products) > 0 {
+		product, path, _ := strings.Cut(rel, "/")
+		for _, member := range s.Products {
+			if member.Product == product {
+				result := (&Server{Registry: member.Registry}).readSource(path)
+				result.Path = rel
+				writeJSON(w, result)
+				return
+			}
+		}
+		writeJSON(w, sourceResponse{Path: rel, State: sourceInvalid})
+		return
+	}
 	writeJSON(w, s.readSource(rel))
 }
 

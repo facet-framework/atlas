@@ -1372,7 +1372,7 @@ describe("Palette", () => {
             key: "plugin:notes",
             label: "Notes",
             kind: "Notes-Page",
-            items: [{ key: "w", icon: "plug", glyph: "W", title: "Startseite" }],
+            items: [{ key: "w", icon: "plug", glyph: "W", title: "Home" }],
           },
         ]}
       />,
@@ -1383,9 +1383,7 @@ describe("Palette", () => {
     expect(screen.getByRole("option", { name: /^src\/a\.ts:3/ })).toHaveAccessibleDescription(
       "Anchor",
     );
-    expect(screen.getByRole("option", { name: /^Start/ })).toHaveAccessibleDescription(
-      "Notes-Page",
-    );
+    expect(screen.getByRole("option", { name: /^Home/ })).toHaveAccessibleDescription("Notes-Page");
     // A plugin's kind draws the character it chose instead of an icon.
     expect(marks[1]).toHaveTextContent("W");
     expect(marks[1].querySelector("svg")).toBeNull();

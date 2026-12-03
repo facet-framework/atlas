@@ -45,7 +45,7 @@ export function renderReport(h, report) {
               style: {
                 whiteSpace: "pre-wrap",
                 overflowWrap: "anywhere",
-                background: "var(--t-sunken, #f5f5f5)",
+                background: "var(--t-sunken)",
                 padding: 12,
                 borderRadius: 6,
                 marginTop: 12,
@@ -105,7 +105,7 @@ export function renderTable(h, decision) {
                   scope: "col",
                   style: {
                     ...cell,
-                    color: "var(--t-muted, #555)",
+                    color: "var(--t-muted)",
                     fontSize: 13,
                   },
                 },
