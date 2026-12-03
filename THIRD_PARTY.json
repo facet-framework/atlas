@@ -526,16 +526,16 @@
     {
       "ecosystem": "Go",
       "name": "github.com/facet-framework/core",
-      "version": "v0.1.0-rc.5",
+      "version": "v0.1.0-rc.6",
       "license": "Apache-2.0",
       "role": "compiled in the backend build",
       "license_files": [
         {
-          "path": "THIRD_PARTY_LICENSES/go/github.com%2Ffacet-framework%2Fcore@v0.1.0-rc.5/NOTICE",
+          "path": "THIRD_PARTY_LICENSES/go/github.com%2Ffacet-framework%2Fcore@v0.1.0-rc.6/NOTICE",
           "sha256": "b0ef2c6d06db3dfe0467aae571247b1c58a521fb387b68a119002916da6eb493"
         },
         {
-          "path": "THIRD_PARTY_LICENSES/go/github.com%2Ffacet-framework%2Fcore@v0.1.0-rc.5/LICENSE",
+          "path": "THIRD_PARTY_LICENSES/go/github.com%2Ffacet-framework%2Fcore@v0.1.0-rc.6/LICENSE",
           "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30"
         }
       ]
@@ -638,6 +638,19 @@
         {
           "path": "THIRD_PARTY_LICENSES/go/github.com%2Fyuin%2Fgoldmark@v1.8.7/LICENSE",
           "sha256": "c1d6f653c38c80294dc7994647ba0dcc508ce64a86996303c804efa2f7982bff"
+        }
+      ]
+    },
+    {
+      "ecosystem": "Go",
+      "name": "mvdan.cc/sh/v3",
+      "version": "v3.12.0",
+      "license": "BSD-3-Clause",
+      "role": "compiled in the backend build",
+      "license_files": [
+        {
+          "path": "THIRD_PARTY_LICENSES/go/mvdan.cc%2Fsh%2Fv3@v3.12.0/LICENSE",
+          "sha256": "ce63850f77649f00d1394045e2794ffb09a5596beabac51c9548edd958845d7c"
         }
       ]
     }

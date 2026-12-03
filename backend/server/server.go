@@ -28,6 +28,7 @@ const RepoStatePath = "/api/repo/state"
 
 // Server serves the Atlas reader over one registry.
 type Server struct {
+	Products []facet.ProductRegistry
 	Registry facet.Registry
 	// Assets is the built reader. Nil serves the built-in bundle.
 	Assets fs.FS
@@ -188,7 +189,14 @@ func (s *Server) streamCorpus(w http.ResponseWriter, r *http.Request) {
 		return true
 	}
 
-	corpus, err := Build(s.Registry, func(status Status) { send("status", status) })
+	report := func(status Status) { send("status", status) }
+	var corpus *Corpus
+	var err error
+	if len(s.Products) > 0 {
+		corpus, err = buildWorkspace(s.Registry.Root, s.Products, report)
+	} else {
+		corpus, err = Build(s.Registry, report)
+	}
 	if err != nil {
 		send("failed", map[string]string{"message": err.Error()})
 		return

@@ -106,12 +106,52 @@ address that opens is the address to share.`,
 			if err != nil {
 				return err
 			}
-			reg, err := cfg.Select(registry)
+			reg, err := cfg.Select("")
 			if err != nil {
 				return err
 			}
-			if !reg.Adopted() {
-				return fmt.Errorf("this project has no FACET records under %s — add records there or use --root to select a project with records", reg.Rel(reg.RecordsDir))
+			root := reg.Root
+			var registryLabel, others string
+			var handler http.Handler
+			var companion *server.Companion
+			combined := len(cfg.Workspace) > 0 && registry == ""
+			if len(cfg.Workspace) > 0 {
+				products, err := cfg.WorkspaceRegistries()
+				if err != nil {
+					return err
+				}
+				if combined {
+					reader := newUIServer(reg, nil, "")
+					reader.Products = products
+					defer reader.StopPlugins()
+					handler = reader.Handler()
+				} else {
+					for _, p := range products {
+						if p.Product == registry {
+							reg, registryLabel = p.Registry, p.Product
+							break
+						}
+					}
+					if registryLabel == "" {
+						return fmt.Errorf("unknown workspace product %q", registry)
+					}
+				}
+			} else {
+				reg, err = cfg.Select(registry)
+				if err != nil {
+					return err
+				}
+				registryLabel, others = reg.Name, otherRegistries(cfg, reg.Name)
+			}
+			if !combined {
+				if !reg.Adopted() {
+					return fmt.Errorf("this project has no FACET records under %s — add records there or use --root to select a project with records", reg.Rel(reg.RecordsDir))
+				}
+				root = reg.Root
+				companion = newCompanion(root, companionModel, companionBin)
+				reader := newUIServer(reg, companion, testReport)
+				defer reader.StopPlugins()
+				handler = reader.Handler()
 			}
 
 			if record != "" && !recordIDRe.MatchString(record) {
@@ -127,14 +167,18 @@ address that opens is the address to share.`,
 			// that opens is the address that can be shared.
 			address := fmt.Sprintf("http://%s/", listener.Addr().String())
 			if record != "" {
-				address += "#" + record
+				if combined {
+					address += "record/" + record
+				} else {
+					address += "#" + record
+				}
 			}
 			fmt.Fprintln(cmd.OutOrStdout(), "FACET Atlas:", address)
-			fmt.Fprintln(cmd.OutOrStdout(), "Reading:    ", reg.Root)
-			if reg.Name != "" {
-				fmt.Fprintln(cmd.OutOrStdout(), "Registry:   ", reg.Name)
+			fmt.Fprintln(cmd.OutOrStdout(), "Reading:    ", root)
+			if registryLabel != "" {
+				fmt.Fprintln(cmd.OutOrStdout(), "Registry:   ", registryLabel)
 			}
-			if others := otherRegistries(cfg, reg.Name); others != "" {
+			if others != "" {
 				fmt.Fprintln(cmd.OutOrStdout(), "Not shown:  ", others)
 			}
 			if record != "" {
@@ -146,19 +190,13 @@ address that opens is the address to share.`,
 				openBrowser(address)
 			}
 
-			companion := newCompanion(reg.Root, companionModel, companionBin)
-			if err := companion.Available(); err != nil {
-				// Not fatal: the reader is worth opening without it, and the
-				// window says so itself rather than failing on the first question.
-				fmt.Fprintln(cmd.OutOrStdout(), "Companion:   unavailable —", err)
+			if companion != nil {
+				if err := companion.Available(); err != nil {
+					fmt.Fprintln(cmd.OutOrStdout(), "Companion:   unavailable —", err)
+				}
 			}
-
-			reader := newUIServer(reg, companion, testReport)
-
-			defer reader.StopPlugins()
-
 			server := &http.Server{
-				Handler: reader.Handler(),
+				Handler: handler,
 				// No write timeout: the corpus stream stays open for as long as
 				// the page is being read, and a deadline would cut it off
 				// mid-scan on a large repository.

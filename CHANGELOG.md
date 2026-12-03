@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.0-rc.6
+
+- Run `facet ui` from a workspace with member checkouts declared in `.facetrc.yaml` to search their records together in Atlas. Record details link to source code in the member checkout.
+- Use `--registry <product>` to open a single workspace member.
+- Atlas is built with FACET Core 0.1.0-rc.6.
+
 ## 0.1.0-rc.5
 
 Fifth release candidate: bug fixes and deviations in the product city.
