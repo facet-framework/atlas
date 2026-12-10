@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { germanLabel } from "@/i18n/testing-labels.spec-support";
 import { screen, within, fireEvent } from "@testing-library/react";
 import { chooseOption, renderInEnglish as render, renderInEnglish } from "../testing";
@@ -131,6 +133,26 @@ describe("markdown", () => {
     expect(onCopyCode).toHaveBeenCalledWith(expect.stringContaining("FACET_STRICT_DEPS=1"));
     await user().click(screen.getByRole("link", { name: "Target" }));
     expect(onLink).toHaveBeenCalledWith("atlas:record/x");
+  });
+
+  it("draws an answer table with square corners and header cells inset like its body cells", () => {
+    render(<Markdown source={ANSWER_SAMPLE} />);
+    const table = screen.getByRole("table");
+    // The precondition: the rules below style this table and its header cells.
+    expect(table.parentElement).toHaveClass("t-d-md__table");
+    expect(within(table).getAllByRole("columnheader").length).toBeGreaterThan(0);
+    const css = readFileSync(join(__dirname, "..", "styles", "plugins.css"), "utf8");
+    const rule = (sel: string) =>
+      new RegExp(`\\n${sel.replace(/\./g, "\\.")} \\{([^}]*)\\}`).exec(css)?.[1];
+    expect(rule(".t-d-md__table")).toBeDefined();
+    expect(rule(".t-d-md__table")).not.toMatch(/border-radius/);
+    // A border, not an inset shadow, so the header cells cannot cover the outline.
+    expect(rule(".t-d-md__table")).toMatch(
+      /border: var\(--t-size-hairline\) solid var\(--t-border-default\);/,
+    );
+    expect(rule(".t-d-md__table")).toMatch(/background: var\(--t-bg-surface\);/);
+    expect(rule(".t-d-md__table tbody tr:last-child td")).toMatch(/border-block-end: 0;/);
+    expect(rule(".t-d-md__table th")).toMatch(/padding: var\(--t-space-sm\) var\(--t-space-lg\);/);
   });
 
   it("renders inline marks without callbacks", () => {
@@ -902,7 +924,7 @@ describe("Ask Atlas", () => {
     rerender(
       <ChatTurn turn={{ ...a, answer: { ...a.answer!, model: undefined, seconds: undefined } }} />,
     );
-    for (const n of ["Copy", "Markdown", "Sources", "Ask again"])
+    for (const n of ["Copy", "Copy turn", "Sources", "Ask again"])
       fireEvent.click(screen.getByRole("button", { name: n }));
     fireEvent.click(screen.getByRole("button", { name: /scripts/ }));
     rerender(<ChatTurn turn={{ id: "q", question: "question only", at: "1" }} />);
@@ -1095,7 +1117,7 @@ describe("Ask Atlas", () => {
     expect(on.onContinue).toHaveBeenCalledWith("t2");
     await user().click(screen.getAllByRole("button", { name: /Reading trail/ })[0]);
     expect(on.onToggleTrail).toHaveBeenCalledWith("t1");
-    await user().click(screen.getByRole("button", { name: "Markdown" }));
+    await user().click(screen.getByRole("button", { name: "Copy turn" }));
     expect(on.onCopy).toHaveBeenCalledWith("t1", "markdown");
     await user().click(screen.getByRole("button", { name: "Ask again" }));
     expect(on.onRetry).toHaveBeenCalledWith("t1");

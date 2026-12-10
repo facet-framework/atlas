@@ -1,0 +1,436 @@
+[
+  {
+    "name": "extension patterns leave images out",
+    "files": {
+      ".facetignore": "*.png\n*.jpg\n",
+      "logo.png": "",
+      "assets/photo.jpg": "",
+      "assets/diagram.svg": "",
+      "src/app.js": ""
+    },
+    "expected": [
+      ".facetignore",
+      ".facetrc.yaml",
+      "assets/diagram.svg",
+      "docs/facets/features/demo.yaml",
+      "src/app.js"
+    ]
+  },
+  {
+    "name": "negation re-includes a file",
+    "files": {
+      ".facetignore": "*.png\n!keep.png\n",
+      "keep.png": "",
+      "drop.png": "",
+      "nested/keep.png": "",
+      "nested/drop.png": ""
+    },
+    "expected": [
+      ".facetignore",
+      ".facetrc.yaml",
+      "docs/facets/features/demo.yaml",
+      "keep.png",
+      "nested/keep.png"
+    ]
+  },
+  {
+    "name": "negation cannot re-include below an ignored directory",
+    "files": {
+      ".facetignore": "assets/\n!assets/logo.png\n",
+      "assets/logo.png": "",
+      "assets/icons/a.png": "",
+      "src/assets.js": ""
+    },
+    "expected": [
+      ".facetignore",
+      ".facetrc.yaml",
+      "docs/facets/features/demo.yaml",
+      "src/assets.js"
+    ]
+  },
+  {
+    "name": "directory patterns match directories only",
+    "files": {
+      ".facetignore": "build/\n*.d/\n",
+      "build/out.js": "",
+      "src/build/inner.js": "",
+      "lib/build": "",
+      "x.d": "",
+      "y.d/z.js": ""
+    },
+    "expected": [
+      ".facetignore",
+      ".facetrc.yaml",
+      "docs/facets/features/demo.yaml",
+      "lib/build",
+      "x.d"
+    ]
+  },
+  {
+    "name": "anchored patterns match from the ignore file's directory",
+    "files": {
+      ".facetignore": "/out\n/top.txt\n/gen*\n",
+      "out/a.js": "",
+      "src/out/b.js": "",
+      "top.txt": "",
+      "src/top.txt": "",
+      "generated.js": "",
+      "gen/deep/file.js": "",
+      "src/gen.js": ""
+    },
+    "expected": [
+      ".facetignore",
+      ".facetrc.yaml",
+      "docs/facets/features/demo.yaml",
+      "src/gen.js",
+      "src/out/b.js",
+      "src/top.txt"
+    ]
+  },
+  {
+    "name": "unanchored path patterns match from the ignore file's directory",
+    "files": {
+      ".facetignore": "lib/x.js\ndocs/*.md\n",
+      "lib/x.js": "",
+      "src/lib/x.js": "",
+      "docs/a.md": "",
+      "docs/deep/b.md": "",
+      "src/docs/c.md": ""
+    },
+    "expected": [
+      ".facetignore",
+      ".facetrc.yaml",
+      "docs/deep/b.md",
+      "docs/facets/features/demo.yaml",
+      "src/docs/c.md",
+      "src/lib/x.js"
+    ]
+  },
+  {
+    "name": "globs, character classes and single-character wildcards",
+    "files": {
+      ".facetignore": "*.min.js\n?.txt\n[ab].md\n[!c].log\nfile[0-9].txt\n[^z]z.csv\n",
+      "app.min.js": "",
+      "app.js": "",
+      "a.txt": "",
+      "ab.txt": "",
+      "a.md": "",
+      "c.md": "",
+      "c.log": "",
+      "d.log": "",
+      "file1.txt": "",
+      "fileX.txt": "",
+      "az.csv": "",
+      "zz.csv": ""
+    },
+    "expected": [
+      ".facetignore",
+      ".facetrc.yaml",
+      "ab.txt",
+      "app.js",
+      "c.log",
+      "c.md",
+      "docs/facets/features/demo.yaml",
+      "fileX.txt",
+      "zz.csv"
+    ]
+  },
+  {
+    "name": "double-star patterns",
+    "files": {
+      ".facetignore": "**/fixtures\ndocs/**/*.png\na/**/b\n**/*.snap\nlogs/**\n",
+      "fixtures/one.json": "",
+      "test/fixtures/two.json": "",
+      "docs/top.png": "",
+      "docs/x/y/deep.png": "",
+      "docs/x/keep.md": "",
+      "a/b/file.js": "",
+      "a/m/n/b/file.js": "",
+      "a/m/c/file.js": "",
+      "ui/__snapshots__/view.snap": "",
+      "logs/today.log": "",
+      "src/logs/kept.log": ""
+    },
+    "expected": [
+      ".facetignore",
+      ".facetrc.yaml",
+      "a/m/c/file.js",
+      "docs/facets/features/demo.yaml",
+      "docs/x/keep.md",
+      "src/logs/kept.log"
+    ]
+  },
+  {
+    "name": "comments, blank lines, trailing spaces and escapes",
+    "files": {
+      ".facetignore": "# a comment\n\n   \nfoo.txt   \n\\#hash.txt\n\\!bang.txt\nspace\\ file.txt\nmy file.txt\n # not a comment\n",
+      "foo.txt": "",
+      "#hash.txt": "",
+      "!bang.txt": "",
+      "space file.txt": "",
+      "my file.txt": "",
+      "# a comment": "",
+      " # not a comment": "",
+      "kept.txt": ""
+    },
+    "expected": [
+      "# a comment",
+      ".facetignore",
+      ".facetrc.yaml",
+      "docs/facets/features/demo.yaml",
+      "kept.txt"
+    ]
+  },
+  {
+    "name": "nested ignore files apply to their own directory",
+    "files": {
+      ".facetignore": "*.tmp\n",
+      "sub/.facetignore": "*.txt\n!keep.txt\n/anchored.js\n",
+      "sub/a.txt": "",
+      "sub/keep.txt": "",
+      "sub/anchored.js": "",
+      "sub/deeper/anchored.js": "",
+      "sub/deeper/b.txt": "",
+      "sub/c.tmp": "",
+      "other/a.txt": ""
+    },
+    "expected": [
+      ".facetignore",
+      ".facetrc.yaml",
+      "docs/facets/features/demo.yaml",
+      "other/a.txt",
+      "sub/.facetignore",
+      "sub/deeper/anchored.js",
+      "sub/keep.txt"
+    ]
+  },
+  {
+    "name": ".facetignore decides over .ignore and .gitignore",
+    "files": {
+      ".gitignore": "*.log\n/dist\n",
+      ".ignore": "*.bak\n!keep.log\n",
+      ".facetignore": "!force.log\nimportant.bak\n",
+      "a.log": "",
+      "keep.log": "",
+      "force.log": "",
+      "x.bak": "",
+      "important.bak": "",
+      "dist/bundle.js": "",
+      "sub/.gitignore": "!a.log\n",
+      "sub/a.log": "",
+      "sub/b.log": ""
+    },
+    "expected": [
+      ".facetignore",
+      ".facetrc.yaml",
+      ".gitignore",
+      ".ignore",
+      "docs/facets/features/demo.yaml",
+      "force.log",
+      "keep.log",
+      "sub/.gitignore",
+      "sub/a.log"
+    ]
+  },
+  {
+    "name": "a deeper .gitignore does not override a root .facetignore",
+    "files": {
+      ".facetignore": "*.png\n",
+      "sub/.gitignore": "!*.png\n",
+      "sub/a.png": "",
+      "sub/a.js": ""
+    },
+    "expected": [
+      ".facetignore",
+      ".facetrc.yaml",
+      "docs/facets/features/demo.yaml",
+      "sub/.gitignore",
+      "sub/a.js"
+    ]
+  },
+  {
+    "name": "submodule paths in .gitmodules skip directories",
+    "files": {
+      ".gitmodules": "[submodule \"vendor/sub\"]\n\tpath = vendor/sub\n\turl = https://example.invalid/sub.git\n",
+      "vendor/sub/file.js": "",
+      "vendor/own.js": ""
+    },
+    "expected": [
+      ".facetrc.yaml",
+      ".gitmodules",
+      "docs/facets/features/demo.yaml",
+      "vendor/own.js"
+    ]
+  },
+  {
+    "name": "carriage returns",
+    "files": {
+      ".facetignore": "a.txt\r\nb.txt\r\nc.txt\rd.txt\ne.txt\n",
+      "a.txt": "",
+      "b.txt": "",
+      "c.txt": "",
+      "d.txt": "",
+      "e.txt": "",
+      "f.txt": ""
+    },
+    "expected": [
+      ".facetignore",
+      ".facetrc.yaml",
+      "c.txt",
+      "d.txt",
+      "docs/facets/features/demo.yaml",
+      "f.txt"
+    ]
+  },
+  {
+    "name": "hidden directories are walked",
+    "files": {
+      ".facetignore": ".cache/\n",
+      ".github/workflows/ci.yml": "",
+      ".cache/blob": "",
+      ".hidden": ""
+    },
+    "expected": [
+      ".facetignore",
+      ".facetrc.yaml",
+      ".github/workflows/ci.yml",
+      ".hidden",
+      "docs/facets/features/demo.yaml"
+    ]
+  },
+  {
+    "name": "non-ASCII names and ranges",
+    "files": {
+      ".facetignore": "ç*.txt\n[à-è].md\nbild-é.png\n",
+      "çava.txt": "",
+      "cava.txt": "",
+      "á.md": "",
+      "è.md": "",
+      "é.md": "",
+      "bild-é.png": "",
+      "bild-e.png": ""
+    },
+    "expected": [
+      ".facetignore",
+      ".facetrc.yaml",
+      "bild-e.png",
+      "cava.txt",
+      "docs/facets/features/demo.yaml",
+      "é.md"
+    ]
+  },
+  {
+    "name": "matching is case-sensitive",
+    "files": {
+      ".facetignore": "*.PNG\n",
+      "a.png": "",
+      "b.PNG": ""
+    },
+    "expected": [
+      ".facetignore",
+      ".facetrc.yaml",
+      "a.png",
+      "docs/facets/features/demo.yaml"
+    ]
+  },
+  {
+    "name": "an ignore file can ignore itself and the records directory",
+    "files": {
+      ".facetignore": ".facetignore\ndocs/\n",
+      "src/a.js": ""
+    },
+    "expected": [
+      ".facetrc.yaml",
+      "src/a.js"
+    ]
+  },
+  {
+    "name": "a lone star-star ignores everything below its directory",
+    "files": {
+      "generated/.facetignore": "**\n",
+      "generated/a.js": "",
+      "generated/deep/b.js": "",
+      "src/c.js": ""
+    },
+    "expected": [
+      ".facetrc.yaml",
+      "docs/facets/features/demo.yaml",
+      "src/c.js"
+    ]
+  },
+  {
+    "name": "invalid lines are skipped",
+    "files": {
+      ".facetignore": "!\n/\n** x\na/**b\nvalid.txt\n",
+      "valid.txt": "",
+      "a/xb": "",
+      "x": "",
+      "other.txt": ""
+    },
+    "expected": [
+      ".facetignore",
+      ".facetrc.yaml",
+      "a/xb",
+      "docs/facets/features/demo.yaml",
+      "other.txt",
+      "x"
+    ]
+  },
+  {
+    "name": "negated directories",
+    "files": {
+      ".facetignore": "*/\n!src/\n",
+      "src/a.js": "",
+      "lib/b.js": "",
+      "root.js": ""
+    },
+    "expected": [
+      ".facetignore",
+      ".facetrc.yaml",
+      "root.js",
+      "src/a.js"
+    ]
+  },
+  {
+    "name": "a root .facetignore does not reach into a source root",
+    "sources": [
+      "src"
+    ],
+    "files": {
+      ".facetignore": "*.png\n",
+      "src/.facetignore": "*.gif\n",
+      "src/a.png": "",
+      "src/b.gif": "",
+      "src/c.js": "",
+      "other/d.js": "",
+      "top.png": ""
+    },
+    "expected": [
+      "src/.facetignore",
+      "src/a.png",
+      "src/c.js"
+    ]
+  },
+  {
+    "name": "several source roots",
+    "sources": [
+      "app",
+      "lib/core"
+    ],
+    "files": {
+      "app/.gitignore": "dist/\n",
+      "app/dist/x.js": "",
+      "app/main.js": "",
+      "lib/core/.facetignore": "*.bin\n",
+      "lib/core/blob.bin": "",
+      "lib/core/core.js": "",
+      "lib/other.js": ""
+    },
+    "expected": [
+      "app/.gitignore",
+      "app/main.js",
+      "lib/core/.facetignore",
+      "lib/core/core.js"
+    ]
+  }
+]

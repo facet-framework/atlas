@@ -50,7 +50,7 @@ func validDestinations(destinations []navigation.Destination) bool {
 	return true
 }
 
-func (s *Server) navigate(ctx context.Context, question, screenID string, send func(CompanionStep) bool) {
+func (s *Server) navigate(ctx context.Context, model, question, screenID string, send func(CompanionStep) bool) {
 	entry, ok := s.screenStore().get(screenID)
 	if !ok || len(entry.Destinations) == 0 {
 		send(CompanionStep{Kind: "failed", Text: "Atlas could not attach its navigation catalogue. Try again."})
@@ -61,10 +61,10 @@ func (s *Server) navigate(ctx context.Context, question, screenID string, send f
 		send(CompanionStep{Kind: "failed", Text: "Atlas navigation needs Codex CLI on PATH."})
 		return
 	}
-	if !send(CompanionStep{Kind: "status", Model: navigation.Model}) {
+	if !send(CompanionStep{Kind: "status", Model: model}) {
 		return
 	}
-	result, err := navigation.Ask(ctx, bin, question, entry.Page, entry.Markdown, entry.Destinations)
+	result, err := navigation.Ask(ctx, bin, model, question, entry.Page, entry.Markdown, entry.Destinations)
 	if err != nil {
 		send(CompanionStep{Kind: "failed", Text: err.Error()})
 		return
@@ -72,7 +72,7 @@ func (s *Server) navigate(ctx context.Context, question, screenID string, send f
 	if !send(CompanionStep{Kind: "text", Text: result.Text}) {
 		return
 	}
-	send(CompanionStep{Kind: "done", Target: result.Destination, Model: navigation.Model})
+	send(CompanionStep{Kind: "done", Target: result.Destination, Model: model})
 }
 
 const claudeNavigationTool = "mcp__atlas_navigation__atlas_route"

@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.1.0-rc.8
+
+Eighth release candidate: Atlas behind a reverse proxy, Terra and Sol in Ask Atlas, browser extension settings.
+
+- `atlas.trusted_origins` in `.facetrc.yaml` and the repeatable `--trusted-origin` flag name exact origins, such as `https://atlas.vpn.example.com`, under which a reverse proxy publishes Atlas. A request whose `Host` names such an origin reaches the reader on any listener. That origin counts as the reader's own in the `Origin` and `Referer` checks when the `Host` names it or is one Atlas accepts on its own, such as the upstream address nginx sends by default. Event streams carry `X-Accel-Buffering: no`. Entries with user info, a path, a query, a fragment or a wildcard stop `facet ui`. `X-Forwarded-*` and `Forwarded` are ignored, and `facet ui --global` refuses the flag. Atlas prints each trusted origin and a warning when it starts.
+- `GET` and `HEAD /healthz` answer `200` with `ok` for any `Host` and `Origin`, for proxies, load balancers and container orchestrators. The answer names nothing about the repository or the configuration.
+- With the Codex CLI installed and signed in, Ask offers the models Terra and Sol beside Luna. A question asked with any of them runs as a Codex turn with that model; Claude Code is not started for it.
+- Tables in Ask Atlas answers have square corners and one outline around header and body, and their header cells are inset like the body cells.
+- Under an Ask Atlas answer, "Copy turn" copies the question, the answer and its jump targets as Markdown.
+- The browser extension's settings page lists the granted GitHub repositories and GitLab projects and shows the saved limits.
+- The extension's download limit per snapshot is a setting from 16 to 256 MiB (default 64 MiB) and applies the next time a repository loads. A repository past the limit fails with a message that names the setting and its maximum. The reader receives up to 384 MiB of snapshot text, also with a base comparison; a longer snapshot fails with a message that names the setting. Saved settings keep their values.
+- The browser extension applies `.facetignore`, `.gitignore`, `.ignore` and `.gitmodules` on GitHub and GitLab before it downloads a snapshot, with the same rules as the source scan. Ignored files, such as images, count against neither the file limit nor the download limit and are neither downloaded nor kept in the session cache. A repository past a limit fails with a message that names the files, and on GitHub their size, in scope after `.facetignore`. The repository archive is used only when it carries no more content outside the scope than in it.
+
 ## 0.1.0-rc.7
 
 Seventh release candidate: the FACET design system, scenario source review, a global workspace catalogue, a product city with towers, and decision tables and processes you can read, link and render.

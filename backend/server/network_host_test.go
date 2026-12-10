@@ -26,7 +26,7 @@ func TestNetworkReaderAdmitsItsOwnAddressAndRefusesForeignHostNames(t *testing.T
 			req := httptest.NewRequest(http.MethodGet, "http://"+tc.host+"/", nil)
 			req = req.WithContext(context.WithValue(req.Context(), http.LocalAddrContextKey, local))
 			rec := httptest.NewRecorder()
-			readerHostOnly(tc.listen, ok).ServeHTTP(rec, req)
+			readerHostOnly(tc.listen, nil, ok).ServeHTTP(rec, req)
 			if rec.Code != tc.want {
 				t.Fatalf("status = %d, want %d", rec.Code, tc.want)
 			}

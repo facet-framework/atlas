@@ -2,13 +2,19 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { fetchRead, rateLimitError } from "../repository/network.mjs";
 import { boundedBytes } from "../repository/bounded-bytes.mjs";
-import { readerSettings, validateMaxFiles } from "../extension/settings.mjs";
+import {
+  readerSettings,
+  validateMaxDownloadMiB,
+  validateMaxFiles,
+} from "../extension/settings.mjs";
 import { trustedSession } from "../extension/session-storage.mjs";
 import { authAlarms } from "../extension/auth-alarms.mjs";
 import { instantiateScanner } from "../runtime/wasm-loader.mjs";
 import { startNativeScan } from "../extension/reader/native-scan.mjs";
 import { repositoryTransfers } from "../repository/repository-transfer.mjs";
 import { readRepository } from "../repository/repository.mjs";
+import { snapshotText } from "../repository/repository-transfer.mjs";
+import { MAX_DOWNLOAD_LIMIT, SNAPSHOT_TEXT_LIMIT } from "../repository/limits.mjs";
 const turn = () => new Promise((r) => setImmediate(r));
 test("Trusted storage fails closed without a session area and restricts content-script access", async () => {
   await assert.rejects(trustedSession({}), /secure session storage/);
@@ -98,17 +104,51 @@ test("Settings persist file count and retention; malformed values cannot disable
     },
   };
   const settings = readerSettings(storage);
-  assert.equal((await settings.get()).maxFiles, 5000);
-  await settings.set({ maxFiles: 20000, retentionMinutes: 15 });
+  assert.deepEqual(await settings.get(), {
+    maxFiles: 5000,
+    maxDownloadMiB: 64,
+    retentionMinutes: 480,
+  });
+  await settings.set({ maxFiles: 20000, maxDownloadMiB: 256, retentionMinutes: 15 });
   assert.deepEqual(await readerSettings(storage).get(), {
     maxFiles: 20000,
+    maxDownloadMiB: 256,
     retentionMinutes: 15,
   });
   for (const value of [0, Infinity, NaN, 100001, 100.5])
     assert.throws(() => validateMaxFiles(value));
+  for (const value of [0, 15, 257, 1024, 64.5, NaN, "64"])
+    assert.throws(() => validateMaxDownloadMiB(value), /Download limit: .* between 16 and 256/);
+  assert.equal(validateMaxDownloadMiB(16), 16);
   await assert.rejects(
     settings.set({ maxFiles: 10000, retentionMinutes: 999 }),
   );
+  await assert.rejects(
+    settings.set({ maxFiles: 10000, maxDownloadMiB: 4096, retentionMinutes: 15 }),
+    /Download limit/,
+  );
+});
+test("Settings saved before the download limit existed keep their values and read the 64 MiB default", async () => {
+  const storage = {
+    get: async () => ({
+      "facet-reader-settings": { maxFiles: 20000, retentionMinutes: 60 },
+    }),
+  };
+  assert.deepEqual(await readerSettings(storage).get(), {
+    maxFiles: 20000,
+    maxDownloadMiB: 64,
+    retentionMinutes: 60,
+  });
+  const broken = {
+    get: async () => ({
+      "facet-reader-settings": { maxFiles: 20000, maxDownloadMiB: 99999, retentionMinutes: 60 },
+    }),
+  };
+  assert.deepEqual(await readerSettings(broken).get(), {
+    maxFiles: 20000,
+    maxDownloadMiB: 64,
+    retentionMinutes: 60,
+  });
 });
 test("Login alarms resume pending flows and recreate expiry after background restart", async () => {
   let state = { pending: { expiresAt: 100000, interval: 5 } },
@@ -315,4 +355,68 @@ test("A repository above 5000 files loads when the configured limit permits it",
     { maxFiles: 10000 },
   );
   assert.equal(result.timing.files, 5001);
+});
+
+// A repository of `size` bytes in one in-scope file beside its records,
+// served by a GitHub-shaped fetcher.
+function sizedRepository(size, { declared = size } = {}) {
+  const tree = [
+    { path: "docs/facets/a.yaml", type: "blob", sha: "rec", size: 8 },
+    { path: "src/big.bin", type: "blob", sha: "big", size: declared },
+  ];
+  return async (url) => {
+    if (url.includes("/trees/")) return Response.json({ tree });
+    if (url.includes("/commits/")) return Response.json({ sha: "fixed" });
+    if (url.endsWith("/src/big.bin")) return new Response(new Uint8Array(size));
+    if (url.includes("raw.githubusercontent.com")) return new Response("id: fixture");
+    return Response.json({ default_branch: "main" });
+  };
+}
+
+test("A repository above 64 MiB loads when the configured download limit permits it", async () => {
+  const fetcher = sizedRepository(65 * 1024 * 1024);
+  await assert.rejects(
+    readRepository({ provider: "github", repo: "org/repo" }, fetcher),
+    {
+      message:
+        "2 files with 65.0 MiB are in scope after .facetignore, more than the download limit of 64 MiB. Raise “Download limit per snapshot” in the FACET extension settings (at most 256 MiB).",
+    },
+  );
+  const result = await readRepository(
+    { provider: "github", repo: "org/repo" },
+    fetcher,
+    () => {},
+    { maxDownloadMiB: 128 },
+  );
+  assert.equal(result.timing.files, 2);
+  assert.ok(result.timing.bytes > 65 * 1024 * 1024);
+});
+
+test("A body past the download limit stops with the message naming the setting, also when the tree understates it", async () => {
+  // The tree claims a small file, so only the streamed body reveals the size.
+  const fetcher = sizedRepository(17 * 1024 * 1024, { declared: 10 });
+  await assert.rejects(
+    readRepository({ provider: "github", repo: "org/repo" }, fetcher, () => {}, {
+      maxDownloadMiB: 16,
+    }),
+    /download limit of 16 MiB\. Raise “Download limit per snapshot”/,
+  );
+  await assert.rejects(
+    readRepository({ provider: "github", repo: "org/repo" }, fetcher, () => {}, {
+      maxDownloadMiB: 1024,
+    }),
+    /Download limit: enter a whole number of MiB between 16 and 256/,
+  );
+});
+
+test("The snapshot text stays below the string limit of the browser and names the setting past it", () => {
+  assert.ok(SNAPSHOT_TEXT_LIMIT >= MAX_DOWNLOAD_LIMIT * 1.5);
+  assert.ok(SNAPSHOT_TEXT_LIMIT < 2 ** 29 - 24);
+  assert.equal(snapshotText({ files: { a: "b" } }), '{"files":{"a":"b"}}');
+  assert.throws(() => snapshotText({ files: { a: "x".repeat(1024 * 1024) } }, 1024 * 1024), {
+    message:
+      "The snapshot exceeds the transfer limit of 1 MiB. Lower “Download limit per snapshot” in the FACET extension settings or compare against a closer base.",
+  });
+  const tooLong = { toJSON: () => { throw new RangeError("Invalid string length"); } };
+  assert.throws(() => snapshotText(tooLong), /transfer limit of 384 MiB/);
 });

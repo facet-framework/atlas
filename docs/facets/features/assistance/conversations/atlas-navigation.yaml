@@ -27,7 +27,7 @@ contract:
         Then Atlas shows the Records collection with its filter and search cleared
     - id: refuse-additional-mcp-capabilities
       statement: |
-        Given Luna is starting an Atlas navigation turn
+        Given a Codex model is starting an Atlas navigation turn
         When the Codex thread reports an unexpected MCP capability
         Then Atlas ends the request before sending the question to the model
     - id: open-record-as-yaml
@@ -68,7 +68,7 @@ lineage:
 knowledge:
   prerequisite_knowledge:
     question: What does the local Atlas host need to run navigation?
-    answer: The host needs a signed-in Claude Code installation for Default, Haiku, Sonnet or Opus. Luna uses a signed-in Codex CLI with access to the navigation model configured in backend/internal/aimodels/models.yaml.
+    answer: The host needs a signed-in Claude Code installation for Default, Haiku, Sonnet or Opus. Luna, Terra and Sol use a signed-in Codex CLI with access to the Codex models configured in backend/internal/aimodels/models.yaml.
   not_for:
     question: Which places can Ask Atlas open?
     answer: It opens Atlas destinations supplied by the current reader, such as a product domain, a record or a settings section.

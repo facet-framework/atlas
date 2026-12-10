@@ -131,15 +131,26 @@ func companionModels() []CompanionModel {
 	return list
 }
 
-// NavigationModel is the configured model that runs navigation turns.
+// NavigationModel is a configured Codex model that runs navigation turns.
 type NavigationModel struct {
 	ID    string `json:"id"`
 	Label string `json:"label"`
 }
 
+// navigationModel is the Codex model the reader preselects when Claude Code
+// is signed out.
 func navigationModel() NavigationModel {
 	m := aimodels.Navigation()
 	return NavigationModel{ID: m.ID, Label: m.Label}
+}
+
+// navigationModels are all configured Codex models in picker order.
+func navigationModels() []NavigationModel {
+	var list []NavigationModel
+	for _, m := range aimodels.GPT() {
+		list = append(list, NavigationModel{ID: m.ID, Label: m.Label})
+	}
+	return list
 }
 
 // readOnlyTools is what the companion may use. Read, Grep and Glob answer

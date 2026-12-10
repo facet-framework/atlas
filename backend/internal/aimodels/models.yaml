@@ -15,9 +15,14 @@ claude:
     label: Opus
     note: for questions that need wider context
 
-# Models reached through the Codex CLI. The entry with role navigation runs
-# Atlas navigation turns.
+# Models reached through the Codex CLI, in picker order. Each ID is a Codex
+# model slug. Every entry can run Atlas navigation turns; the entry with role
+# navigation is the one the reader preselects when Claude Code is signed out.
 gpt:
   - id: gpt-6-luna
     label: Luna
     role: navigation
+  - id: gpt-6.1-terra
+    label: Terra
+  - id: gpt-6.2-sol
+    label: Sol

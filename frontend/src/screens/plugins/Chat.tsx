@@ -206,7 +206,7 @@ export function SourceCards({
   );
 }
 
-/** What a copy action copies: the question, or the answer as text, as Markdown or its sources. */
+/** What a copy action copies: the question, the answer as written, the whole turn as Markdown or its sources. */
 export type CopyWhat = "question" | "text" | "markdown" | "sources";
 /** The outcome of the last copy: which action, and whether the clipboard took it. */
 export type CopyResult = { what: CopyWhat; failed?: boolean };
@@ -244,7 +244,7 @@ function AnswerActions({ copied, onCopy = noop, onRetry = noop }: AnswerActionsP
       aria-label={t("ui.screens-plugins.chat-answer")}
     >
       {copy("text", t("ui.screens-plugins.chat-copy"))}
-      {copy("markdown", "Markdown")}
+      {copy("markdown", t("ui.screens-plugins.chat-copy-turn"))}
       {copy("sources", t("ui.screens-plugins.chat-sources"))}
       <Button size="small" variant="quiet" icon="refresh" onClick={onRetry}>
         {t("ui.screens-plugins.chat-ask-again")}

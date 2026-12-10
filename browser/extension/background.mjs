@@ -56,7 +56,7 @@ const forge = (target) =>
 // (`surfaceRefs`), and only a read with an account can return it.
 async function readTarget(target, progress, markPrivate, signal, { surfaceRefs = false } = {}) {
   signal?.throwIfAborted();
-  const { maxFiles } = await settings.get();
+  const { maxFiles, maxDownloadMiB } = await settings.get();
   const access = await accessFor(target);
   if (!access.allowed)
     throw new Error(
@@ -78,6 +78,7 @@ async function readTarget(target, progress, markPrivate, signal, { surfaceRefs =
         ),
         signal,
         maxFiles,
+        maxDownloadMiB,
         archive: target.provider === "gitlab",
         surfaceRefs,
       },
@@ -91,6 +92,7 @@ async function readTarget(target, progress, markPrivate, signal, { surfaceRefs =
       archive: true,
       signal,
       maxFiles,
+      maxDownloadMiB,
     });
   } catch (error) {
     if (

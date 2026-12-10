@@ -1,5 +1,10 @@
 import { gitlabOrigin } from "../extension/hosts/gitlab-origin.mjs";
-import { validateMaxFiles, DEFAULT_MAX_FILES } from "../extension/settings.mjs";
+import {
+  validateMaxFiles,
+  validateMaxDownloadMiB,
+  DEFAULT_MAX_FILES,
+  DEFAULT_DOWNLOAD_MIB,
+} from "../extension/settings.mjs";
 import { fetchRead } from "./network.mjs";
 import { label } from "../extension/labels.mjs";
 import { parse } from "yaml";
@@ -7,7 +12,8 @@ import { safePath } from "../extension/hosts/routes.mjs";
 import { blobMatches } from "./blob-cache.mjs";
 import { unpackArchive } from "./archive.mjs";
 import { boundedBytes } from "./bounded-bytes.mjs";
-import { DOWNLOAD_LIMIT as LIMIT } from "./limits.mjs";
+import { MAX_DOWNLOAD_MIB, MIB } from "./limits.mjs";
+import { sourceSelection } from "./source-selection.mjs";
 const enc = encodeURIComponent;
 /**
  * The most bytes a registry's opaque-token map may have: about 40,000
@@ -23,12 +29,32 @@ export async function readRepository(
     archive = false,
     signal,
     maxFiles = DEFAULT_MAX_FILES,
+    // The most bytes this read downloads, in MiB; the extension settings choose it.
+    maxDownloadMiB = DEFAULT_DOWNLOAD_MIB,
     // Only the overlay's read with an account asks for the selected
     // registry's private opaque-token map, and only from a private repository.
     surfaceRefs = false,
   } = {},
 ) {
   validateMaxFiles(maxFiles);
+  validateMaxDownloadMiB(maxDownloadMiB);
+  const LIMIT = maxDownloadMiB * MIB;
+  // The files the read needs once .facetignore and the sources have been
+  // applied; until then a limit names the repository as a whole.
+  let inScope;
+  const overLimit = () =>
+    new Error(
+      inScope
+        ? label("ui.browser-repository.repository-count-files-scope-after-facetignore", {
+            count: inScope.count,
+            limit: maxDownloadMiB,
+            max: MAX_DOWNLOAD_MIB,
+          })
+        : label("ui.browser-repository.repository-repository-exceeds-download-limit-limit-mib", {
+            limit: maxDownloadMiB,
+            max: MAX_DOWNLOAD_MIB,
+          }),
+    );
   const runController = new AbortController();
   signal = AbortSignal.any([runController.signal, ...(signal ? [signal] : [])]);
   const started = performance.now();
@@ -59,10 +85,16 @@ export async function readRepository(
       await r.body?.cancel().catch(() => {});
       throw new Error(`Repository API: HTTP ${r.status}`);
     }
-    const data = await boundedBytes(r.body, LIMIT - bytes, requestSignal);
+    let data;
+    try {
+      data = await boundedBytes(r.body, LIMIT - bytes, requestSignal);
+    } catch (error) {
+      // A body past the read's limit names the setting that raises it.
+      if (!requestSignal.aborted && /byte limit/.test(error.message)) throw overLimit();
+      throw error;
+    }
     bytes += data.length;
-    if (bytes > LIMIT)
-      throw new Error(label("ui.browser-repository.repository-repository-exceeds-64-mib-download-limit"));
+    if (bytes > LIMIT) throw overLimit();
     return json ? JSON.parse(new TextDecoder().decode(data)) : data;
   }
   const github = target.provider === "github";
@@ -183,39 +215,74 @@ export async function readRepository(
   if (sources) for (const path of sources) if (path !== ".") safePath(path);
   const within = (path, dir) =>
     dir === "." || path === dir || path.startsWith(dir + "/");
-  function scope(rev) {
-    const entries = rev.entries.filter(
+  const regularBlob = (e) =>
+    e.type === "blob" && e.mode !== "120000" && e.mode !== "160000" && !surfaceMaps.has(e.path);
+  const size = (entries) => entries.reduce((n, e) => n + (e.size || 0), 0);
+  // The files of a revision the scanner needs: the configuration, the
+  // records and the files the source scan selects. The selection applies
+  // .facetignore, .gitignore, .ignore and .gitmodules exactly as the scan
+  // does, so ignored files are neither counted against the limits nor
+  // downloaded. The ignore files the selection reads stay in the snapshot,
+  // where the scanner reads them again.
+  async function scope(rev) {
+    const regular = rev.entries.filter(regularBlob);
+    const byPath = new Map(regular.map((e) => [e.path, e]));
+    const { selected, consulted } = await sourceSelection(
+      [...byPath.keys()],
+      sources ?? ["."],
+      async (path) =>
+        new TextDecoder("utf-8", { ignoreBOM: true }).decode(await file(rev, byPath.get(path))),
+    );
+    const blobs = regular.filter(
       (e) =>
-        !sources ||
-        [".facetrc.yaml", ".facetignore"].includes(e.path) ||
+        e.path === ".facetrc.yaml" ||
+        e.path === ".facetignore" ||
         within(e.path, root) ||
-        sources.some((dir) => within(e.path, dir)) ||
-        ((e.type === "commit" || e.mode === "160000") &&
-          (within(root, e.path) ||
-            sources?.some((dir) => within(dir, e.path)))),
+        selected.has(e.path) ||
+        consulted.has(e.path),
     );
-    const excludedSubmodules = entries
-      .filter((e) => e.type === "commit" || e.mode === "160000")
+    const excludedSubmodules = rev.entries
+      .filter(
+        (e) =>
+          (e.type === "commit" || e.mode === "160000") &&
+          (!sources ||
+            within(e.path, root) ||
+            sources.some((dir) => within(e.path, dir)) ||
+            within(root, e.path) ||
+            sources.some((dir) => within(dir, e.path))),
+      )
       .map((e) => e.path);
-    const blobs = entries.filter(
-      (e) =>
-        e.type === "blob" &&
-        e.mode !== "120000" &&
-        e.mode !== "160000" &&
-        !surfaceMaps.has(e.path),
-    );
+    const scopedBytes = size(blobs);
+    inScope = { count: blobs.length };
     if (blobs.length > maxFiles)
       throw new Error(
-        label("ui.browser-repository.repository-repository-contains-count-files-limit", { count: blobs.length, limit: maxFiles }),
+        label("ui.browser-repository.repository-count-files-scope-after-facetignore-limit", {
+          count: blobs.length,
+          limit: maxFiles,
+        }),
       );
-    if (blobs.reduce((n, e) => n + (e.size || 0), 0) > LIMIT)
-      throw new Error(label("ui.browser-repository.repository-repository-exceeds-64-mib-download-limit"));
+    if (scopedBytes > LIMIT)
+      throw new Error(
+        label("ui.browser-repository.repository-count-files-size-mib-scope-after", {
+          count: blobs.length,
+          size: (scopedBytes / MIB).toFixed(1),
+          limit: maxDownloadMiB,
+          max: MAX_DOWNLOAD_MIB,
+        }),
+      );
+    // The archive holds the whole revision, ignored files included. It is
+    // used only when it fits the limit and carries no more unneeded than
+    // needed content. GitLab trees carry no sizes; there the file counts
+    // stand in for them.
+    const sized = regular.every((e) => typeof e.size === "number");
+    const unneeded = sized ? size(regular) - scopedBytes : regular.length - blobs.length;
     return {
       ...rev,
       entries: blobs,
       excludedSubmodules,
       archiveEligible:
-        rev.entries.reduce((n, e) => n + (e.size || 0), 0) < LIMIT,
+        (!sized || size(rev.entries) < LIMIT) &&
+        unneeded <= (sized ? scopedBytes : blobs.length),
     };
   }
   async function snapshot(rev) {
@@ -240,7 +307,10 @@ export async function readRepository(
               : `${base}/repository/archive.tar.gz?sha=${enc(rev.commit)}`,
             false,
           );
-          archives.set(rev.commit, await unpackArchive(payload));
+          archives.set(
+            rev.commit,
+            await unpackArchive(payload, LIMIT, new Set(rev.entries.map((e) => e.path))),
+          );
           archiveDownloads++;
         } catch (error) {
           if (signal?.aborted || error.retryAt) throw error;
@@ -300,7 +370,7 @@ export async function readRepository(
     }
   }
   try {
-    const now = await snapshot(scope(current));
+    const now = await snapshot(await scope(current));
     if (
       !Object.keys(now.files).some(
         (p) => p.startsWith(root + "/") && /\.ya?ml$/.test(p),
@@ -313,7 +383,7 @@ export async function readRepository(
     if (target.base) {
       const old = await revision(target.base);
       baseCommit = old.commit;
-      before = old.commit === current.commit ? now : await snapshot(scope(old));
+      before = old.commit === current.commit ? now : await snapshot(await scope(old));
     }
     // Read at the snapshot's commit, past every cache, and handed back
     // beside the files rather than among them.

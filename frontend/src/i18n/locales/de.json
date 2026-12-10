@@ -2151,6 +2151,7 @@
       "chat-nothing-written": "nichts geschrieben",
       "chat-read": "gelesen",
       "chat-copy-question": "Frage kopieren",
+      "chat-copy-turn": "Turn kopieren",
       "chat-atlas-answering": "Atlas antwortet",
       "chat-interrupted-not-finished": "Unterbrochen · nicht beendet",
       "chat-tab-was-gone-while-answer-ran": "Der Tab war weg, als die Antwort lief. Was steht, ist gespeichert.",
@@ -3528,6 +3529,7 @@
       "account-enter-code-github": "Code bei GitHub eingeben",
       "account-file-cache": "Datei-Cache",
       "settings-file-limit-enter-whole-number-between": "Dateilimit: ganze Zahl zwischen 100 und 100.000 eingeben.",
+      "settings-download-limit-enter-whole-number-mib": "Downloadlimit: ganze Zahl in MiB zwischen {{min}} und {{max}} eingeben.",
       "access-gate-github-app-owner": "GitHub App für diesen Eigentümer",
       "access-gate-github-app-installed": "GitHub App installiert",
       "gitlab-account-gitlab-address": "GitLab-Adresse",
@@ -3555,7 +3557,9 @@
       "account-manage-github-app": "GitHub-App verwalten",
       "manifest-opens-facet-atlas-github-gitlab-repository": "Öffnet FACET Atlas in Repository-Seiten von GitHub und GitLab.",
       "account-maximum-files-per-snapshot": "Maximale Dateien pro Snapshot",
-      "account-100-100-000-files-default-5": "100–100.000 Dateien. Standard: 5.000. Downloadlimit: 64 MiB. Gilt beim nächsten Laden.",
+      "account-100-100-000-files-default-5": "100–100.000 Dateien. Standard: 5.000. Gilt beim nächsten Laden.",
+      "account-download-limit-per-snapshot-mib": "Downloadlimit pro Snapshot (MiB)",
+      "account-16-256-mib-default-64-mib": "16–256 MiB. Standard: 64 MiB. Größere Repositorys brauchen beim Scannen mehr Speicher und Zeit. Gilt beim nächsten Laden.",
       "access-gate-facet-extension-has-no-access-repository": "Die FACET-Erweiterung hat keinen Zugriff auf dieses Repository. Öffentliche Repositories kannst du ohne Anmeldung in Atlas öffnen.",
       "access-gate-no-access-repository": "Kein Zugriff auf dieses Repository",
       "account-no-matching-repositories": "Keine passenden Repositories.",
@@ -3638,11 +3642,16 @@
       "content-atlas-stopped-message": "Atlas angehalten: {{message}}"
     },
     "browser-repository": {
-      "repository-repository-exceeds-64-mib-download-limit": "Das Repository überschreitet das Downloadlimit von 64 MiB.",
+      "repository-repository-exceeds-download-limit-limit-mib": "Das Repository überschreitet das Downloadlimit von {{limit}} MiB. „Downloadlimit pro Snapshot“ in den FACET-Erweiterungseinstellungen erhöhen (höchstens {{max}} MiB).",
+      "repository-transfer-snapshot-exceeds-transfer-limit-limit": "Der Snapshot überschreitet das Übertragungslimit von {{limit}} MiB. „Downloadlimit pro Snapshot“ in den FACET-Erweiterungseinstellungen senken oder mit einer näheren Basis vergleichen.",
       "repository-no-facet-registry-found-root-contains": "Keine FACET-Registry gefunden: {{root}} enthält keine YAML-Records.",
       "network-api-limit-reached-try-again-after": "API-Limit erreicht. Erneut versuchen ab {{time}}.",
-      "repository-repository-contains-count-files-limit-one": "Das Repository enthält {{count}} Datei; Limit: {{limit}}. Dateilimit in den FACET-Erweiterungseinstellungen erhöhen.",
-      "repository-repository-contains-count-files-limit-other": "Das Repository enthält {{count}} Dateien; Limit: {{limit}}. Dateilimit in den FACET-Erweiterungseinstellungen erhöhen."
+      "repository-count-files-scope-after-facetignore-limit-one": "Nach .facetignore bleibt {{count}} Datei im Umfang; Limit: {{limit}}. Dateilimit in den FACET-Erweiterungseinstellungen erhöhen.",
+      "repository-count-files-scope-after-facetignore-limit-other": "Nach .facetignore bleiben {{count}} Dateien im Umfang; Limit: {{limit}}. Dateilimit in den FACET-Erweiterungseinstellungen erhöhen.",
+      "repository-count-files-size-mib-scope-after-one": "Nach .facetignore bleibt {{count}} Datei mit {{size}} MiB im Umfang, mehr als das Downloadlimit von {{limit}} MiB. „Downloadlimit pro Snapshot“ in den FACET-Erweiterungseinstellungen erhöhen (höchstens {{max}} MiB).",
+      "repository-count-files-size-mib-scope-after-other": "Nach .facetignore bleiben {{count}} Dateien mit {{size}} MiB im Umfang, mehr als das Downloadlimit von {{limit}} MiB. „Downloadlimit pro Snapshot“ in den FACET-Erweiterungseinstellungen erhöhen (höchstens {{max}} MiB).",
+      "repository-count-files-scope-after-facetignore-one": "Nach .facetignore bleibt {{count}} Datei im Umfang; ihr Download überschreitet das Downloadlimit von {{limit}} MiB. „Downloadlimit pro Snapshot“ in den FACET-Erweiterungseinstellungen erhöhen (höchstens {{max}} MiB).",
+      "repository-count-files-scope-after-facetignore-other": "Nach .facetignore bleiben {{count}} Dateien im Umfang; ihr Download überschreitet das Downloadlimit von {{limit}} MiB. „Downloadlimit pro Snapshot“ in den FACET-Erweiterungseinstellungen erhöhen (höchstens {{max}} MiB)."
     },
     "browser-extension-reader": {
       "reader-connection-extension-cannot-reached-reload": "Verbindung zur Extension nicht verfügbar. Bitte die Repository-Seite neu laden.",

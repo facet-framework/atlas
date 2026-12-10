@@ -475,13 +475,26 @@
   font-size: var(--t-text-base-size);
   line-height: 1.6;
 }
+/* Square corners: a rounded box would clip the header cells at its edges.
+ * The surface behind the body matches the header cells, as in the design
+ * system's table frame. The outline is a border, not an inset shadow: the
+ * header cells' background would paint over an inset shadow at the sides. */
 .t-d-md__table {
   overflow-x: auto;
-  border-radius: var(--t-radius-panel);
-  box-shadow: inset 0 0 0 1px var(--t-border-default);
+  border: var(--t-size-hairline) solid var(--t-border-default);
+  background: var(--t-bg-surface);
 }
 .t-d-md__table .t-table {
   min-width: 100%;
+}
+/* Header cells hold their text directly, not in the label box the design
+ * system pads, so they take the body cells' inset here. */
+.t-d-md__table th {
+  padding: var(--t-space-sm) var(--t-space-lg);
+}
+/* The frame closes the table; the last row's divider would double it. */
+.t-d-md__table tbody tr:last-child td {
+  border-block-end: 0;
 }
 .t-d-rail {
   display: flex;

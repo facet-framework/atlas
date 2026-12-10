@@ -120,13 +120,13 @@ func NewGlobal(ctx context.Context, settingsFile string, newReader func(facet.Re
 	g.measure(ctx, &catalogue, configs)
 	g.catalogue = catalogue
 	browser := sameServerOnly(g)
-	return localHostOnly(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	return withHealthz(localHostOnly(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == workspaceToolsPath {
 			g.serveWorkspaceTools(w, r)
 			return
 		}
 		browser.ServeHTTP(w, r)
-	})), g.close, nil
+	}))), g.close, nil
 }
 
 func (g *globalServer) close() {
@@ -152,7 +152,7 @@ func (g *globalServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	// Installed plugins may still use the host's older, unqualified API URLs.
 	// Browser subresource requests can inherit the selection from their page.
 	if id == "" && isAPI && sameServerOrigin(r) {
-		if page, err := url.Parse(r.Referer()); err == nil && page.Scheme == "http" && page.Host == r.Host {
+		if page, err := url.Parse(r.Referer()); err == nil && readerPage(r, page) {
 			id = page.Query().Get("workspace")
 		}
 	}

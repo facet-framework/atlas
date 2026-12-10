@@ -6,6 +6,7 @@ import {
 } from "../extension/hosts/github/github-auth.mjs";
 import { readRepository, SURFACE_MAP_LIMIT } from "../repository/repository.mjs";
 import { label } from "../extension/labels.mjs";
+import { MAX_DOWNLOAD_LIMIT } from "../repository/limits.mjs";
 const SHA = "a".repeat(40);
 const TOKEN = "ghu_test_access_token",
   REFRESH = "ghr_test_refresh_token",
@@ -429,7 +430,7 @@ test("A private read stops an oversized body at the reader's limit instead of re
     );
     assert.ok(Object.hasOwn(result.files, "docs/facets/features/test.yaml"), "the records are read");
     assert.equal(result.surfaceRefs, undefined, "the oversized map is left out");
-    // 4 MiB, one chunk past it, and none ahead: not the fetcher's 64 MiB.
+    // 4 MiB, one chunk past it, and none ahead: not the fetcher's own limit.
     assert.ok(map.pulls <= SURFACE_MAP_LIMIT / MIB + 2, `pulled ${map.pulls} chunks`);
     assert.equal(map.cancelled, true, "the source is cancelled");
   } finally {
@@ -448,7 +449,8 @@ test("A private body past the fetcher's own limit fails there, and a disconnect 
   try {
     const whole = await read(url);
     await assert.rejects(whole.arrayBuffer(), /byte limit/);
-    assert.ok(body.pulls <= 64 / 4 + 1, `pulled ${body.pulls} chunks`);
+    // The largest download limit the settings allow, in 4 MiB chunks.
+    assert.ok(body.pulls <= MAX_DOWNLOAD_LIMIT / (4 * MIB) + 1, `pulled ${body.pulls} chunks`);
     assert.equal(body.cancelled, true);
 
     body = endless(MIB);

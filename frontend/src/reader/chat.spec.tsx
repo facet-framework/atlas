@@ -33,6 +33,12 @@ const SIGNED_IN: AgentState = {
 
 /** A navigation model as the host announces it; the reader uses whatever it is sent. */
 const NAVIGATION_MODEL = { id: "navigation-model", label: "Luna" };
+/** Every Codex model the host announces, the preselected one first. */
+const CODEX_MODELS = [
+  NAVIGATION_MODEL,
+  { id: "codex-terra", label: "Terra" },
+  { id: "codex-sol", label: "Sol" },
+];
 
 const readers: HostReaders = {
   repo: async () => {
@@ -576,7 +582,7 @@ it("opens only a destination in the submitted navigation catalogue", async () =>
   expect(location.pathname).toBe("/glossary");
 });
 
-it("offers only Luna when Codex is signed in and Claude is signed out", async () => {
+it("offers only the Codex models when Codex is signed in and Claude is signed out", async () => {
   const s = stream();
   render(
     <Atlas
@@ -589,6 +595,7 @@ it("offers only Luna when Codex is signed in and Claude is signed out", async ()
           navigation: true,
           lunaNavigation: true,
           navigationModel: NAVIGATION_MODEL,
+          navigationModels: CODEX_MODELS,
         }),
       }}
       openStream={s.open}
@@ -598,7 +605,9 @@ it("offers only Luna when Codex is signed in and Claude is signed out", async ()
   await act(async () => undefined);
   await openDock();
   await userEvent.click(screen.getByRole("button", { name: "Model Luna" }));
-  expect(screen.getByRole("menuitemradio", { name: "Luna" })).toBeInTheDocument();
+  for (const name of ["Luna", "Terra", "Sol"]) {
+    expect(screen.getByRole("menuitemradio", { name })).toBeInTheDocument();
+  }
   expect(screen.queryByRole("menuitemradio", { name: "Opus" })).not.toBeInTheDocument();
   await userEvent.keyboard("{Escape}");
   await act(async () => {
@@ -606,6 +615,48 @@ it("offers only Luna when Codex is signed in and Claude is signed out", async ()
     fireEvent.keyDown(field(), { key: "Enter" });
   });
   expect(s.sent().get("model")).toBe(NAVIGATION_MODEL.id);
+  await userEvent.click(screen.getByRole("button", { name: "Model Luna" }));
+  await userEvent.click(screen.getByRole("menuitemradio", { name: "Terra" }));
+  expect(screen.getByRole("button", { name: "Model Terra" })).toBeInTheDocument();
+});
+
+it("sends Terra or Sol as a Codex turn beside the Claude models", async () => {
+  const s = stream();
+  render(
+    <Atlas
+      model={model}
+      readers={{
+        ...readers,
+        agent: async () => ({
+          ...SIGNED_IN,
+          navigation: true,
+          lunaNavigation: true,
+          navigationModel: NAVIGATION_MODEL,
+          navigationModels: CODEX_MODELS,
+        }),
+      }}
+      openStream={s.open}
+      sendScreen={async () => "navigation-token"}
+    />,
+  );
+  await act(async () => undefined);
+  await openDock();
+  for (const picked of CODEX_MODELS.slice(1)) {
+    await userEvent.click(screen.getByRole("button", { name: /^Model / }));
+    for (const name of ["Default", "Opus", "Luna", "Terra", "Sol"]) {
+      expect(screen.getByRole("menuitemradio", { name })).toBeInTheDocument();
+    }
+    await userEvent.click(screen.getByRole("menuitemradio", { name: picked.label }));
+    expect(screen.getByRole("button", { name: `Model ${picked.label}` })).toBeInTheDocument();
+    await act(async () => {
+      fireEvent.change(field(), { target: { value: "Show me the product" } });
+      fireEvent.keyDown(field(), { key: "Enter" });
+    });
+    expect(s.sent().get("model")).toBe(picked.id);
+    expect(s.sent().get("screen")).toBe("navigation-token");
+    await stopAnswer();
+  }
+  expect(s.urls).toHaveLength(2);
 });
 
 it("offers no navigation model when the host announces none", async () => {
