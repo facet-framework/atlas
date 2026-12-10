@@ -4,6 +4,7 @@
  * the places it was seen in go with it. Each case reads the rendered reader
  * and the browser storage, never a value the host returned. */
 
+import { en as uiEn } from "@facet-tools/ui";
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { taskflowModel } from "@/model/fixtures";
@@ -150,8 +151,13 @@ const nav = () => screen.getByRole("navigation", { name: tt("shell.nav.label") }
 const label = (id: string) => tt(OFFICIAL_PLUGINS.find((p) => p.id === id)!.nav!.label);
 
 /** A plugin's row on the plugins page, found by the button carrying its name. */
+function pluginList(): HTMLElement {
+  return screen.getAllByRole("list", { name: "Plugins" }).find((l) => !l.closest("nav"))!;
+}
+
 function rowOf(name: string): HTMLElement {
-  const list = screen.getByRole("list", { name: "Plugins" });
+  // The page's list, not the settings navigation's group of the same name.
+  const list = pluginList();
   const row = within(list)
     .getAllByRole("listitem")
     .find((li) => within(li).queryByRole("button", { name }));
@@ -284,7 +290,7 @@ describe("the plugins page", () => {
     };
     install([listing, dev], { probe, draft: () => undefined });
     await mount("/settings/plugins");
-    const rows = within(screen.getByRole("list", { name: "Plugins" })).getAllByRole("listitem");
+    const rows = within(pluginList()).getAllByRole("listitem");
     expect(rows).toHaveLength(OFFICIAL_PLUGINS.length + 2);
     expect(rows[OFFICIAL_PLUGINS.length]).toBe(rowOf("Probe"));
     expect(rowOf("Probe")).toHaveTextContent("probe · 0.1.0");
@@ -327,12 +333,15 @@ describe("the plugins page", () => {
     const search = screen.getByRole("searchbox", {
       name: tt("ui.screens-contents.settings-search-settings"),
     });
-    const settingsNav = screen.getByRole("navigation", {
-      name: tt("ui.screens-contents.settings-settings"),
-    });
+    // The list gives way to the no-result state, so the navigation is looked up each time.
+    const settingsNav = () =>
+      screen.queryByRole("navigation", {
+        name: tt("ui.screens-contents.settings-settings"),
+      });
     // The plugins section's entry, named with its subtitle.
     const plugins = () =>
-      within(settingsNav).queryByRole("button", {
+      settingsNav() &&
+      within(settingsNav()!).queryByRole("button", {
         name: new RegExp(tt("ui.screens-contents.settings-installed-checksum-grants")),
       });
     for (const word of ["bpmn", "extension", "switch", "Probe"]) {
@@ -402,23 +411,39 @@ describe("a plugin switched off after it ran", () => {
 describe("the dot on a settings page nobody opened", () => {
   it("stands on the gear and on the page's entry until the page is opened", async () => {
     await mount("/settings");
-    const gear = () => screen.queryByTestId("settings-fresh");
-    expect(gear()).toHaveAccessibleName(tt("shell.top.settingsNew"));
-    const group = screen.getByTestId("settings-plugin-sections");
+    // The gear is facet-ui's; it describes a waiting page in the design system's words.
+    const NEW = uiEn["primitives.appbar.settingsNew"];
+    const gear = () =>
+      within(document.querySelector<HTMLElement>(".t-shell__head")!).getByRole("button", {
+        name: tt("shell.top.settings"),
+      });
+    expect(gear()).toHaveAccessibleDescription(NEW);
+    const group = within(screen.getByRole("navigation", { name: "Settings" })).getByRole("list", {
+      name: "Plugins",
+    });
     const entry = within(group).getByRole("button", { name: /Probe settings/ });
-    expect(
-      within(entry).getByRole("img", {
-        name: tt("ui.screens-contents.settings-new-settings-page"),
-      }),
-    ).toBeInTheDocument();
+    // facet-ui's list names a waiting page "new" after its title and description.
+    expect(entry).toHaveAccessibleName(/ new$/);
     await userEvent.click(entry);
-    expect(screen.queryByTestId("settings-fresh-plugin-probe")).not.toBeInTheDocument();
+    expect(
+      within(
+        within(screen.getByRole("navigation", { name: "Settings" })).getByRole("list", {
+          name: "Plugins",
+        }),
+      ).getByRole("button", {
+        name: /Probe settings/,
+      }),
+    ).not.toHaveAccessibleName(/ new$/);
     expect(JSON.parse(window.localStorage.getItem(SEEN_KEY)!)).toContain("probe:settings.probe");
     // The bundled plugins' pages are still unopened, so the gear keeps its dot.
-    expect(gear()).not.toBeNull();
-    for (const b of within(screen.getByTestId("settings-plugin-sections")).getAllByRole("button"))
-      if (within(b).queryByRole("img")) await userEvent.click(b);
-    expect(gear()).toBeNull();
+    expect(gear()).toHaveAccessibleDescription(NEW);
+    for (const b of within(
+      within(screen.getByRole("navigation", { name: "Settings" })).getByRole("list", {
+        name: "Plugins",
+      }),
+    ).getAllByRole("button"))
+      if (b.textContent?.endsWith("new")) await userEvent.click(b);
+    expect(gear()).not.toHaveAccessibleDescription(NEW);
   });
 
   it("comes back for a plugin that was switched off and on again", async () => {

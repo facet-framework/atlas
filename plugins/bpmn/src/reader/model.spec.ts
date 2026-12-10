@@ -5,8 +5,14 @@ import syntaxError from "./testdata/bpmn-error-syntax.json";
 import {
   STEP_BUDGET,
   UNMEASURED,
+  decisionIds,
   describeUnreadable,
+  linkedRecords,
+  linksFor,
+  maintenanceOf,
   mapProcess,
+  modelPath,
+  processIndex,
   summarize,
   walkAt,
   walkPath,
@@ -137,7 +143,7 @@ describe("mapProcess on the repository's own datenweg diagram", () => {
     expect(m.longest).toBeNull();
   });
 
-  it("summarizes the file for the gallery with the unmeasured mark where nothing was measured", () => {
+  it("summarizes the file for the gallery with the unmeasured mark where nothing was measured and no record links", () => {
     const s = summarize(p);
     expect(s).toMatchObject({
       file: "docs/bpmn/bpmn-plugin-datenweg.bpmn",
@@ -145,7 +151,7 @@ describe("mapProcess on the repository's own datenweg diagram", () => {
       edges: 15,
       lanes: 3,
       warnings: 0,
-      records: null,
+      records: 0,
       updatedAt: UNMEASURED,
     });
     expect(s.thumb).toBe(d.diagram);
@@ -577,5 +583,124 @@ describe("describeUnreadable on a real sidecar refusal", () => {
 
   it("quotes nothing when the file could not even be read", () => {
     expect(describeUnreadable("denied: line 3", null).excerpt).toEqual([]);
+  });
+});
+
+describe("records and decisions linked to a process", () => {
+  const p = mapProcess("order.bpmn", DATENWEG);
+  const rec = (id: string, processes: unknown) => ({
+    id,
+    summary: `${id} summary`,
+    doc: { contract: { processes } },
+  });
+
+  it("indexes each entry by its model and element, and skips an entry naming no step", () => {
+    const index = processIndex([
+      rec("a/b/one", [
+        {
+          id: "s1",
+          model: "./docs/bpmn/order.bpmn",
+          element: "T_Lesen",
+          states: " reads ",
+        },
+        { id: "s2", model: "docs/bpmn/order.bpmn" },
+        { id: "s3", element: "T_Lesen" },
+        "not an entry",
+      ]),
+      rec("a/b/two", [
+        { id: "s1", model: "docs/bpmn/order.bpmn", element: "T_Lesen" },
+      ]),
+      { id: "a/b/none", summary: "", doc: {} },
+    ]);
+    expect(index).toEqual({
+      "docs/bpmn/order.bpmn": {
+        T_Lesen: [
+          {
+            record: "a/b/one",
+            summary: "a/b/one summary",
+            entry: "s1",
+            states: "reads",
+          },
+          {
+            record: "a/b/two",
+            summary: "a/b/two summary",
+            entry: "s1",
+            states: "",
+          },
+        ],
+      },
+    });
+    expect(linksFor(index, "docs/bpmn", "order.bpmn")).toBe(
+      index["docs/bpmn/order.bpmn"],
+    );
+    expect(linksFor(index, "docs/bpmn/", "./order.bpmn")).toBe(
+      index["docs/bpmn/order.bpmn"],
+    );
+    expect(linksFor(index, undefined, "order.bpmn")).toEqual({});
+    expect(modelPath(undefined, "docs/bpmn/order.bpmn")).toBe(
+      "docs/bpmn/order.bpmn",
+    );
+  });
+
+  it("counts distinct records linking a drawn element, and no link to an element the file lacks", () => {
+    const links = processIndex([
+      rec("a/one", [
+        { id: "x", model: "m.bpmn", element: "T_Lesen" },
+        { id: "y", model: "m.bpmn", element: "T_Zeichnen" },
+      ]),
+      rec("a/two", [{ id: "x", model: "m.bpmn", element: "T_Gone" }]),
+    ])["m.bpmn"];
+    expect(linkedRecords(p, links)).toEqual(["a/one"]);
+    expect(summarize(p, links).records).toBe(1);
+    expect(summarize(p).records).toBe(0);
+  });
+
+  it("reads the decision ids a DMN model defines, and none from a text that is not DMN", () => {
+    expect(
+      decisionIds(`<definitions xmlns="https://www.omg.org/spec/DMN/20191111/MODEL/">
+        <decision id="a"/><decision id="b"/><inputData id="c"/><decision/>
+      </definitions>`),
+    ).toEqual(["a", "b"]);
+    expect(decisionIds("<other><decision id='a'/></other>")).toEqual([]);
+    expect(decisionIds("not xml")).toEqual([]);
+  });
+
+  it("passes the decision a business rule task calls on to the canvas", () => {
+    const doc = JSON.parse(JSON.stringify(DATENWEG)) as BpmnDocument;
+    doc.diagrams[0].shapes.find((s) => s.element === "T_Lesen")!.decision =
+      "classify";
+    const shapes = mapProcess("x.bpmn", doc).diagrams[0].diagram.shapes;
+    expect(shapes.find((s) => s.id === "T_Lesen")?.decision).toBe("classify");
+    expect(shapes.find((s) => s.id === "T_Zeichnen")).not.toHaveProperty(
+      "decision",
+    );
+  });
+
+  it("accepts only a maintenance answer it can name, and only an https link", () => {
+    expect(
+      maintenanceOf({
+        maintenance: {
+          maintained_by: "modeler",
+          tool: " Tool ",
+          url: "https://x.example",
+        },
+      }),
+    ).toEqual({
+      maintained_by: "modeler",
+      tool: "Tool",
+      url: "https://x.example",
+    });
+    expect(
+      maintenanceOf({
+        maintenance: { maintained_by: "registry", url: "javascript:alert(1)" },
+      }),
+    ).toEqual({
+      maintained_by: "registry",
+    });
+    expect(
+      maintenanceOf({ maintenance: { maintained_by: "someone" } }),
+    ).toBeNull();
+    expect(maintenanceOf({})).toBeNull();
+    expect(maintenanceOf(undefined)).toBeNull();
   });
 });

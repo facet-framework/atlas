@@ -21,6 +21,7 @@ import { de } from "../component-text/de";
 import { en, type TextKey } from "../component-text/en";
 import { ENGLISH_TEXT, type FacetText } from "../component-text/text";
 import { focusItems } from "./focus";
+import { driftMeasured } from "./drift";
 import { pct } from "./model";
 import type { ProbeMeaning } from "./probes";
 import type { AtlasModel, FacetRecord } from "./types";
@@ -134,13 +135,27 @@ export function companionSuggestions(
 export type CompanionRoute =
   "record" | "rules" | "tests" | "open" | "teams" | "data" | "code" | "graph" | "ops" | "corpus";
 
+/** Whether a declared label names the question: as a whole phrase, and only a
+ * label of two words or eight letters — a short one is a common word, and it
+ * would claim every question that uses it. */
+export function labelNamed(label: string, question: string): boolean {
+  const l = label.toLowerCase().trim();
+  if (l.split(/\s+/).length < 2 && l.length < 8) return false;
+  const phrase = l.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  return new RegExp(`(^|[^\\p{L}\\p{N}])${phrase}($|[^\\p{L}\\p{N}])`, "u").test(
+    question.toLowerCase(),
+  );
+}
+
 /** The record a question names — or none. */
 export function companionRecord(model: AtlasModel, question: string): FacetRecord | null {
   const q = question.toLowerCase();
   return (
     model.recs.find(
       (record) =>
-        q.includes(record.label.toLowerCase()) ||
+        (record.declaredLabel
+          ? labelNamed(record.declaredLabel, question)
+          : q.includes(record.label.toLowerCase())) ||
         q.includes(record.id.toLowerCase()) ||
         q.includes(String(record.id).split("/").pop()!.replace(/-/g, " ")),
     ) ?? null
@@ -491,6 +506,7 @@ function aboutData(model: AtlasModel, text: FacetText): CompanionPlan {
 function aboutCode(model: AtlasModel, text: FacetText): CompanionPlan {
   const { t, plural } = text;
   const drift = model.scan.drift ?? [];
+  const measured = driftMeasured(model);
   const orphans = (model.scan.orphanAnchors ?? []).length;
 
   return {
@@ -500,7 +516,7 @@ function aboutCode(model: AtlasModel, text: FacetText): CompanionPlan {
         features: String(Object.keys(model.anchorMap).length),
       }) +
       "\n" +
-      (drift.length
+      (measured && drift.length
         ? t("core.companion.code.changed", { ids: drift.map((entry) => entry.id).join(", ") }) +
           "\n"
         : "") +
@@ -522,8 +538,8 @@ function aboutCode(model: AtlasModel, text: FacetText): CompanionPlan {
       ),
       fact(
         t("core.companion.fact.changed"),
-        String(drift.length),
-        drift.length ? "due" : "neutral",
+        measured ? String(drift.length) : t("shell.mark.unmeasured"),
+        measured && drift.length ? "due" : "neutral",
       ),
     ],
     reads: model.anchorPairs.slice(0, 6).map((anchor) => anchor.path),

@@ -34,6 +34,23 @@ func servePage(t *testing.T) *http.Response {
 	return rec.Result()
 }
 
+// The stylesheet carries its fonts as data URLs; the font sources stop there,
+// so no font is ever fetched from another origin.
+func TestFontsComeOnlyFromTheReaderOrItsStylesheet(t *testing.T) {
+	got := servePage(t).Header.Get("Content-Security-Policy")
+	for _, directive := range strings.Split(got, ";") {
+		fields := strings.Fields(directive)
+		if len(fields) == 0 || fields[0] != "font-src" {
+			continue
+		}
+		if strings.Join(fields[1:], " ") != "'self' data:" {
+			t.Fatalf("font-src = %q, want 'self' data:", strings.Join(fields[1:], " "))
+		}
+		return
+	}
+	t.Fatalf("no font-src directive in %s", got)
+}
+
 func TestTheReaderServesAContentSecurityPolicy(t *testing.T) {
 	got := servePage(t).Header.Get("Content-Security-Policy")
 
@@ -237,17 +254,19 @@ func TestTheServedStylesheetCarriesThePalettesAndNoSkinLayer(t *testing.T) {
 
 	// The premise first: a truncated or empty read would fail the checks below
 	// for a reason that has nothing to do with the palettes.
-	if !strings.Contains(css, "--t-ground") {
+	if !strings.Contains(css, "--t-bg-ground") {
 		t.Fatal("the served stylesheet does not carry the design system's tokens, so this case measures something else")
 	}
 
-	for _, palette := range []string{"facet", "paper"} {
-		for _, mode := range []string{"light", "dark"} {
-			want := regexp.MustCompile(`\[data-t-theme=["']?` + palette + `["']?\]\[data-t-mode=["']?` + mode + `["']?\]`)
-			if !want.MatchString(css) {
-				t.Errorf("the served stylesheet has no block for %s/%s", palette, mode)
-			}
+	// The design system has one palette, FACET, in two modes.
+	for _, mode := range []string{"light", "dark"} {
+		want := regexp.MustCompile(`\[data-t-theme=["']?facet["']?\]\[data-t-mode=["']?` + mode + `["']?\]`)
+		if !want.MatchString(css) {
+			t.Errorf("the served stylesheet has no block for facet/%s", mode)
 		}
+	}
+	if regexp.MustCompile(`\[data-t-theme=["']?paper["']?\]`).MatchString(css) {
+		t.Error("the served stylesheet still carries the Paper palette")
 	}
 	// Plugin palettes are supplied at runtime.
 	if strings.Contains(css, "data-facet-skin") {

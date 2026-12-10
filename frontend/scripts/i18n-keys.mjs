@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /** Maintain catalogue keys from their callers and English text; --check validates without writing. */
 
-import { readFileSync, writeFileSync, readdirSync, statSync } from "node:fs";
+import { existsSync, readFileSync, writeFileSync, readdirSync, statSync } from "node:fs";
 import { resolve, relative, dirname, basename } from "node:path";
 import { fileURLToPath } from "node:url";
 import ts from "typescript";
@@ -31,9 +31,19 @@ const files = (folder) =>
     const file = resolve(folder, name);
     return statSync(file).isDirectory() ? files(file) : [file];
   });
+// The browser extension's runtime code renders labels too; its tests do not.
+const browserSources = [
+  "browser/extension",
+  "browser/overlay",
+  "browser/repository",
+  "browser/runtime",
+]
+  .map((folder) => resolve(root, folder))
+  .filter((folder) => existsSync(folder));
 const sources = [
   ...files(resolve(root, "frontend/src")),
   ...files(resolve(root, "plugins")),
+  ...browserSources.flatMap(files),
 ].filter((f) => /\.[cm]?[jt]sx?$/.test(f));
 const locales = new Map(
   readdirSync(localeDir)
@@ -41,6 +51,17 @@ const locales = new Map(
     .map((f) => [f, flatten(JSON.parse(readFileSync(resolve(localeDir, f), "utf8")))]),
 );
 const english = locales.get("en.json");
+// Published keys use their original English wording when the label has changed.
+const originalText = new Map(
+  Object.entries(
+    JSON.parse(readFileSync(resolve(root, "frontend/scripts/i18n-key-original-text.json"), "utf8")),
+  ),
+);
+for (const [key, text] of originalText) {
+  if (!english.has(key)) throw new Error(`Pinned translation key missing from en.json: ${key}`);
+  if (english.get(key) === text) throw new Error(`Stale pin matches current English text: ${key}`);
+}
+const namingText = (key) => originalText.get(key) ?? english.get(key);
 const baseKey = (key) => {
   const base = key.replace(/[-_](one|other)$/, "");
   return base !== key &&
@@ -129,15 +150,15 @@ const sourceData = sources.map((file) => {
   visit(tree);
   return { file, originalSource, source, literals };
 });
-const areaFor = (file) =>
-  slug(
-    dirname(
-      relative(
-        resolve(root, relative(root, file).startsWith("plugins/") ? "plugins" : "frontend/src"),
-        file,
-      ),
-    ),
-  );
+// Atlas areas start at frontend/src and plugin areas at plugins/; browser
+// extension areas keep their full path from the repository root.
+const areaBase = (file) => {
+  const path = relative(root, file);
+  if (path.startsWith("plugins/")) return "plugins";
+  if (path.startsWith("browser/")) return ".";
+  return "frontend/src";
+};
+const areaFor = (file) => slug(dirname(relative(resolve(root, areaBase(file)), file)));
 const filenameFor = (file) => slug(basename(file).replace(/\.[^.]+$/, ""));
 // Articles, conjunctions and common prepositions add no identifying content.
 const stopWords = new Set(
@@ -162,7 +183,8 @@ const textWords = (value) => {
 const mapping = new Map();
 const used = new Map();
 const missing = [];
-for (const [old, text] of english) {
+for (const old of english.keys()) {
+  const text = namingText(old);
   const base = baseKey(old);
   const candidates = owners.get(old) ?? owners.get(base) ?? [];
   if (!candidates.length) {
@@ -173,7 +195,7 @@ for (const [old, text] of english) {
   const caller = [...new Set(candidates)].sort()[0] ?? resolve(root, "frontend/src/i18n/index.ts");
   if (!candidates.length) missing.push(old);
   const plural = base !== old ? old.match(/[-_](one|other)$/)?.[1] : undefined;
-  const value = plural ? (english.get(`${base}-other`) ?? english.get(`${base}_other`)) : text;
+  const value = plural ? (namingText(`${base}-other`) ?? namingText(`${base}_other`)) : text;
   const words = textWords(value);
   const prefixFor = (file) => `ui.${areaFor(file) || "root"}.${filenameFor(file)}-`;
   const prefix = prefixFor(caller);

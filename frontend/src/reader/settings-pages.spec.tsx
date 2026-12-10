@@ -159,7 +159,7 @@ describe("the AI page", () => {
       "the agent starts without: hooks, plugins, MCP servers, CLAUDE.md",
     );
     // A statement, not a choice: the follow switch stays the page's only switch.
-    expect(screen.getAllByRole("switch")).toHaveLength(1);
+    expect(within(screen.getByRole("main")).getAllByRole("switch")).toHaveLength(1);
   });
 
   it("says nothing about an isolation the host did not report", async () => {

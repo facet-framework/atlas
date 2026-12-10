@@ -1,5 +1,6 @@
 /** The source-view disclosure in the settings' repository section. */
 
+import { SettingsGroup } from "@facet-tools/ui";
 import { contents } from "@/screens";
 import type { T } from "../reader/text";
 import type { SourceViewSummary } from "./source-view";
@@ -32,7 +33,7 @@ export function SourceViewSection({ view, t }: { view?: SourceViewSummary; t: T 
       <contents.SettingsSection
         title={t("ui.chrome.source-view-section-source-view-name", { name: view.name })}
       >
-        <div className="t-surface t-c-setgroup">
+        <SettingsGroup>
           <contents.SettingRow
             label={t("ui.chrome.source-view-section-record-repository")}
             desc={
@@ -60,7 +61,7 @@ export function SourceViewSection({ view, t }: { view?: SourceViewSummary; t: T 
               />
             </div>
           ))}
-        </div>
+        </SettingsGroup>
       </contents.SettingsSection>
     </div>
   );

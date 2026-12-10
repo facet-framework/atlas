@@ -113,13 +113,15 @@ describe("screen export", () => {
       expect(markdown).toContain(texts(cell)[0]);
   });
 
-  it("speaks the product city's names instead of leaving the map empty", async () => {
+  it("speaks the product map's names instead of leaving the map empty", async () => {
+    // Without WebGL the product page shows the treemap, drawn in SVG.
     await mount("/product");
-    const city = screen.getByTestId("city");
+    const map = screen.getByTestId("treemap");
     const markdown = exportScreen(screenRoot());
-    expect(markdown).toContain(city.getAttribute("aria-label"));
-    const towers = model.features.map((f) => screen.getByTestId(`tower-${f.id}`));
-    for (const tower of towers) expect(markdown).toContain(tower.getAttribute("aria-label"));
+    expect(markdown).toContain(map.getAttribute("aria-label"));
+    const cells = within(map).getAllByRole("button");
+    expect(cells.length).toBe(model.features.length + model.assumptions.length);
+    for (const cell of cells) expect(markdown).toContain(cell.getAttribute("aria-label"));
   });
 
   it("leaves out what is hidden, furniture and layers, and draws an ARIA table as a table", () => {

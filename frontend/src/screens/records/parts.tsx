@@ -6,6 +6,7 @@ import type { CSSProperties, ReactNode, Ref } from "react";
 import { Badge, Dot, Icon, type IconName } from "@facet-tools/ui";
 
 import { useText } from "../text";
+import { CheckPath, RecordCheck, useConfirmedText } from "./ConfirmedMark";
 import {
   KIND_LABEL,
   LIFECYCLE,
@@ -39,17 +40,24 @@ export function ProofBar({
   proven,
   total,
   wide,
+  aligned,
+  confirmed,
 }: {
   proven: number;
   total: number;
   wide?: boolean;
+  /** In a list of rows: the count takes a fixed width, so the bars line up. */
+  aligned?: boolean;
+  /** The owner confirmed every scenario: a check follows the count. Known
+   * but false keeps the check's slot empty. */
+  confirmed?: boolean;
 }) {
   const { t } = useText();
   const measured = total > 0;
   const full = measured && proven === total;
   return (
     <span
-      className={cx("t-b-proof", wide && "t-b-proof--wide")}
+      className={cx("t-b-proof", wide && "t-b-proof--wide", aligned && "t-b-proof--aligned")}
       title={
         measured
           ? t("ui.screens-records.parts-proven-total-promises-named-test", {
@@ -63,26 +71,36 @@ export function ProofBar({
         {measured ? (
           <span
             className={cx("t-b-proof__fill", !full && "t-b-proof__fill--open")}
-            style={{ "--t-value": proven / total } as CSSProperties}
+            style={{ "--atlas-value": proven / total } as CSSProperties}
           />
         ) : null}
       </span>
-      <span className="t-mono t-num">{measured ? `${proven}/${total}` : "—"}</span>
+      <span className="t-mono t-num t-b-proof__count">{measured ? `${proven}/${total}` : "—"}</span>
+      {/* Known confirmation keeps a slot on every row, so the bars line up. */}
+      {confirmed !== undefined ? (
+        <span className="t-b-proof__slot" data-testid="proof-check-slot">
+          {confirmed ? <RecordCheck /> : null}
+        </span>
+      ) : null}
     </span>
   );
 }
 
-/** One square per scenario: filled when proven, outlined when open. */
+/** One square per scenario: filled when proven, outlined when open, with a
+ * check when the owner confirmed it. */
 export function ProofMosaic({
   cells,
   size = 12,
   label,
 }: {
-  cells: { id: string; proven: boolean }[];
+  /** `confirmed`: the owner confirmed the scenario, drawn as a check. */
+  cells: { id: string; proven: boolean; confirmed?: boolean }[];
   size?: number;
   label: string;
 }) {
   const { t } = useText();
+  const confirmedText = useConfirmedText();
+  const confirmed = cells.filter((c) => c.confirmed).length;
   const perRow = Math.max(1, Math.min(cells.length, 12));
   const rows = Math.ceil(cells.length / perRow);
   const gap = 3;
@@ -95,21 +113,27 @@ export function ProofMosaic({
       height={Math.max(h, size)}
       viewBox={`0 0 ${w} ${Math.max(h, size)}`}
       role="img"
-      aria-label={label}
+      aria-label={confirmed ? `${label} · ${confirmedText.count(confirmed)}` : label}
     >
-      {cells.map((c, i) => (
-        <rect
-          key={c.id}
-          x={(i % perRow) * (size + gap)}
-          y={Math.floor(i / perRow) * (size + gap)}
-          width={size}
-          height={size}
-          rx={2.5}
-          className={c.proven ? "t-b-mosaic__on" : "t-b-mosaic__off"}
-        >
-          <title>{`${c.id}: ${t(c.proven ? "ui.screens-records.parts-test-named" : "ui.screens-records.parts-open")}`}</title>
-        </rect>
-      ))}
+      {cells.map((c, i) => {
+        const x = (i % perRow) * (size + gap);
+        const y = Math.floor(i / perRow) * (size + gap);
+        return (
+          <g key={c.id} data-testid={`mosaic-${c.id}`}>
+            <rect
+              x={x}
+              y={y}
+              width={size}
+              height={size}
+              rx={2.5}
+              className={c.proven ? "t-b-mosaic__on" : "t-b-mosaic__off"}
+            >
+              <title>{`${c.id}: ${t(c.proven ? "ui.screens-records.parts-test-named" : "ui.screens-records.parts-open")}${c.confirmed ? ` · ${confirmedText.scenario}` : ""}`}</title>
+            </rect>
+            {c.confirmed ? <CheckPath box={{ x, y, size }} /> : null}
+          </g>
+        );
+      })}
     </svg>
   );
 }
@@ -332,7 +356,11 @@ export function CodeView({
   const lines = text.split("\n");
   return (
     <div className="t-b-code" role="region" aria-label={label}>
-      <pre style={zoom != null ? { fontSize: `calc(var(--t-fs-12) * ${zoom / 100})` } : undefined}>
+      <pre
+        style={
+          zoom != null ? { fontSize: `calc(var(--t-text-meta-size) * ${zoom / 100})` } : undefined
+        }
+      >
         {lines.map((l, i) => {
           const n = firstLine + i;
           return (
@@ -393,11 +421,14 @@ export function DependencyGraph({
   center,
   upstream,
   downstream,
+  labels,
   onOpen,
 }: {
   center: string;
   upstream: string[];
   downstream: string[];
+  /** Declared labels by record id; a node without one shows its id. */
+  labels?: Record<string, string>;
   onOpen?: (id: string) => void;
 }) {
   const { t } = useText();
@@ -416,8 +447,8 @@ export function DependencyGraph({
           onOpen?.(id);
         }}
       >
-        <text textAnchor={anchor} dy="0.35em">
-          {id}
+        <text textAnchor={anchor} dy="0.35em" data-named={labels?.[id] ? "" : undefined}>
+          {labels?.[id] ?? id}
         </text>
       </a>
     </g>

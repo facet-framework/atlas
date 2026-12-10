@@ -2,6 +2,7 @@
  * signed-in host, and every case reads what lands — the rendered DOM, or the
  * address the question is sent to (what the host receives). */
 
+import germanNavigation from "./locales/de.json";
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { AgentState, AgentStream } from "@/model";
@@ -9,6 +10,8 @@ import { taskflowModel } from "@/model/fixtures";
 import i18n from "@/i18n";
 import Atlas from "./Atlas";
 import { readSessions, writeSessions } from "./chat";
+import type { Screen } from "./screen";
+import * as workspaces from "./global-workspaces";
 import { MAX_CONVERSATIONS, newConversation } from "@/ask/conversations";
 import type { HostReaders } from "./host";
 import { atlasT, uiT } from "./testing";
@@ -27,6 +30,9 @@ const SIGNED_IN: AgentState = {
   ],
   model: "",
 };
+
+/** A navigation model as the host announces it; the reader uses whatever it is sent. */
+const NAVIGATION_MODEL = { id: "navigation-model", label: "Luna" };
 
 const readers: HostReaders = {
   repo: async () => {
@@ -191,7 +197,7 @@ describe("chat context", () => {
     await mount("/contents/calibration", s.open);
     await openDock();
     expect(screen.getByLabelText(tt("ui.screens-plugins.chat-context"))).toHaveTextContent(
-      tt("ui.reader.chat-calibration"),
+      tt("ui.reader.chat-registry-comparison"),
     );
     for (const q of [
       "ui.reader.chat-what-am-i-looking-here",
@@ -273,7 +279,7 @@ describe("chat commands, mode and model", () => {
     await userEvent.click(picker());
     await userEvent.click(
       within(screen.getByRole("menu", { name: tt("ui.screens-plugins.chat-models") })).getByRole(
-        "menuitem",
+        "menuitemradio",
         {
           name: "Haiku",
         },
@@ -303,7 +309,7 @@ describe("the model picker as a menu button", () => {
   const menu = () => screen.queryByRole("menu", { name: tt("ui.screens-plugins.chat-models") });
   const item = (name: string) =>
     within(screen.getByRole("menu", { name: tt("ui.screens-plugins.chat-models") })).getByRole(
-      "menuitem",
+      "menuitemradio",
       {
         name,
       },
@@ -323,16 +329,13 @@ describe("the model picker as a menu button", () => {
     expect(picker()).toHaveAttribute("aria-expanded", "true");
   });
 
-  it("marks the model that holds now with aria-current and a check, and no other", async () => {
+  it("checks the model that holds now as the single choice, and no other", async () => {
     await mount("/", stream().open);
     await openDock();
     await userEvent.click(picker());
-    expect(item("Default")).toHaveAttribute("aria-current", "true");
-    expect(item("Default").querySelector("svg")).not.toBeNull();
-    for (const other of ["Haiku", "Opus"]) {
-      expect(item(other)).not.toHaveAttribute("aria-current");
-      expect(item(other).querySelector("svg")).toBeNull();
-    }
+    expect(item("Default")).toHaveAttribute("aria-checked", "true");
+    for (const other of ["Haiku", "Opus"])
+      expect(item(other)).toHaveAttribute("aria-checked", "false");
   });
 
   it("opens from an arrow on the focused picker, down on the first model, up on the last", async () => {
@@ -399,6 +402,23 @@ describe("the model picker as a menu button", () => {
     expect(menu()).toBeNull();
     expect(picker()).toHaveAttribute("aria-expanded", "false");
   });
+
+  it("closes once when Tab leaves the menu, then opens and closes again as often as asked", async () => {
+    await mount("/", stream().open);
+    await openDock();
+    await userEvent.click(picker());
+    expect(menu()).toBeInTheDocument();
+    await userEvent.keyboard("{ArrowDown}");
+    await userEvent.tab();
+    expect(menu()).toBeNull();
+    expect(picker()).toHaveAttribute("aria-expanded", "false");
+    for (let round = 0; round < 2; round++) {
+      await userEvent.click(picker());
+      expect(menu()).toBeInTheDocument();
+      fireEvent.pointerDown(field());
+      expect(menu()).toBeNull();
+    }
+  });
 });
 
 describe("chat pinning", () => {
@@ -446,4 +466,225 @@ describe("chat pinning", () => {
     expect(stored.map((g) => g.id)).toEqual([1, ...all.slice(3).map((g) => g.id)]);
     expect(readSessions()[0]).toMatchObject({ id: 1, pinned: true });
   });
+});
+
+it("opens only a destination in the submitted navigation catalogue", async () => {
+  const handlers = new Map<string, (event: MessageEvent) => void>();
+  const open = jest.fn((_url: string) => ({
+    addEventListener: (type: string, handler: (event: MessageEvent) => void) =>
+      handlers.set(type, handler),
+    close: () => undefined,
+  }));
+  const sendScreen = jest.fn(async (_shot: Screen) => "navigation-token");
+  window.history.replaceState(null, "", "/");
+  render(
+    <Atlas
+      model={model}
+      readers={{
+        ...readers,
+        agent: async () => ({
+          ...SIGNED_IN,
+          navigation: true,
+          lunaNavigation: true,
+          navigationModel: NAVIGATION_MODEL,
+        }),
+      }}
+      openStream={open}
+      sendScreen={sendScreen}
+    />,
+  );
+  await act(async () => undefined);
+  await openDock();
+  const submit = (value: string) =>
+    act(async () => {
+      fireEvent.change(field(), { target: { value } });
+      fireEvent.keyDown(field(), { key: "Enter" });
+    });
+  expect(screen.queryByRole("radio", { name: "Navigate Atlas" })).toBeNull();
+  await userEvent.click(screen.getByRole("button", { name: "Model Default" }));
+  await userEvent.click(screen.getByRole("menuitemradio", { name: "Opus" }));
+  await userEvent.click(screen.getByRole("button", { name: "Show me records with missing tests" }));
+  const starterRequest = new URL(open.mock.calls.at(-1)?.[0] ?? "", "http://host").searchParams;
+  expect(starterRequest.get("q")).toBe("Show me records with missing tests");
+  act(() =>
+    handlers.get("done")?.(
+      new MessageEvent("done", { data: JSON.stringify({ target: "records:missing-tests" }) }),
+    ),
+  );
+  expect(location.pathname).toBe("/records");
+  expect(screen.getAllByText("Missing tests").length).toBeGreaterThan(0);
+  await submit("Show me all FACET records");
+  act(() =>
+    handlers.get("done")?.(
+      new MessageEvent("done", { data: JSON.stringify({ target: "records" }) }),
+    ),
+  );
+  expect(screen.getAllByText("Missing tests")).toHaveLength(1);
+  await submit("Show me the product");
+  const query = new URL(open.mock.calls.at(-1)?.[0] ?? "", "http://host").searchParams;
+  expect(query.get("mode")).toBeNull();
+  expect(query.get("model")).toBe("opus");
+  expect(query.get("screen")).toBe("navigation-token");
+  const destinations = sendScreen.mock.calls.at(-1)?.[0].destinations;
+  expect(destinations).toEqual(
+    expect.arrayContaining([expect.objectContaining({ id: "product" })]),
+  );
+  expect(destinations?.every((entry) => !("path" in entry))).toBe(true);
+  const done = (target: string) =>
+    act(() =>
+      handlers.get("done")?.(new MessageEvent("done", { data: JSON.stringify({ target }) })),
+    );
+  done("/settings");
+  expect(location.pathname).toBe("/records");
+  await submit("Show me the product");
+  done("product");
+  expect(location.pathname).toBe("/product");
+
+  await submit("What can I do here?");
+  done("");
+  expect(location.pathname).toBe("/product");
+
+  expect(localStorage.getItem("facet.atlas.role")).toBeNull();
+  await submit("Show the leadership overview");
+  expect(sendScreen.mock.calls.at(-1)?.[0].destinations).toEqual(
+    expect.arrayContaining([expect.objectContaining({ id: "overview-role:leadership" })]),
+  );
+  done("overview-role:leadership");
+  expect(location.pathname).toBe("/");
+  expect(localStorage.getItem("facet.atlas.role")).toBe("leadership");
+
+  await submit("Show me the quick-add record as YAML");
+  done("record:tasks/create/quick-add");
+  expect(location.pathname).toBe("/record/tasks/create/quick-add");
+  expect(screen.getByRole("region", { name: "Record as YAML" })).toBeInTheDocument();
+
+  await submit("Show policy/notifications/quiet-hours as YAML");
+  expect(sendScreen.mock.calls.at(-1)?.[0].destinations).toEqual(
+    expect.arrayContaining([
+      expect.objectContaining({ id: "record:policy/notifications/quiet-hours" }),
+      expect.objectContaining({ id: "record:data/tasks/task-item" }),
+    ]),
+  );
+  done("record:policy/notifications/quiet-hours");
+  expect(location.pathname).toBe("/record/policy/notifications/quiet-hours");
+  expect(screen.getByText(model.byId["policy/notifications/quiet-hours"].path)).toBeInTheDocument();
+  expect(screen.getByRole("region", { name: "Record as YAML" })).toBeInTheDocument();
+
+  await submit("Show me the records");
+  window.history.replaceState(null, "", "/glossary");
+  done("records");
+  expect(location.pathname).toBe("/glossary");
+});
+
+it("offers only Luna when Codex is signed in and Claude is signed out", async () => {
+  const s = stream();
+  render(
+    <Atlas
+      model={model}
+      readers={{
+        ...readers,
+        agent: async () => ({
+          ...SIGNED_IN,
+          auth: { loggedIn: false, available: true },
+          navigation: true,
+          lunaNavigation: true,
+          navigationModel: NAVIGATION_MODEL,
+        }),
+      }}
+      openStream={s.open}
+      sendScreen={async () => "navigation-token"}
+    />,
+  );
+  await act(async () => undefined);
+  await openDock();
+  await userEvent.click(screen.getByRole("button", { name: "Model Luna" }));
+  expect(screen.getByRole("menuitemradio", { name: "Luna" })).toBeInTheDocument();
+  expect(screen.queryByRole("menuitemradio", { name: "Opus" })).not.toBeInTheDocument();
+  await userEvent.keyboard("{Escape}");
+  await act(async () => {
+    fireEvent.change(field(), { target: { value: "Show me the product" } });
+    fireEvent.keyDown(field(), { key: "Enter" });
+  });
+  expect(s.sent().get("model")).toBe(NAVIGATION_MODEL.id);
+});
+
+it("offers no navigation model when the host announces none", async () => {
+  render(
+    <Atlas
+      model={model}
+      readers={{
+        ...readers,
+        agent: async () => ({
+          ...SIGNED_IN,
+          auth: { loggedIn: false, available: true },
+          navigation: true,
+          lunaNavigation: true,
+        }),
+      }}
+      openStream={stream().open}
+      sendScreen={async () => "navigation-token"}
+    />,
+  );
+  await act(async () => undefined);
+  await openDock();
+  expect(screen.queryByRole("button", { name: "Model Luna" })).not.toBeInTheDocument();
+});
+
+it("opens the Atlas product page from a different workspace through the navigation catalogue", async () => {
+  const active = "a".repeat(32);
+  const target = "b".repeat(32);
+  window.history.replaceState(null, "", "/?workspace=" + active);
+  const controls = jest.spyOn(workspaces, "useWorkspaceControls").mockReturnValue({
+    open: jest.fn(),
+    command: () => false,
+    catalogue: {
+      patterns: [],
+      default: active,
+      limitMiB: 128,
+      totalBytes: 0,
+      problems: [],
+      patternsChecked: {},
+      workspaces: [
+        { id: active, name: "facet-core", root: "/facet-core", bytes: 0 },
+        { id: target, name: "facet-atlas", root: "/facet-atlas", bytes: 0 },
+      ],
+    },
+  });
+  const switchWorkspace = jest.spyOn(workspaces, "switchWorkspace").mockImplementation(() => {});
+  try {
+    const handlers = new Map<string, (event: MessageEvent) => void>();
+    const open = jest.fn(() => ({
+      addEventListener: (type: string, handler: (event: MessageEvent) => void) =>
+        handlers.set(type, handler),
+      close: jest.fn(),
+    }));
+    const sendScreen = jest.fn(async (_shot: Screen) => "navigation-token");
+    render(
+      <Atlas
+        model={model}
+        readers={{ ...readers, agent: async () => ({ ...SIGNED_IN, navigation: true }) }}
+        openStream={open}
+        sendScreen={sendScreen}
+      />,
+    );
+    await act(async () => undefined);
+    await openDock();
+    await userEvent.type(field(), `${germanNavigation.askAtlasProduct}{Enter}`);
+    const destination = `workspace:${target}:product`;
+    expect(sendScreen.mock.calls.at(-1)?.[0].destinations).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ id: destination, label: "Product · facet-atlas" }),
+      ]),
+    );
+    act(() =>
+      handlers.get("done")?.(
+        new MessageEvent("done", { data: JSON.stringify({ target: destination }) }),
+      ),
+    );
+    expect(switchWorkspace).toHaveBeenCalledWith(target, "/product");
+  } finally {
+    controls.mockRestore();
+    switchWorkspace.mockRestore();
+    window.history.replaceState(null, "", "/");
+  }
 });

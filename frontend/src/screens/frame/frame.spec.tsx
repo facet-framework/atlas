@@ -1,4 +1,5 @@
 import { readFileSync } from "node:fs";
+import { compareNames } from "../names";
 import { join } from "node:path";
 import { germanLabel } from "@/i18n/testing-labels.spec-support";
 import { act, screen, within, fireEvent } from "@testing-library/react";
@@ -21,7 +22,7 @@ import {
 import { PathBar } from "./parts";
 import { SUMMARY } from "../../fixtures/summary";
 import { BandChart, Pyramid, Ring, TrendChart, pct, shareFill, shareTone } from "./charts";
-import { clampView, layoutCity, panView, squarify, turnCity, wrapLabel, zoomView } from "./city";
+import { layoutCity, squarify, wrapLabel } from "./city";
 import {
   CREATION_DATES,
   DOMAINS,
@@ -87,9 +88,9 @@ describe("OverviewPage", () => {
       />,
     );
     expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent(
-      "83 promises are not named by any test yet.",
+      "83 scenarios are not covered by a test.",
     );
-    await userEvent.click(screen.getByRole("button", { name: "Open promises" }));
+    await userEvent.click(screen.getByRole("button", { name: "Scenarios without a test" }));
     expect(onNavigate).toHaveBeenCalledWith("promises");
     await userEvent.click(
       within(screen.getByRole("group", { name: "Areas" })).getAllByRole("button")[0],
@@ -105,11 +106,11 @@ describe("OverviewPage", () => {
     expect(onNavigate).toHaveBeenCalledTimes(3);
   });
 
-  it("reports to leadership without a schema word, no record, anchor, drift or scenario", () => {
+  it("reports to leadership without a schema word, no record, anchor or drift", () => {
     renderEnglish(<OverviewPage reader="leadership" model={M} teamNames={TEAM_NAMES} />);
     // The eyebrow line names the branch and the version; the report starts below it.
     const report = screen.getByTestId("overview-grid");
-    expect(report.textContent).not.toMatch(/\brecords?\b|\banchor|\bdrift|\bscenarios?\b|proves/i);
+    expect(report.textContent).not.toMatch(/\brecords?\b|\banchor|\bdrift|proves/i);
     expect(screen.getByRole("region", { name: "This week" })).toBeInTheDocument();
     expect(screen.getByRole("list", { name: "At risk" })).toBeInTheDocument();
     expect(
@@ -125,14 +126,14 @@ describe("OverviewPage", () => {
     const en = screen.getByTestId("overview-grid");
     expect(en.textContent).not.toMatch(/checked|proven|proof|executed|\brun\b|passed/i);
     expect(
-      within(screen.getByTestId("overview-kpis")).getByText("Promises with a test named"),
+      within(screen.getByTestId("overview-kpis")).getByText("Scenarios with a test"),
     ).toBeInTheDocument();
     unmount();
     render(<OverviewPage reader="leadership" model={M} />);
     const de = screen.getByTestId("overview-grid");
     expect(de.textContent).not.toMatch(/checked|proven|Evidence|executed|passed/);
     expect(
-      within(screen.getByTestId("overview-kpis")).getByText("Promises with a test named"),
+      within(screen.getByTestId("overview-kpis")).getByText("Scenarios with a test"),
     ).toBeInTheDocument();
   });
 
@@ -177,7 +178,7 @@ describe("OverviewPage", () => {
   it("says nothing is open when everything is proven", () => {
     render(<OverviewPage reader="leadership" model={allProven(M)} />);
     expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent(
-      "A test names every promise in the product.",
+      "Every scenario in the product is covered by a test.",
     );
   });
 
@@ -199,7 +200,7 @@ describe("OverviewPage", () => {
       />,
     );
     expect(screen.getByText("The register is empty")).toBeInTheDocument();
-    expect(screen.getByText("Scenarios named by a test · not measured")).toBeInTheDocument();
+    expect(screen.getByText("Scenarios with a test · not measured")).toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: /Write the first record/ }));
     await userEvent.click(screen.getByRole("button", { name: /Copy facet init/ }));
     expect(onNavigate).toHaveBeenCalledWith("records/new");
@@ -268,9 +269,7 @@ describe("OverviewPage", () => {
 
   it("says no scenario carries a test when none does", () => {
     render(<OverviewPage reader="review" model={noTests(M)} />);
-    expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent(
-      "No scenario carries a test.",
-    );
+    expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("No scenario has a test.");
     expect(screen.getByRole("region", { name: "Active records without a test" })).toHaveTextContent(
       /\+\d+/,
     );
@@ -426,8 +425,8 @@ describe("OverviewPage", () => {
   it("asks Atlas a starter question for newcomers", async () => {
     const onAsk = jest.fn();
     render(<OverviewPage reader="newcomer" model={M} onAsk={onAsk} />);
-    await userEvent.click(screen.getByRole("button", { name: /What is a promise/ }));
-    expect(onAsk).toHaveBeenCalledWith("What is a promise, and which test names it?");
+    await userEvent.click(screen.getByRole("button", { name: /What is a scenario/ }));
+    expect(onAsk).toHaveBeenCalledWith("What is a scenario, and which test covers it?");
   });
 
   it("gives an agent the registry state as copyable JSON and unmeasured tool calls as dashes", async () => {
@@ -517,7 +516,7 @@ describe("OverviewPage role surfaces", () => {
   it("shows a developer the promises without a test in the drifted records", async () => {
     const onOpenRecord = jest.fn();
     renderEnglish(<OverviewPage reader="dev" model={M} onOpenRecord={onOpenRecord} />);
-    const list = screen.getByRole("list", { name: "Promises without a test in drifted records" });
+    const list = screen.getByRole("list", { name: "Scenarios without a test in drifted records" });
     const rows = within(list).getAllByRole("listitem");
     expect(rows.length).toBe(Math.min(10, M.driftUnproven!.length));
     expect(rows[0]).toHaveTextContent(M.driftUnproven![0].record);
@@ -528,7 +527,7 @@ describe("OverviewPage role surfaces", () => {
   it("shows a reviewer capability → feature → promise, declared deviations and missing docs", async () => {
     const onNavigate = jest.fn();
     renderEnglish(<OverviewPage reader="review" model={M} onNavigate={onNavigate} />);
-    const caps = screen.getByRole("list", { name: "Capability → feature → promise" });
+    const caps = screen.getByRole("list", { name: "Capability → feature → scenario" });
     await userEvent.click(within(caps).getAllByRole("button")[0]);
     expect(onNavigate).toHaveBeenCalledWith(expect.stringMatching(/^domain\/[^/]+\/[^/]+$/));
     expect(screen.getByRole("list", { name: "Declared deviations" })).toHaveTextContent(
@@ -748,83 +747,20 @@ describe("OverviewPage says what it could not measure and lets a newcomer search
 });
 
 describe("ProductPage", () => {
-  it("draws one tower per record of the taxonomy and selects on click", async () => {
-    const onSelect = jest.fn();
-    render(<ProductPage domains={DOMAINS} features={FEATURES} view="city" onSelect={onSelect} />);
-    const city = screen.getByTestId("city");
-    expect(within(city).getAllByRole("button").length).toBe(
-      FEATURES.filter((f) => f.domain !== "assumption").length,
-    );
-    await userEvent.click(screen.getByTestId("tower-workspace/board/column"));
-    expect(onSelect).toHaveBeenCalledWith("workspace/board/column");
-    fireEvent.keyDown(screen.getByTestId("tower-workspace/board/card"), { key: "Enter" });
-    expect(onSelect).toHaveBeenLastCalledWith("workspace/board/card");
-    fireEvent.click(city);
-    expect(onSelect).toHaveBeenLastCalledWith(null);
-  });
-
-  it("zooms, moves and turns the city from its buttons and keys", async () => {
-    render(<ProductPage domains={DOMAINS} features={FEATURES} view="city" />);
-    const city = screen.getByTestId("city");
-    const box = () => city.getAttribute("viewBox")!.split(" ").map(Number);
-    const whole = box();
-    // The precondition: the city starts whole, unturned.
-    expect(city).toHaveAttribute("data-zoom", "1.00");
-    expect(city).toHaveAttribute("data-turn", "0");
-
-    await userEvent.click(screen.getByRole("button", { name: "Zoom in" }));
-    expect(city).toHaveAttribute("data-zoom", "1.40");
-    expect(box()[2]).toBeCloseTo(whole[2] / 1.4, 0);
-    await userEvent.click(screen.getByRole("button", { name: "Zoom out" }));
-    expect(city).toHaveAttribute("data-zoom", "1.00");
-
-    fireEvent.keyDown(city, { key: "+" });
-    const zoomed = box();
-    fireEvent.keyDown(city, { key: "ArrowRight" });
-    expect(box()[0]).toBeGreaterThan(zoomed[0]);
-    fireEvent.keyDown(city, { key: "ArrowDown" });
-    expect(box()[1]).toBeGreaterThan(zoomed[1]);
-    fireEvent.keyDown(city, { key: "0" });
-    expect(box()).toEqual(whole);
-
-    await userEvent.click(screen.getByRole("button", { name: "Zoom in" }));
-    await userEvent.click(screen.getByRole("button", { name: "Show the whole city" }));
-    expect(box()).toEqual(whole);
-
-    const tower = screen.getByTestId("tower-workspace/board/column");
-    const before = tower.querySelector("polygon")!.getAttribute("points");
-    await userEvent.click(screen.getByRole("button", { name: "Turn right" }));
-    expect(city).toHaveAttribute("data-turn", "1");
-    expect(tower.querySelector("polygon")!.getAttribute("points")).not.toBe(before);
-    await userEvent.click(screen.getByRole("button", { name: "Turn left" }));
-    expect(city).toHaveAttribute("data-turn", "0");
-    expect(tower.querySelector("polygon")!.getAttribute("points")).toBe(before);
-  });
-
-  it("zooms with the wheel instead of scrolling the page", () => {
-    render(<ProductPage domains={DOMAINS} features={FEATURES} view="city" />);
-    const city = screen.getByTestId("city");
-    const wheel = new WheelEvent("wheel", { deltaY: -200, bubbles: true, cancelable: true });
-    act(() => {
-      city.dispatchEvent(wheel);
-    });
-    expect(wheel.defaultPrevented).toBe(true);
-    expect(Number(city.getAttribute("data-zoom"))).toBeGreaterThan(1);
-  });
-
-  it("names every capability whole in the city and counts the strip in words", () => {
-    const { container } = render(<ProductPage domains={DOMAINS} features={FEATURES} view="city" />);
-    const caps = DOMAINS.flatMap((d) => d.capabilities.map((c) => [`${d.id}/${c.id}`, c.title]));
-    // The precondition: some capability name is longer than its block is wide.
-    expect(
-      container.querySelectorAll("[data-testid^='city-cap-'] tspan + tspan").length,
-    ).toBeGreaterThan(0);
-    for (const [key, title] of caps) {
-      const cap = screen.getByTestId(`city-cap-${key}`);
-      expect(cap.textContent).not.toContain("…");
-      const words = [...cap.querySelectorAll("tspan")].map((t) => t.textContent).join(" ");
-      expect(words.replace(/\s+/g, "")).toBe(title.replace(/\s+/g, ""));
-    }
+  it("disables the city without WebGL and shows the treemap in its place", async () => {
+    const onView = jest.fn();
+    // jsdom has no WebGL: a link or a stored choice for the city opens the treemap.
+    render(<ProductPage domains={DOMAINS} features={FEATURES} view="city" onView={onView} />);
+    expect(screen.getByTestId("product")).toHaveAttribute("data-view", "treemap");
+    expect(screen.getByTestId("treemap")).toBeInTheDocument();
+    expect(screen.queryByTestId("city-map")).not.toBeInTheDocument();
+    const city = screen.getByRole("radio", { name: /City/ });
+    expect(city).toHaveAttribute("aria-disabled", "true");
+    expect(city).toHaveAttribute("title", "Needs WebGL");
+    expect(city).toHaveAccessibleDescription("Needs WebGL");
+    expect(screen.getByRole("radio", { name: "Treemap" })).toHaveAttribute("aria-checked", "true");
+    await userEvent.click(city);
+    expect(onView).not.toHaveBeenCalled();
   });
 
   it("counts records and capabilities in the strip in singular and plural", () => {
@@ -832,7 +768,7 @@ describe("ProductPage", () => {
     const first = DOMAINS[0].id;
     const one = FEATURES.find((f) => f.domain === first)!;
     const features = [one, ...FEATURES.filter((f) => f.domain !== first)];
-    render(<ProductPage domains={DOMAINS} features={features} view="city" />);
+    render(<ProductPage domains={DOMAINS} features={features} view="treemap" />);
     const rows = within(screen.getByRole("list", { name: /Areas/ })).getAllByRole("listitem");
     expect(rows).toHaveLength(DOMAINS.length);
     DOMAINS.forEach((d, i) => {
@@ -845,18 +781,22 @@ describe("ProductPage", () => {
     expect(rows[0]).toHaveTextContent("1 record ·");
   });
 
-  it("opens a district from its label and the strip", async () => {
+  it("opens a district from the strip", async () => {
     const onOpenDomain = jest.fn();
     render(
-      <ProductPage domains={DOMAINS} features={FEATURES} view="city" onOpenDomain={onOpenDomain} />,
+      <ProductPage
+        domains={DOMAINS}
+        features={FEATURES}
+        view="treemap"
+        onOpenDomain={onOpenDomain}
+      />,
     );
-    await userEvent.click(screen.getByRole("link", { name: "Tasks" }));
+    const strip = within(screen.getByRole("list", { name: /Areas/ }));
+    await userEvent.click(strip.getByRole("button", { name: /Tasks/ }));
     expect(onOpenDomain).toHaveBeenCalledWith("tasks");
-    fireEvent.keyDown(screen.getByRole("link", { name: "Notifications" }), { key: " " });
-    expect(onOpenDomain).toHaveBeenLastCalledWith("notifications");
   });
 
-  it("shows the selection beside the city and opens its record", async () => {
+  it("shows the selection beside the map and opens its record", async () => {
     const onOpenRecord = jest.fn();
     const onOpenCapability = jest.fn();
     const onSelect = jest.fn();
@@ -864,7 +804,7 @@ describe("ProductPage", () => {
       <ProductPage
         domains={DOMAINS}
         features={FEATURES}
-        view="city"
+        view="treemap"
         selected="workspace/board/column"
         onOpenRecord={onOpenRecord}
         onOpenCapability={onOpenCapability}
@@ -872,23 +812,21 @@ describe("ProductPage", () => {
       />,
     );
     const sel = screen.getByTestId("selection");
-    expect(sel).toHaveTextContent("19 / 19 scenarios test named");
+    expect(sel).toHaveTextContent("19 / 19 scenarios with a test");
     await userEvent.click(within(sel).getByRole("button", { name: /Open record/ }));
     expect(onOpenRecord).toHaveBeenCalledWith("workspace/board/column");
     await userEvent.click(within(sel).getByRole("button", { name: "workspace / board" }));
     expect(onOpenCapability).toHaveBeenCalledWith("workspace", "board");
     await userEvent.click(within(sel).getByRole("button", { name: "Clear selection" }));
     expect(onSelect).toHaveBeenCalledWith(null);
-    await userEvent.click(screen.getByTestId("tower-workspace/board/column"));
-    expect(onSelect).toHaveBeenLastCalledWith(null);
   });
 
-  it("stands the selection in a column of its own beside the city, the time and the area strip", () => {
+  it("stands the selection in a column of its own beside the map, the time and the area strip", () => {
     render(
       <ProductPage
         domains={DOMAINS}
         features={FEATURES}
-        view="city"
+        view="treemap"
         selected="workspace/board/column"
       />,
     );
@@ -897,7 +835,7 @@ describe("ProductPage", () => {
     const selection = screen.getByTestId("selection");
     expect(stage).toHaveAttribute("data-selected", "true");
     expect(main).toContainElement(screen.getByTestId("district-strip"));
-    expect(main).toContainElement(screen.getByTestId("city"));
+    expect(main).toContainElement(screen.getByTestId("treemap"));
     expect(main).not.toContainElement(selection);
     expect(stage).toContainElement(selection);
     const css = readFileSync(join(__dirname, "../styles/frame.css"), "utf8");
@@ -911,7 +849,7 @@ describe("ProductPage", () => {
       <ProductPage
         domains={DOMAINS}
         features={FEATURES}
-        view="city"
+        view="treemap"
         selected="workspace/board/column"
         mobile
       />,
@@ -943,14 +881,8 @@ describe("ProductPage", () => {
   });
 
   it("names what a mark's size counts in the legend, not in a sentence under the title", () => {
-    const { unmount } = render(<ProductPage domains={DOMAINS} features={FEATURES} view="city" />);
-    const cityLead = screen.getByText(/^In \d+ areas\./);
-    expect(cityLead).not.toHaveTextContent(/\b(shows|height|area|color)\b/);
-    expect(screen.getByTestId("product-legend-size")).toHaveTextContent("Height = scenarios");
-    unmount();
-
     render(<ProductPage domains={DOMAINS} features={FEATURES} view="treemap" />);
-    const mapLead = screen.getByText(/^In \d+ areas\./);
+    const mapLead = screen.getByText(/^The product spans \d+ areas\./);
     expect(mapLead).not.toHaveTextContent(/\b(shows|height|area|color)\b/);
     expect(screen.getByTestId("product-legend-size")).toHaveTextContent("Area = scenarios");
   });
@@ -974,7 +906,7 @@ describe("ProductPage", () => {
     const table = screen.getByRole("grid", { name: "Records in the product" });
     expect(within(table).getAllByRole("row")).toHaveLength(26);
     expect(within(table).getAllByRole("row")[1]).toHaveTextContent("0%");
-    expect(screen.getByRole("columnheader", { name: /Test named/ })).toHaveAttribute(
+    expect(screen.getByRole("columnheader", { name: /With a test/ })).toHaveAttribute(
       "aria-sort",
       "ascending",
     );
@@ -1009,7 +941,8 @@ describe("ProductPage", () => {
         anchors: f.anchors,
         drift: f.drift,
         lifecycle: rank[f.lifecycle],
-        id: f.id,
+        // The record column sorts by the name it shows.
+        id: f.label ?? f.slug,
       })[key]!;
     const rows = within(table).getAllByRole("row").slice(1);
     const values = rows.map((r) => {
@@ -1017,9 +950,17 @@ describe("ProductPage", () => {
       return figure(FEATURES.find((f) => `${f.slug}${f.domain}/${f.capability}` === text)!);
     });
     expect(new Set(values).size).toBeGreaterThan(1);
+    const order = (a: number | string, b: number | string) =>
+      typeof a === "string" && typeof b === "string"
+        ? compareNames(a, b, "en")
+        : a < b
+          ? -1
+          : a > b
+            ? 1
+            : 0;
     const monotonic = values
       .slice(1)
-      .every((v, i) => (dir === "asc" ? v >= values[i] : v <= values[i]));
+      .every((v, i) => (dir === "asc" ? order(v, values[i]) >= 0 : order(v, values[i]) <= 0));
     expect(monotonic).toBe(true);
     const marked = within(table)
       .getAllByRole("columnheader")
@@ -1039,7 +980,9 @@ describe("ProductPage", () => {
     );
     expect(
       screen.getByText(
-        new RegExp(`In ${SUMMARY.domains} areas. A test names ${SUMMARY.provenPct}%`),
+        new RegExp(
+          `The product spans ${SUMMARY.domains} areas\\. Tests cover ${SUMMARY.provenPct}%`,
+        ),
       ),
     ).toBeInTheDocument();
   });
@@ -1081,8 +1024,11 @@ describe("ProductPage", () => {
   it("lays out thousands of generated records", () => {
     const many = generatedFeatures(1200);
     const city = layoutCity(DOMAINS, many);
-    expect(city.buildings).toHaveLength(1200);
     expect(city.blocks).toHaveLength(15);
+    // A block grows with its records: the fullest block is the largest.
+    const count = (key: string) => many.filter((f) => `${f.domain}/${f.capability}` === key).length;
+    const fullest = [...city.blocks].sort((a, b) => count(b.key) - count(a.key))[0];
+    expect(Math.max(...city.blocks.map((b) => b.w * b.d))).toBe(fullest.w * fullest.d);
   });
 });
 
@@ -1095,8 +1041,8 @@ describe("geometry", () => {
     expect(squarify([0, 0], { x: 0, y: 0, w: 10, h: 10 })[0].w).toBe(0);
   });
 
-  it("an empty city still has bounds", () => {
-    expect(layoutCity([], []).bounds).toEqual({ minX: 0, minY: 0, maxX: 1, maxY: 1 });
+  it("lays out an empty registry as an empty city", () => {
+    expect(layoutCity([], [])).toEqual({ districts: [], blocks: [] });
   });
 
   it("wraps a name into lines instead of cutting it", () => {
@@ -1107,52 +1053,6 @@ describe("geometry", () => {
     expect(wrapLabel("Atlas Konfigurationsdateien", 8)).toEqual(["Atlas", "Konfigurationsdateien"]);
     expect(wrapLabel("Session surface checks", 10).join(" ")).toBe("Session surface checks");
     expect(wrapLabel("Session surface checks", 10)).toEqual(["Session", "surface", "checks"]);
-  });
-
-  it("turns the city a quarter at a time and back to where it started", () => {
-    const city = layoutCity(DOMAINS, FEATURES);
-    const ids = (c: typeof city) => c.buildings.map((b) => [b.feature.id, b.x, b.y]);
-    const once = turnCity(city, 1);
-    // The precondition: the city has buildings, so a turn has something to move.
-    expect(city.buildings.length).toBeGreaterThan(1);
-    expect(ids(once)).not.toEqual(ids(city));
-    // Every footprint keeps its size; a block's sides swap.
-    expect(once.blocks.map((b) => [b.w, b.d])).toEqual(city.blocks.map((b) => [b.d, b.w]));
-    const sorted = (c: typeof city) =>
-      ids(c).sort((a, b) => String(a[0]).localeCompare(String(b[0])));
-    expect(sorted(turnCity(city, 4))).toEqual(sorted(city));
-    const round = turnCity(turnCity(turnCity(once, 1), 1), 1);
-    for (const [a, b] of sorted(round).map((r, i) => [r, sorted(city)[i]])) {
-      expect(a[0]).toBe(b[0]);
-      expect(a[1]).toBeCloseTo(b[1] as number, 9);
-      expect(a[2]).toBeCloseTo(b[2] as number, 9);
-    }
-    // Painter's order: each building is drawn after the ones behind it.
-    for (let i = 1; i < once.buildings.length; i += 1) {
-      const p = once.buildings[i - 1];
-      const q = once.buildings[i];
-      expect(p.x + p.y).toBeLessThanOrEqual(q.x + q.y);
-    }
-  });
-
-  it("zooms towards a point, pans, and stays within the limits", () => {
-    const base = { x: 0, y: 0, w: 1000, h: 500 };
-    const closer = zoomView(base, 2, [250, 125], base);
-    expect(closer.w).toBe(500);
-    // The point under the cursor stays where it was on screen.
-    expect((250 - closer.x) / closer.w).toBeCloseTo(250 / 1000, 9);
-    let v = base;
-    for (let i = 0; i < 40; i += 1) v = zoomView(v, 2, [500, 250], base);
-    expect(base.w / v.w).toBeCloseTo(8, 6);
-    for (let i = 0; i < 40; i += 1) v = zoomView(v, 0.5, [500, 250], base);
-    expect(base.w / v.w).toBeCloseTo(1 / 1.5, 6);
-    const moved = panView(closer, 100, 0, base);
-    expect(moved.x).toBe(closer.x + 100);
-    // The centre never leaves the city.
-    const far = panView(closer, 1e6, 1e6, base);
-    expect(far.x + far.w / 2).toBe(1000);
-    expect(far.y + far.h / 2).toBe(500);
-    expect(clampView(base, base)).toEqual(base);
   });
 });
 
@@ -1168,7 +1068,7 @@ describe("charts", () => {
     render(<Ring value={null} label="Share" />);
     expect(screen.getByRole("img", { name: "Share: —" })).toBeInTheDocument();
     expect(pct(1, 0)).toBeNull();
-    expect(shareFill(null)).toBe("var(--t-faint)");
+    expect(shareFill(null)).toBe("var(--t-fg-faint)");
   });
 
   it("a pyramid without runners says not measured", () => {
@@ -1222,7 +1122,7 @@ describe("DomainPage", () => {
       />,
     );
     expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Lists");
-    expect(screen.getByText("314 of 332 scenarios carry a test")).toBeInTheDocument();
+    expect(screen.getByText("314 of 332 scenarios with a test")).toBeInTheDocument();
     await userEvent.click(screen.getByTestId("cap-permissions"));
     expect(onOpenCapability).toHaveBeenCalledWith("permissions");
     await userEvent.click(screen.getAllByRole("button", { name: /Workspace/ })[0]);
@@ -1406,7 +1306,7 @@ describe("CapabilityPage", () => {
     const label = {
       slug: "Record",
       scenarios: "Scenarios",
-      proven: "Test named",
+      proven: "With a test",
       tests: "Tests",
       anchors: "Anchors",
       knowledge: "Knowledge",
@@ -1552,7 +1452,8 @@ describe("frame and status pages", () => {
     const { unmount } = render(
       <PlacesOverlay entries={places} filter="board" onFilter={onFilter} />,
     );
-    expect(screen.getByRole("menu", { name: "History" })).toHaveTextContent("History · 64");
+    expect(screen.getByRole("menu", { name: "History" })).toBeInTheDocument();
+    expect(screen.getByText("History · 64")).toBeInTheDocument();
     expect(screen.getByRole("searchbox", { name: "Filter places" })).toHaveValue("board");
     unmount();
     render(<PlacesSheet entries={places} filter="board" onFilter={onFilter} onPick={onPick} />);
@@ -1616,7 +1517,9 @@ describe("English source text", () => {
     );
     expect(
       screen.getByText(
-        new RegExp(`In ${SUMMARY.domains} areas. A test names ${SUMMARY.provenPct}%`),
+        new RegExp(
+          `The product spans ${SUMMARY.domains} areas\\. Tests cover ${SUMMARY.provenPct}%`,
+        ),
       ),
     ).toBeInTheDocument();
   });
@@ -1677,5 +1580,61 @@ describe("unmeasured scan figures and commit history", () => {
   it("tells an unread domain history apart on the domain page", () => {
     render(<DomainPage {...domainData("notifications")} recent={null} />);
     expect(screen.getByTestId("commits-unmeasured")).toHaveTextContent("— · not measured");
+  });
+});
+
+describe("identifiers in meta and sub lines", () => {
+  it("sets a capability id and an example edge between records in mono", () => {
+    const data = domainData("lists");
+    const cap = data.domain.capabilities[0];
+    const edge = "lists/sorting/stable-order → notifications/digest/weekly";
+    render(
+      <DomainPage
+        {...data}
+        links={{
+          incoming: [
+            { domain: "notifications", title: "Notifications", count: 2, examples: [edge] },
+          ],
+          outgoing: [],
+        }}
+      />,
+    );
+    expect(within(screen.getByTestId(`cap-${cap.id}`)).getByText(cap.id)).toHaveClass("t-mono");
+    expect(screen.getByText(edge)).toHaveClass("t-mono");
+  });
+
+  it("sets a sibling area's id in mono under its title", () => {
+    render(<DomainPage {...domainData("lists")} crumbOpen="lists" />);
+    const item = within(screen.getByRole("menu", { name: "Siblings" })).getByRole("menuitem", {
+      name: /Delivery/,
+    });
+    expect(within(item).getByText("delivery")).toHaveClass("t-mono");
+    expect(within(item).getByText("Delivery").closest(".t-mono")).toBeNull();
+  });
+
+  it("sets a near match's domain and capability as a mono sub line", () => {
+    render(
+      <NotFoundPage
+        path="/record/x"
+        kind="Record"
+        suggestions={[{ id: "a/b/c", label: "c", sub: "a/b", distance: 1 }]}
+      />,
+    );
+    expect(screen.getByText("a/b").className).toMatch(/\bt-list-row__sub--mono\b/);
+  });
+
+  it("sets where a visited place is in mono and its kind in the text family", () => {
+    render(<PlacesSheet entries={HISTORY} filter="" />);
+    const where = screen.getByText("navigation/atlas");
+    expect(where).toHaveClass("t-mono");
+    expect(where.parentElement!.className).not.toMatch(/\bt-list-row__sub--mono\b/);
+  });
+});
+
+describe("the area page where drift was not measured", () => {
+  it("shows no calm sentence and no zero", () => {
+    render(<DomainPage {...domainData("notifications")} drift={[]} driftMeasured={false} />);
+    expect(screen.queryByTestId("no-drift")).not.toBeInTheDocument();
+    expect(screen.getByTestId("drift-unmeasured")).toHaveTextContent("Drift not measured");
   });
 });

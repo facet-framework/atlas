@@ -49,7 +49,7 @@ func askOverHTTP(t *testing.T, query url.Values) (body string, args []string) {
 }
 
 func systemPrompt(args []string) string {
-	return valueAfter(args, "--append-system-prompt")
+	return valueAfter(args, "--test-recorded-system-prompt")
 }
 
 // The chip in the chat names a record; the agent must be told the same record,

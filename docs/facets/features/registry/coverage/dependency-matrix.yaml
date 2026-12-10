@@ -1,0 +1,142 @@
+schema_version: '0.1'
+id: registry/coverage/dependency-matrix
+lifecycle: active
+intent:
+  summary: >-
+    See which teams or domains depend on one another before changing a feature
+    that another group uses.
+contract:
+  scenarios:
+    - id: cells-count-edges-between-groups
+      statement: |
+        Given features whose lineage.depends_on names features of the same and of other teams
+        When the reader opens the dependencies view on the Product page
+        Then each row is a team that provides and each column a team that depends on it
+        And a cell counts the edges from a feature of the column team to a feature of the row team
+        And an older declaration in lineage.depended_on_by is counted in the same direction as its equivalent lineage.depends_on
+        And a dependency counts once per record pair
+        And the matrix skips self-dependencies
+    - id: follows-the-product-page
+      statement: |
+        Given the Product page shows the dependency matrix
+        When the reader moves the time slider
+        Then the matrix counts dependencies between the records visible at that moment
+    - id: unlisted-dependencies-counted-quietly
+      statement: |
+        Given features that depend on record IDs outside the registry
+        When the dependencies view is shown
+        Then the matrix shows a separate count for those dependencies
+        And the matrix leaves the count hidden when all targets exist in the registry
+        And targets created after the selected day still count as part of the registry
+    - id: no-owner-is-its-own-group
+      statement: |
+        Given a record without lineage.owner.team
+        When the matrix groups by teams
+        Then the record stands in its own row and column for records without a team
+        And it is never assigned to a team
+    - id: diagonal-and-boundary-cells-differ
+      statement: |
+        Given a matrix with edges inside one group and edges across groups
+        When the matrix draws its cells
+        Then a diagonal cell is a neutral cell with a muted number
+        And an off-diagonal cell is filled in the warning colour scaled to the largest off-diagonal count
+        And a cell without edges stays empty and is not a control
+    - id: headline-counts-boundaries
+      statement: |
+        Given the features the dependencies view counts
+        When it writes its headline
+        Then it names how many dependencies run between teams, counting a record without a team as its own team
+        And how many distinct features at least one feature of another domain depends on
+    - id: one-team-opens-on-domains
+      statement: |
+        Given every feature the dependencies view counts belongs to one team
+        When the reader opens the dependencies view
+        Then it shows the domains and its headline leaves the team count out
+        And when the reader picks Teams it says that all features belong to that one team instead of drawing a single cell
+    - id: switch-teams-and-domains
+      statement: |
+        Given the dependencies view
+        When the reader switches from Teams to Domains
+        Then rows and columns become the domains, named by their taxonomy titles and ordered by domain id
+    - id: cell-lists-its-edges
+      statement: |
+        Given a filled cell
+        When the reader clicks it or presses Enter on it
+        Then the cell's edges are listed as text, each as dependent feature and provider feature
+        And the cell is expanded and controls that list, which scrolls into view, without motion when motion is reduced
+        And each listed feature opens its record
+        And the cell names the column group, the row group and its count to pointer and keyboard
+    - id: open-cell-keeps-its-pair
+      statement: |
+        Given an open cell
+        When the groups change, a group is added before it or one is removed
+        Then the same pair of groups stays open wherever it now stands
+        And when that pair or its edges are gone the list closes
+verification:
+  unit_tests:
+    - id: frontend/src/model/model.spec.ts::derives dependents from dependencies and keeps legacy reverse-only edges
+      proves:
+        - cells-count-edges-between-groups
+    - id: frontend/src/screens/frame/dependency-matrix.spec.tsx::counts edges from the column team to the row team, inside and across
+      proves:
+        - cells-count-edges-between-groups
+    - id: frontend/src/screens/frame/dependency-matrix.spec.tsx::counts no self-dependency, no id outside the list and a repeated id once
+      proves:
+        - cells-count-edges-between-groups
+    - id: frontend/src/screens/frame/dependency-matrix.spec.tsx::counts dependencies on records outside the registry quietly, and only when there are some
+      proves:
+        - unlisted-dependencies-counted-quietly
+    - id: frontend/src/screens/frame/dependency-matrix.spec.tsx::puts a record without a team in its own last row and column
+      proves:
+        - no-owner-is-its-own-group
+    - id: frontend/src/screens/frame/dependency-matrix.spec.tsx::draws the diagonal muted, the boundary bold and scaled, and empty cells as no control
+      proves:
+        - diagonal-and-boundary-cells-differ
+    - id: frontend/src/screens/frame/dependency-matrix.spec.tsx::names the cross-team edges and the features carried across domains
+      proves:
+        - headline-counts-boundaries
+    - id: frontend/src/screens/frame/dependency-matrix.spec.tsx::words the headline in German
+      proves:
+        - headline-counts-boundaries
+    - id: frontend/src/screens/frame/dependency-matrix.spec.tsx::opens on domains and says plainly that every feature belongs to one team
+      proves:
+        - one-team-opens-on-domains
+    - id: frontend/src/screens/frame/dependency-matrix.spec.tsx::regroups by domain with taxonomy titles in taxonomy order
+      proves:
+        - switch-teams-and-domains
+    - id: frontend/src/screens/frame/dependency-matrix.spec.tsx::lists exactly the cell's edges and opens a record from them
+      proves:
+        - cell-lists-its-edges
+    - id: frontend/src/screens/frame/dependency-matrix.spec.tsx::opens a cell with Enter, ties it to its list and names it for pointer and keyboard
+      proves:
+        - cell-lists-its-edges
+    - id: frontend/src/screens/frame/dependency-matrix.spec.tsx::scrolls the opened list into view, without motion when motion is reduced
+      proves:
+        - cell-lists-its-edges
+    - id: frontend/src/screens/frame/dependency-matrix.spec.tsx::keeps the open pair when a group is added before it, and closes it when the pair vanishes
+      proves:
+        - open-cell-keeps-its-pair
+    - id: frontend/src/screens/frame/dependency-matrix.spec.tsx::offers the dependencies view on the Product page
+      proves:
+        - cell-lists-its-edges
+    - id: frontend/src/screens/frame/dependency-matrix.spec.tsx::counts only the records the Product page shows at the slider's moment
+      proves:
+        - follows-the-product-page
+        - unlisted-dependencies-counted-quietly
+knowledge:
+  prerequisite_knowledge:
+    answer: The matrix reads record dependencies declared in lineage.depends_on and groups records by owner team or taxonomy domain.
+  not_for:
+    answer: To trace indirect dependencies, follow each declared link in the record details.
+  discoverability:
+    answer: Open Product and choose Dependencies. With more than one team it opens on Teams, otherwise on Domains.
+  common_pitfalls:
+    answer: Read from the column that depends on the row. Use the last stop on the time slider to include today's records.
+  success_signal:
+    answer: Open a filled cell to see the individual dependent and provider records behind its count.
+lineage:
+  owner:
+    team: atlas
+  created_at: '2026-11-21'
+  depends_on:
+    - registry/coverage/product-city

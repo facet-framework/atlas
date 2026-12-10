@@ -19,6 +19,8 @@ export type FeatureView = {
   lifecycle: "active" | "planned" | "deprecated";
   owner: string | null;
   createdAt: string | null;
+  /** Record IDs declared in lineage.depends_on. */
+  dependsOn?: readonly string[];
   scenarios: number;
   proven: number;
   anchors: number;
@@ -33,12 +35,30 @@ export type FeatureView = {
   mosaic?: boolean[];
   /** State per scenario, in record order; absent when only counts are known. */
   scenarioStates?: ScenarioState[];
+  /** The ids of the same scenarios, in the same order: a tower's storeys,
+   * bottom to top. */
+  scenarioIds?: string[];
+  /** Per scenario, in the order of `scenarioIds`: the owner confirmed it. */
+  confirmed?: boolean[];
+  /** The owner confirmed every scenario without a deviation. */
+  ownerConfirmed?: boolean;
+  /** The record's name as the reader writes it; without one, its last id
+   * segment names it. */
+  title?: string;
+  /** The record's declared label; absent when it declares none, and its id names it. */
+  label?: string;
+  /** Declared scenario labels by scenario id, deviations included; absent
+   * when no scenario of the record declares one. */
+  scenarioLabels?: Record<string, string>;
   /** Count is null when the source did not measure this record. */
   fixCount?: number | null;
   deviationCount?: number | null;
   /** Dates from the defect register, used at historical slider positions. */
   fixCommits?: { commit: string; date: string }[];
   changedAt?: string;
+  /** Distinct test files whose `verification.*_tests[].proves` names each
+   * contract scenario, in record order. */
+  scenarioTestFiles?: number[];
 };
 
 export type CapabilityView = {
@@ -55,6 +75,8 @@ export type DomainView = {
   cls: string;
   team: string;
   capabilities: CapabilityView[];
+  /** False for a domain only records use: the taxonomy does not declare it. */
+  declared?: boolean;
 };
 
 export type DriftView = { path: string; record: string; changedAt: string };

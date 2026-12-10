@@ -24,7 +24,7 @@ func newWikiCmd() *cobra.Command {
 		Short: "Read, write and check the project's wiki",
 		Long: `The prose beside the registry: Markdown pages under <records>/wiki/.
 
-A page is not a record. A record is a promise the linter holds the code to; a
+A page is not a record. A record defines behaviour that the linter checks; a
 page is what somebody had to explain so the code makes sense. Nothing in a
 record points at a page, no page is ever written as YAML, and 'facet lint' says
 nothing about either — 'facet wiki check' is the wiki's own gate, and it is the

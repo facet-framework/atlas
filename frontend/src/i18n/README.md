@@ -1,7 +1,10 @@
 # Atlas translations
 
 `en.json` is the source of truth. `de.json` and every additional file in
-`locales/` must have exactly the same leaf keys.
+`locales/` must have exactly the same leaf keys. Published keys are stable across
+copy edits. If an English copy edit changes a derived name, preserve the original
+English naming text in `scripts/i18n-key-original-text.json` so the naming check
+can still validate the key against its caller and original slug.
 
 ## Key format
 
@@ -9,8 +12,10 @@ Every key has exactly three levels: `ui.<area>.<leaf>`.
 
 - The namespace is `ui`.
 - The area is the caller's current English folder, relative to `src/` for Atlas
-  or `plugins/` for plugins. Flatten folder separators into hyphens.
-  Files directly in `src/` use `root`.
+  or `plugins/` for plugins. Browser extension code in `browser/extension`,
+  `browser/repository` and `browser/runtime` keeps its path from the repository
+  root, for example `browser-extension-hosts`. Flatten folder separators into
+  hyphens. Files directly in `src/` use `root`.
 - The leaf is the calling filename without its extension, followed by a slug of
   at most the first six meaningful words of the English text. The whole key is
   at most 80 characters; keep fewer whole words when needed to fit. Omit articles,
@@ -35,7 +40,7 @@ hash. Identical texts in the same caller may share a key when their translations
 also agree.
 
 `pnpm i18n:lint` checks key shape, locale parity, rendered JSX and naming against
-current callers and English text. `pnpm i18n:sync` copies missing English values
+current callers and the English naming text. `pnpm i18n:sync` copies missing English values
 into other locales and runs the same naming check.
 
 Atlas also accepts languages at runtime through the **+** button beside the

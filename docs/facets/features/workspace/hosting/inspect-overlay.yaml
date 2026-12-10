@@ -1,0 +1,241 @@
+schema_version: "0.1"
+id: workspace/hosting/inspect-overlay
+lifecycle: planned
+intent:
+  summary: |
+    Explains a running application's own pages: which FACET record an element refers to, what
+    the feature is for and what happens when the reader uses the element, from the record's
+    scenarios. The browser extension's toolbar pairs a page origin with a repository or a local
+    facet ui; hovering an element marked with data-facet-ref shows a popover, a shortcut pins it
+    as a panel with the record at a glance, another paints the marked elements, and Open in
+    Atlas lays the full record over the page. The overlay shows no tests, results or coverage.
+contract:
+  scenarios:
+    - id: hover-names-record-and-scenarios
+      statement: |
+        Given a paired page with the overlay on and an element marked with data-facet-ref
+        When the pointer rests on the element or keyboard focus reaches it
+        Then a popover names the record, its summary and the scenarios the element refers to with their steps
+        And for a reference that names no scenario it shows every scenario of the record
+    - id: no-test-information
+      statement: |
+        Given a record whose tests claim its scenarios
+        When the overlay outlines, explains or pins an element of that record
+        Then no outline, popover, panel, legend or toolbar popup names a test, a test result or a coverage state
+    - id: pin-and-release
+      statement: |
+        Given the popover of a hovered or focused element
+        When the reader presses Alt+Shift+F or clicks the pin button
+        Then the panel stays open, scrolls and shows the full steps of the element's scenarios
+        And it lists the feature's other scenarios, expanding each on click
+        And Escape releases it, when the key is released, so the panel's frame outlives the key
+        And the panel stays open until it is released, however long it is left alone
+    - id: the-record-at-a-glance
+      statement: |
+        Given the pinned panel of an element
+        When the record carries a lifecycle, an owner, knowledge, scenarios, anchors, marked elements, related records, policies, assumptions, data entities, decisions, variants, feature flags or tickets
+        Then one row shows each of them as an icon with its count or value and its meaning as a tooltip
+        And knowledge shows the answered questions out of those the record declares, as Atlas counts them
+        And what the record lacks is left out
+        And a fact with a section on Atlas's record page opens the record there in the reader layer
+    - id: paint-the-page
+      statement: |
+        Given the overlay is on
+        When the reader presses Alt+Shift+P
+        Then every element whose reference resolves is outlined in one highlight and interactive elements without one are dotted
+        And a legend counts both and shows only one of them on click
+    - id: open-the-record-in-atlas
+      statement: |
+        Given the pinned panel of an element
+        When the reader chooses Open in Atlas
+        Then Atlas lays the record over the page, read at the commit the overlay read, with the element's scenarios marked
+        And a bar names repository, ref and commit and leads back to the page, also with Escape
+    - id: pairing-is-explicit-per-origin
+      statement: |
+        Given a page origin the extension has not seen
+        When the reader pairs it with a repository, registry and ref in the toolbar popup
+        Then the overlay reads that repository at that ref for this origin only
+        And always on asks the browser for access to the origin's host, which browsers grant for every port, never for all sites
+        And the extension pairs, delivers records and reads a local facet ui only for the exact origin, port included
+        And a repository or local facet ui whose .facetrc declares no registries is read as Core's single registry, named "", whatever registry the pairing or .facetrc's name names, except a combined workspace
+        And with declared registries a local facet ui is read as the registry it reports serving, or Core's primary registry when it reports none of them
+    - id: the-page-keeps-its-own-behaviour
+      statement: |
+        Given the overlay is on
+        When the reader hovers, clicks or scrolls the page
+        Then the page's own clicks, focus and styles behave as without the overlay
+        And the overlay adds one facet-inspect host element at the end of html, removed when the overlay turns off
+        And its outlines and popover live in that host's closed shadow root and the pinned panel in an extension frame
+    - id: the-page-receives-an-index-not-the-corpus
+      statement: |
+        Given the extension loaded a repository for a paired origin
+        When the overlay needs records for the page
+        Then the content script receives only the records' summaries, scenarios and primary anchors
+        And it never receives the corpus, the snapshot or any credential
+    - id: local-records-from-facet-ui
+      statement: |
+        Given a paired origin served by a local facet ui
+        When the overlay loads
+        Then it reads the records and the repository state from that facet ui and no test report
+    - id: local-pairing-binds-to-the-facet-ui
+      statement: |
+        Given an origin paired with a local facet ui, which reports a stable identifier kept outside the repository
+        When a later read on that origin reports another identifier or none
+        Then the overlay uses none of that data and turns the tab off
+        And the toolbar popup says that a different service answers on this origin and asks to pair it again
+        And for a facet ui that reports no identifier it asks to update or restart facet ui instead
+        And a local pairing made before identifiers existed has to be paired again
+        And another tab of the origin that reads the same facet ui is accepted, and facet ui --global reports one identifier for all its workspaces
+        And facet ui --global runs no Git, so the overlay names no branch or commit for its pages
+    - id: local-reads-are-bounded
+      statement: |
+        Given a paired local facet ui
+        When its corpus stream takes longer than 120 seconds or sends more than 48 MiB
+        Then the overlay stops the read and reports which limit ended it
+        And records the extension message cannot carry are reported as a failed read
+    - id: disconnect-ends-private-records
+      statement: |
+        Given a tab showing records read with a GitHub or GitLab account
+        When that account disconnects, expires or loses its grant
+        Then the tab turns off, the page drops the records and its popover, pinned panel and reader layer close
+        And nothing is read again until the reader turns the overlay on
+        And tabs showing local records, a public repository or another GitLab instance stay as they are
+    - id: opaque-tokens-resolve-from-the-private-registry
+      statement: |
+        Given a page element whose data-facet-ref is an opaque fref_ token
+        And the page is paired with the private registry whose surface-refs.json maps that token, read with an account
+        When the reader hovers, focuses, pins or paints the element
+        Then the overlay explains the record and scenarios the token stands for, as for a readable reference
+        And the page names the tokens it shows and learns only their references, never the map
+        And the scanner, the corpus and the Atlas reader never receive the map
+    - id: unmapped-opaque-tokens-stay-unmapped
+      statement: |
+        Given an opaque token that is malformed, that the map lacks, or whose map is invalid, unreadable, public or read without an account
+        When the overlay resolves the element
+        Then the element stays unmapped and the paint legend counts it as unmapped, without an error
+        And the records still load
+        And a map is valid for the overlay exactly when Core accepts it
+        And a local facet ui pairing resolves no opaque token
+    - id: workspace-prefixes-name-the-product
+      statement: |
+        Given a local facet ui that shows a workspace's products as one corpus, started without --registry
+        When the overlay resolves an element's readable reference
+        Then a reference without a prefix finds its record, as record ids are unique in the workspace
+        And a prefix may be the product's name from workspace or the local registry name its own source uses, when that name denotes exactly one product
+        And a reference whose prefix names another product than the record's, no product or more than one stays unmapped
+        And the corpus names each product with its local registry name and the ids of its records, while its .facetrc declares no registries
+        And like any local facet ui pairing it resolves no opaque token
+    - id: disconnect-drops-the-token-map
+      statement: |
+        Given a tab whose opaque tokens resolved from a map read with an account
+        When that account disconnects, expires or loses its grant
+        Then the map goes with the private read and no cached index brings it back
+        And a reloaded index makes the page ask for its tokens again
+    - id: toolbar-shows-the-state
+      statement: |
+        Given a paired page
+        When the overlay is on, paints or is off
+        Then the toolbar button shows ON, P or OFF and the FACET mark greyed while it is off
+    - id: survives-a-background-restart
+      statement: |
+        Given the overlay is on and the extension's background was stopped in between
+        When the reader uses a shortcut or the toolbar popup
+        Then the overlay on the page follows it without a reload
+        And opaque tokens the old background left unanswered are asked again and answered from a new read
+        And they are asked again once, also when the page connected again before the old connection reported its loss
+        And the page keeps the records it holds and the paint mode it turned on
+        And a new pairing or turning the overlay off drops the records of the previous pairing
+    - id: overlay-text-follows-the-language
+      statement: |
+        Given the browser prefers German
+        When the overlay, its panel or its toolbar popup shows text
+        Then each label comes from the German Atlas catalogue
+    - id: panel-reads-record-extensions
+      statement: |
+        Given .facetrc.yaml assigns knowledge to a knowledge extension and a record keeps its knowledge there
+        When the reader pins an element of that record
+        Then the panel counts the knowledge questions from the extension as if they were in the record
+        And it counts no field the configuration does not assign to that extension
+verification:
+  unit_tests:
+    - id: browser/tests/overlay-model.test.mjs::The pinned panel counts knowledge kept in a record extension
+      proves: [panel-reads-record-extensions]
+    - id: browser/tests/overlay-model.test.mjs
+      proves: [hover-names-record-and-scenarios, no-test-information, pin-and-release, the-record-at-a-glance, paint-the-page, overlay-text-follows-the-language]
+    - id: browser/tests/overlay-model.test.mjs::An opaque token is fref_ and exactly 16 bytes in canonical unpadded Base64url, as in Core
+      proves: [unmapped-opaque-tokens-stay-unmapped]
+    - id: browser/tests/overlay-model.test.mjs::An opaque token resolves only through the target named for it, like that reference
+      proves: [opaque-tokens-resolve-from-the-private-registry, unmapped-opaque-tokens-stay-unmapped]
+    - id: browser/tests/overlay-model.test.mjs::The private map is read as Core reads it and is unavailable as a whole when it is not valid
+      proves: [unmapped-opaque-tokens-stay-unmapped]
+    - id: "browser/tests/overlay-service.test.mjs::A page's opaque tokens resolve from the paired private registry's map, one asked token at a time"
+      proves: [opaque-tokens-resolve-from-the-private-registry, unmapped-opaque-tokens-stay-unmapped]
+    - id: browser/tests/overlay-service.test.mjs::A map read without an account is not used
+      proves: [unmapped-opaque-tokens-stay-unmapped]
+    - id: browser/tests/overlay-service.test.mjs::Disconnecting the account drops the map with the private read, and no cached index brings it back
+      proves: [disconnect-drops-the-token-map]
+    - id: "browser/tests/overlay-service.test.mjs::A local pairing resolves no opaque token: facet ui serves no map"
+      proves: [unmapped-opaque-tokens-stay-unmapped]
+    - id: browser/tests/overlay-content.test.mjs::Opaque tokens show the record the background names for them, and only the tokens the page shows are asked
+      proves: [opaque-tokens-resolve-from-the-private-registry, unmapped-opaque-tokens-stay-unmapped, disconnect-drops-the-token-map]
+    - id: "browser/tests/overlay-service.test.mjs::A question sent right after hello to a restarted background is answered from a new read"
+      proves: [survives-a-background-restart, opaque-tokens-resolve-from-the-private-registry]
+    - id: browser/tests/overlay-content.test.mjs::A padded token resolves once answered, and a question the lost connection left open is asked again
+      proves: [survives-a-background-restart, opaque-tokens-resolve-from-the-private-registry]
+    - id: "browser/tests/overlay-content.test.mjs::A question left open on a connection replaced before it reported its loss is asked again on the new one, once"
+      proves: [survives-a-background-restart, opaque-tokens-resolve-from-the-private-registry]
+    - id: "browser/tests/repository-routes.test.mjs::A single-registry repository paired with a registry name reads under Core's empty name and rejects that name as a prefix"
+      proves: [pairing-is-explicit-per-origin, unmapped-opaque-tokens-stay-unmapped]
+    - id: browser/tests/overlay-service.test.mjs::A local pairing takes the registry facet ui reports reading only where .facetrc declares registries
+      proves: [pairing-is-explicit-per-origin]
+    - id: "browser/tests/overlay-model.test.mjs::A combined workspace's index names each record's product and the prefixes that name exactly one"
+      proves: [workspace-prefixes-name-the-product, the-page-receives-an-index-not-the-corpus]
+    - id: "browser/tests/overlay-model.test.mjs::In a combined workspace a reference's prefix is optional and names the record's product"
+      proves: [workspace-prefixes-name-the-product]
+    - id: "browser/tests/overlay-service.test.mjs::A local pairing with a combined workspace accepts a prefix that names the record's product and resolves no token"
+      proves: [workspace-prefixes-name-the-product, the-page-receives-an-index-not-the-corpus]
+    - id: backend/server/workspace_test.go::TestWorkspaceCorpusNamesEachProductWithItsRegistryAndRecords
+      proves: [workspace-prefixes-name-the-product]
+    - id: backend/server/workspace_test.go::TestWorkspaceCorpusSerialisesTheCorpusAndItsProducts
+      proves: [workspace-prefixes-name-the-product]
+    - id: backend/server/workspace_test.go::TestWorkspaceStreamSendsTheProducts
+      proves: [workspace-prefixes-name-the-product]
+    - id: backend/server/workspace_test.go::TestWorkspaceCorpusWithoutProductsListsNone
+      proves: [workspace-prefixes-name-the-product]
+    - id: backend/server/repo_state_test.go::TestRepoStateReportsTheServedRegistryWithAndWithoutACheckout
+      proves: [pairing-is-explicit-per-origin]
+    - id: browser/tests/repository-routes.test.mjs::A map that cannot be read leaves the tokens unmapped and the records readable
+      proves: [unmapped-opaque-tokens-stay-unmapped]
+    - id: "browser/tests/repository-routes.test.mjs::Only the overlay's read of a private repository returns the selected registry's opaque-token map, beside the files"
+      proves: [opaque-tokens-resolve-from-the-private-registry]
+    - id: browser/tests/overlay-service.test.mjs
+      proves: [pairing-is-explicit-per-origin, the-page-receives-an-index-not-the-corpus, open-the-record-in-atlas, the-record-at-a-glance, no-test-information, toolbar-shows-the-state, survives-a-background-restart, disconnect-ends-private-records, local-pairing-binds-to-the-facet-ui]
+    - id: browser/tests/overlay-frames.test.mjs
+      proves: [pin-and-release, open-the-record-in-atlas]
+    - id: browser/tests/overlay-content.test.mjs
+      proves: [pin-and-release, paint-the-page, the-page-keeps-its-own-behaviour, open-the-record-in-atlas, survives-a-background-restart, disconnect-ends-private-records, local-reads-are-bounded]
+    - id: backend/server/instance_test.go::TestRepoStateReportsAStableInstanceKeptOutsideTheRepository
+      proves: [local-pairing-binds-to-the-facet-ui]
+    - id: backend/server/instance_test.go::TestRepoStateReplacesADamagedInstanceFileAndOmitsAnUnkeptOne
+      proves: [local-pairing-binds-to-the-facet-ui]
+    - id: backend/server/instance_test.go::TestRepoStateKeepsOneInstanceForARootReachedThroughASymlink
+      proves: [local-pairing-binds-to-the-facet-ui]
+    - id: backend/server/instance_test.go::TestRepoStateTightensAnExistingInstanceDirectory
+      proves: [local-pairing-binds-to-the-facet-ui]
+    - id: backend/server/instance_test.go::TestGlobalReaderAnswersEveryRepoStateFormWithOneInstanceAndNoGit
+      proves: [local-pairing-binds-to-the-facet-ui]
+    - id: backend/server/instance_test.go::TestAGlobalWorkspaceReaderServesNoRepoStateAndRunsNoGit
+      proves: [local-pairing-binds-to-the-facet-ui]
+    - id: browser/tests/relay.test.mjs::The overlay's reader session shows its corpus only in the paired page's tab and ends with the layer
+      proves: [open-the-record-in-atlas]
+    - id: frontend/src/screens/records/records.spec.tsx::marks the scenarios of an inspected element
+      proves: [open-the-record-in-atlas]
+lineage:
+  owner:
+    team: facet
+  created_at: "2026-11-30"
+  superseded_by: null
+authorship:
+  intent: agent-draft
+  contract: agent-draft
+  note: Targets Chromium.

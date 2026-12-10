@@ -7,6 +7,8 @@ import { cx } from "./parts";
 export type NetworkNode = {
   id: string;
   slug: string;
+  /** The record's declared label; absent when it declares none. */
+  label?: string;
   domain: string;
   lifecycle: Lifecycle;
   /** 0 for a record that needs nothing; otherwise one more than its deepest need. */
@@ -42,6 +44,7 @@ export function DependencyNetwork({
   const { t, number } = useText();
   const searching = query.trim().length > 0;
   const byId = new Map(graph.nodes.map((n) => [n.id, n]));
+  const labelOf = (id: string) => byId.get(id)?.label;
   if (mobile) {
     const dependents = [...new Set(graph.edges.map((e) => e[0]))];
     return (
@@ -58,16 +61,20 @@ export function DependencyNetwork({
           )
           .map((d) => (
             <li key={d} className="t-surface">
-              <button type="button" className="t-b-link t-mono" onClick={() => onOpen?.(d)}>
-                {d}
+              <button
+                type="button"
+                className={cx("t-b-link", !labelOf(d) && "t-mono")}
+                onClick={() => onOpen?.(d)}
+              >
+                {labelOf(d) ?? d}
               </button>
               <span className="t-meta">{t("ui.screens-records.dependencynetwork-needs")}</span>
               <div className="t-row t-row--wrap" style={{ gap: 6 }}>
                 {graph.edges
                   .filter((e) => e[0] === d)
                   .map((e) => (
-                    <Chip key={e[1]} mono onClick={() => onOpen?.(e[1])}>
-                      {e[1]}
+                    <Chip key={e[1]} mono={!labelOf(e[1])} onClick={() => onOpen?.(e[1])}>
+                      {labelOf(e[1]) ?? e[1]}
                     </Chip>
                   ))}
               </div>
@@ -132,6 +139,7 @@ export function DependencyNetwork({
           })}
           {graph.nodes.map((n) => {
             const p = pos.get(n.id)!;
+            const name = n.label ?? n.slug;
             return (
               <a
                 key={n.id}
@@ -148,8 +156,8 @@ export function DependencyNetwork({
               >
                 <title>{`${n.id} · ${n.domain}`}</title>
                 <rect x={p.x} y={p.y - 9} width={NODE_W} height={18} rx={5} />
-                <text x={p.x + 8} y={p.y} dy="0.35em">
-                  {n.slug.length > 32 ? `${n.slug.slice(0, 31)}…` : n.slug}
+                <text x={p.x + 8} y={p.y} dy="0.35em" data-named={n.label ? "" : undefined}>
+                  {name.length > 32 ? `${name.slice(0, 31)}…` : name}
                 </text>
               </a>
             );

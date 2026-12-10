@@ -10,13 +10,33 @@ import {
   ShareBar,
 } from "@facet-tools/ui";
 
+import { CheckGlyph, useConfirmedText } from "../records/ConfirmedMark";
 import { useText } from "../text";
 import type { TextKey } from "../text";
+import { RecordName, ScenarioName, nameClass, useNames } from "../names";
 import { Gwt, KindFrame, MiniStat, RecordRef, capOf, short, splitGwt, stripMd } from "./frame";
 import type { PromiseItem, PromiseRecord, PromiseState, ViewDef } from "./model";
 import { ratioPercent } from "../../share";
 
 export type PromisesView = "list" | "mosaic" | "open";
+
+/** Where a promise lives: area, record and scenario, each by its declared label where it has one. */
+function PromiseOrigin({ recordId, scenarioId }: { recordId: string; scenarioId: string }) {
+  const names = useNames();
+  const record = names.record(recordId);
+  const scenario = names.scenario(recordId, scenarioId);
+  return (
+    <span className={nameClass(record || scenario, "t-meta t-wrap")}>
+      {capOf(recordId)} · {record ?? short(recordId)} · {scenario ?? scenarioId}
+    </span>
+  );
+}
+
+/** A record's name in the mosaic: its declared label, else its slug. */
+function MosaicName({ id }: { id: string }) {
+  const label = useNames().record(id);
+  return <span className={nameClass(label, "t-c-mosaic__name t-wrap")}>{label ?? short(id)}</span>;
+}
 
 export type PromisesPageProps = {
   view: PromisesView;
@@ -89,7 +109,7 @@ function PromiseDetail({
     <div className="t-stack" data-testid="promise-detail">
       <div className="t-row t-row--wrap">
         <StateMark state={item.state} />
-        <span className="t-meta">{item.scenarioId}</span>
+        <ScenarioName record={item.recordId} id={item.scenarioId} className="t-meta" />
       </div>
       <Gwt text={item.text} />
       <div className="t-c-sub">
@@ -199,7 +219,7 @@ export function PromisesPage(p: PromisesPageProps) {
             queryLabel={t("ui.screens-contents.promises-search-promises")}
             placeholder={t("ui.screens-contents.promises-scenario-record-then")}
             facets={p.facets}
-            onQuery={p.onQuery}
+            onQueryChange={p.onQuery}
             onFacet={p.onFacet}
             onReset={p.onReset}
             sortLabel={view === "open" ? t("ui.screens-contents.promises-open-first") : "Record"}
@@ -225,7 +245,7 @@ export function PromisesPage(p: PromisesPageProps) {
               page={p.page}
               pageSize={p.pageSize}
               total={p.total}
-              onPage={p.onPage}
+              onPageChange={p.onPage}
               compact={mobile}
             />
           )
@@ -258,9 +278,7 @@ export function PromisesPage(p: PromisesPageProps) {
                     <span className="t-c-prow__then t-clamp-2">
                       {stripMd(splitGwt(it.text).then)}
                     </span>
-                    <span className="t-meta t-wrap">
-                      {capOf(it.recordId)} · {short(it.recordId)} · {it.scenarioId}
-                    </span>
+                    <PromiseOrigin recordId={it.recordId} scenarioId={it.scenarioId} />
                   </span>
                   <span className="t-c-prow__tests t-meta">
                     <Icon name="flask" size={12} /> {it.tests.length}
@@ -276,8 +294,10 @@ export function PromisesPage(p: PromisesPageProps) {
           open
           side="bottom"
           title={t("ui.screens-contents.promises-promise")}
-          meta={p.selected?.recordId}
-          onClose={() => p.onSelect?.(null)}
+          meta={p.selected ? <RecordName id={p.selected.recordId} /> : undefined}
+          onOpenChange={(open) => {
+            if (!open) p.onSelect?.(null);
+          }}
         >
           {detail}
         </Sheet>
@@ -294,16 +314,21 @@ function Mosaic({
   onOpenRecord?: (id: string) => void;
 }) {
   const { t } = useText();
+  const confirmedText = useConfirmedText();
   const domains = [...new Set(records.map((r) => r.domain))];
   return (
     <div className="t-stack" style={{ gap: 20 }} data-testid="promise-mosaic">
       <div className="t-c-explanation">
-        <span className="t-c-explanation__sw" style={{ background: "var(--t-ok)" }} />{" "}
+        <span className="t-c-explanation__sw" style={{ background: "var(--t-intent-ok)" }} />{" "}
         {t("ui.screens-contents.promises-test-named")}
-        <span className="t-c-explanation__sw" style={{ background: "var(--t-warn)" }} />{" "}
+        <span className="t-c-explanation__sw" style={{ background: "var(--t-intent-warn)" }} />{" "}
         {t("ui.screens-contents.promises-open")}
-        <span className="t-c-explanation__sw" style={{ background: "var(--t-bad)" }} />{" "}
+        <span className="t-c-explanation__sw" style={{ background: "var(--t-intent-bad)" }} />{" "}
         {t("ui.screens-contents.promises-deviation-mosaic")}
+        <span className="t-c-explanation__sw t-c-mosaic__cell--proven" data-confirmed="true">
+          <CheckGlyph />
+        </span>{" "}
+        {confirmedText.scenario}
         <span className="t-meta">{t("ui.screens-contents.promises-one-cell-per-promise")}</span>
       </div>
       {domains.map((d) => {
@@ -325,6 +350,7 @@ function Mosaic({
             <div className="t-c-mosaic">
               {list.map((r) => {
                 const ro = r.cells.filter((c) => c.state !== "proven").length;
+                const rc = r.cells.filter((c) => c.confirmed).length;
                 return (
                   <button
                     key={r.id}
@@ -334,13 +360,16 @@ function Mosaic({
                     title={`${r.id}: ${t("ui.screens-contents.promises-count-promises-open-open", { count: r.cells.length, open: ro })}`}
                     onClick={() => onOpenRecord?.(r.id)}
                   >
-                    <span className="t-c-mosaic__name t-mono t-wrap">{short(r.id)}</span>
+                    <MosaicName id={r.id} />
                     <span className="t-c-mosaic__cells" aria-hidden="true">
                       {r.cells.map((c) => (
                         <span
                           key={c.scenarioId}
                           className={`t-c-mosaic__cell t-c-mosaic__cell--${c.state}`}
-                        />
+                          data-confirmed={c.confirmed || undefined}
+                        >
+                          {c.confirmed ? <CheckGlyph /> : null}
+                        </span>
                       ))}
                     </span>
                     <span className="t-sr">
@@ -348,6 +377,7 @@ function Mosaic({
                         count: r.cells.length,
                         open: ro,
                       })}
+                      {rc ? ` · ${confirmedText.count(rc)}` : ""}
                     </span>
                   </button>
                 );
@@ -406,7 +436,11 @@ function OpenFirst({
                   onClick={() => onSelect?.(it.key)}
                 >
                   <StateMark state={it.state} />
-                  <span className="t-mono t-c-small t-wrap">{it.scenarioId}</span>
+                  <ScenarioName
+                    record={it.recordId}
+                    id={it.scenarioId}
+                    className="t-c-small t-wrap"
+                  />
                   <span className="t-c-openrow__then t-ellipsis">
                     {stripMd(splitGwt(it.text).then)}
                   </span>

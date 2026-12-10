@@ -136,9 +136,7 @@ describe("role views carry what the website names for each role", () => {
     expect(unowned.map((f) => f.id)).toContain("tasks/recurring/repeat-rule");
     await asRole(/Leadership/, model);
     const report = screen.getByTestId("overview-grid");
-    expect(report.textContent).not.toMatch(
-      /Record|Anchor|anchor|Drift|drift|Szenari|scenario|proves/i,
-    );
+    expect(report.textContent).not.toMatch(/Record|Anchor|anchor|Drift|drift|proves/i);
     expect(
       within(screen.getByTestId("overview-leadership-week")).getByRole("button", {
         name: "Repeat rule",
@@ -183,7 +181,7 @@ describe("role views carry what the website names for each role", () => {
     expect(open.length).toBeGreaterThan(0);
     await asRole(/Developer/);
     const rows = within(
-      screen.getByRole("list", { name: "Promises without a test in drifted records" }),
+      screen.getByRole("list", { name: "Scenarios without a test in drifted records" }),
     ).getAllByRole("listitem");
     expect(rows).toHaveLength(open.length);
     expect(rows[0]).toHaveTextContent(`${open[0].record} · ${open[0].scenario}`);
@@ -195,7 +193,7 @@ describe("role views carry what the website names for each role", () => {
     const model = richModel();
     expect(surfaces(model).deviations).toHaveLength(1);
     await asRole(/Test & review/, model);
-    const caps = screen.getByRole("list", { name: "Capability → feature → promise" });
+    const caps = screen.getByRole("list", { name: "Capability → feature → scenario" });
     await userEvent.click(within(caps).getAllByRole("button")[0]);
     expect(where()).toMatch(/^\/domain\/[^/]+\/[^/]+$/);
   });
@@ -233,9 +231,19 @@ describe("role views carry what the website names for each role", () => {
     expect(fixes).not.toHaveTextContent("fix:");
   });
 
-  it("says no record names a fix where the register is empty", async () => {
-    expect(surfaces(taskflowModel()).fixes).toHaveLength(0);
+  it("says the fixes were not measured where no record keeps a register", async () => {
+    expect(surfaces(taskflowModel()).fixes).toBeNull();
     await asRole(/Ownership/);
+    const region = screen.getByRole("region", { name: "History of fixes" });
+    expect(region).toHaveTextContent("not measured");
+    expect(region).not.toHaveTextContent("No record names a fix.");
+  });
+
+  it("says no record names a fix where the register is empty", async () => {
+    const model = taskflowModel();
+    model.recs[0].defects = { ...model.recs[0].defects, present: true, fixes: [], total: 0 };
+    expect(surfaces(model).fixes).toHaveLength(0);
+    await asRole(/Ownership/, model);
     expect(screen.getByRole("region", { name: "History of fixes" })).toHaveTextContent(
       "No record names a fix.",
     );

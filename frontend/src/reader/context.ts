@@ -1,28 +1,36 @@
 /** What every page gets from the container: the model, its derived views,
  * navigation, and a slot of container state per page. */
 
+import type { ConfirmedIndex } from "./confirmed";
 import type { AtlasModel } from "@/model";
 import type { DerivedModel } from "@/derive";
 import type { DomainView, FeatureView, OverviewExtras, RecordRow } from "./derive-reader";
-import type { ReaderTheme } from "./useAtlas";
+import type { GoOptions, ReaderTheme } from "./useAtlas";
 import type { T } from "./text";
 import type { ReaderPlugins } from "./plugin-host";
 import type { TestReportReader } from "./test-report";
+import type { ReviewController } from "./review";
+import type { Addressing } from "./route";
 
 export type Slot = <T extends object>(key: string, init: T) => [T, (patch: Partial<T>) => void];
 
 export type PageContext = {
+  review?: ReviewController;
   model: AtlasModel;
   derived: DerivedModel;
   features: FeatureView[];
   domains: DomainView[];
   rows: RecordRow[];
+  /** The scenarios and records the owner confirmed. */
+  confirmed: ConfirmedIndex;
   role: string;
   /** Atlas words in the active language; changes identity with the language. */
   t: T;
   /** The active language tag (`en`, `de`, …), for dates and numbers. */
   language: string;
-  go: (path: string) => void;
+  go: (path: string, options?: GoOptions) => void;
+  /** How places are written into the address bar: as the path or after `#`. */
+  addressing?: Addressing;
   /** The same place under another address: no new history entry, the address readers follow. */
   replace?: (path: string) => void;
   back: () => void;

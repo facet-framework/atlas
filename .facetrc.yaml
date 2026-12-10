@@ -1,6 +1,7 @@
 schema_version: "0.1"
 records: docs/facets
 sources:
+  - browser
   - backend
   - frontend
   - plugins

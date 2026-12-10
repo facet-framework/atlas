@@ -479,6 +479,17 @@ export function parseYaml(text: string): YamlValue {
           arr.push(i < rows.length && rows[i].indent > indent ? parseBlock(rows[i].indent) : null);
           continue;
         }
+        // `- - a` opens a sequence inside the entry: the inner dash sits at its
+        // own column, and the following `- b` at that column continues it.
+        // The row is re-read as the inner sequence's first row.
+        if (inner === "-" || inner.startsWith("- ")) {
+          const afterDash = row.text.slice(1);
+          const column = row.indent + 1 + (afterDash.length - afterDash.trimStart().length);
+          i--;
+          rows[i] = { ...row, indent: column, text: inner };
+          arr.push(parseBlock(column));
+          continue;
+        }
         // `- { method: "x" }` is a flow map as a list entry, not a compact
         // `- key: value`. `keyLine` knows no bracket depth — it finds the
         // first colon wherever it is, i.e. the one inside the flow map, and so

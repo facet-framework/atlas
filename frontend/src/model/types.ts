@@ -1,6 +1,7 @@
 import type { TextKey } from "../component-text/en";
 import type { TextParams } from "../component-text/text";
 import type { Glossary } from "./glossary";
+import type { RecordExtensionFile } from "./record-extensions";
 import type { Taxonomy, TaxonomyBranch } from "./taxonomy";
 /**
  * Types of the FACET corpus.
@@ -65,6 +66,8 @@ export type DriftEntry = {
 /** Host material: result of the repository scan, not part of the FACET schema. */
 export type RepoScan = {
   scannedAt?: string;
+  /** The registry the scan read; empty or missing for a single registry. */
+  registry?: string;
   loc?: number;
   testLoc?: number;
   files?: number;
@@ -103,6 +106,8 @@ export type TestRef = {
 
 export type Scenario = {
   id: string;
+  /** The scenario's declared display name (`label`); `null` when it declares none, and the id names it. */
+  label: string | null;
   steps: ScenarioStep[];
   pre: YamlValue;
   post: YamlValue;
@@ -326,8 +331,12 @@ export type Evidence = {
 /** Raw file as read from the repository. */
 export type RawRecord = {
   path: string;
+  /** The main record's text, verbatim. */
   raw: string;
+  /** The parsed record with its extensions merged in. */
   doc: Record<string, YamlValue>;
+  /** The record's extension files, in suffix order; empty or missing without any. */
+  extensions?: RecordExtensionFile[];
 };
 
 /**
@@ -348,13 +357,20 @@ export type CorpusError = {
 /** A record, prepared for display. */
 export type FacetRecord = {
   path: string;
+  /** The main record's text, verbatim. */
   raw: string;
+  /** The record with its extensions merged in. */
   doc: Record<string, YamlValue>;
+  /** The record's extension files beside `path`, in suffix order. */
+  extensions: RecordExtensionFile[];
   id: string;
   kind: RecordKind;
   seg: string[];
   domain: string;
   capability: string;
+  /** The record's declared display name (`label`); `null` when it declares none. */
+  declaredLabel: string | null;
+  /** The record's name in words: its declared label, or its last id segment. */
   label: string;
   lifecycle: string;
   /**

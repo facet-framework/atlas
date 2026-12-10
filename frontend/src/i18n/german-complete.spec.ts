@@ -53,6 +53,7 @@ const SAME_IN_BOTH: ReadonlyMap<string, string> = new Map<string, string>([
     "Generative UI",
     "Companion",
     "Registry",
+    "Review",
     "Branch:",
     "Worktree:",
   ].map((v): [string, string] => [v, "technical term"]),
@@ -146,15 +147,17 @@ const SAME_IN_BOTH: ReadonlyMap<string, string> = new Map<string, string>([
     "a record field name",
   ]),
   ...["Esc", "K"].map((v): [string, string] => [v, "a key on the keyboard"]),
-  ...["ms", "s", "{{ms}} ms"].map((v): [string, string] => [v, "a unit"]),
+  ...["ms", "{{ms}} ms", "{{s}}s", "{{m}}m {{s}}s", "{{h}}h {{m}}m"].map((v): [string, string] => [
+    v,
+    "a unit",
+  ]),
   ...["×", "· n", "— Records", "facet {{version}}"].map((v): [string, string] => [
     v,
     "a sign, a symbol or a product name",
   ]),
-  ...["contract.business_rules", "intent.decision_records", "DMN"].map((v): [string, string] => [
-    v,
-    "a record field name or a standard's name",
-  ]),
+  ...["contract.business_rules", "intent.decision_records", "DMN", "BPMN"].map(
+    (v): [string, string] => [v, "a record field name or a standard's name"],
+  ),
   ["Fixes in {{record}}", "FACET term (fixes), as both languages drew it"],
   ["docs/facets/features/{{id}}.yaml", "a path"],
   ["EN:", "a language code"],
@@ -162,8 +165,16 @@ const SAME_IN_BOTH: ReadonlyMap<string, string> = new Map<string, string>([
   ["Band", "same word"],
   ["· Median", "same word"],
   ["Median", "same word"],
+  ["Median {{value}}", "same word"],
   ["Palette", "same word"],
+  ["Workspace", "Atlas product term"],
+  ["Workspaces", "Atlas product term"],
   ["Test", "same word"],
+  ["FACET Inspect", "a product name"],
+  ...["Build", "Ref", "Repository"].map((v): [string, string] => [
+    v,
+    "a git term German uses as is",
+  ]),
 ]);
 
 describe("the German locale is complete", () => {

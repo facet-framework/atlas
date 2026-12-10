@@ -147,14 +147,14 @@ it("opens a capability record from its scenario mosaic and table with count-only
   expect(onOpenRecord).toHaveBeenLastCalledWith(feature.id);
 });
 
-it("closes a mobile product selection and zooms the city around a double click", () => {
+it("closes a mobile product selection", () => {
   const feature = modelWithoutMosaics().features[0];
   const onSelect = jest.fn();
-  const { rerender } = render(
+  render(
     <ProductPage
       domains={DOMAINS}
       features={[feature]}
-      view="city"
+      view="treemap"
       mobile
       selected={feature.id}
       onSelect={onSelect}
@@ -162,11 +162,6 @@ it("closes a mobile product selection and zooms the city around a double click",
   );
   fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Close" }));
   expect(onSelect).toHaveBeenLastCalledWith(null);
-  rerender(<ProductPage domains={DOMAINS} features={[feature]} view="city" onSelect={onSelect} />);
-  const city = screen.getByTestId("city");
-  const zoom = Number(city.getAttribute("data-zoom"));
-  fireEvent.doubleClick(city, { clientX: 100, clientY: 100 });
-  expect(Number(city.getAttribute("data-zoom"))).toBeGreaterThan(zoom);
 });
 
 it("opens a test file from its table row", () => {
@@ -230,4 +225,22 @@ it("selects a specific open promise from the prioritized list", () => {
   );
   fireEvent.click(screen.getByText(item.scenarioId).closest("button")!);
   expect(onSelect).toHaveBeenLastCalledWith(item.key);
+});
+
+it("shows no calm sentence and no zero on the capability page where drift was not measured", () => {
+  const domain = DOMAINS[0];
+  const capability = domain.capabilities[0];
+  render(
+    <CapabilityPage
+      {...capabilityData(domain.id, capability.id)}
+      domain={domain}
+      domains={DOMAINS}
+      capability={capability}
+      drift={[]}
+      driftMeasured={false}
+      view="field"
+    />,
+  );
+  expect(screen.getByTestId("capability-drift-unmeasured")).toHaveTextContent("Drift not measured");
+  expect(screen.queryByText(t("ui.screens-frame.capabilitypage-no-drift"))).not.toBeInTheDocument();
 });

@@ -1,0 +1,123 @@
+schema_version: '0.1'
+id: customization/documents/model-rendering
+lifecycle: active
+intent:
+  summary: Export decision tables and process diagrams as standalone SVGs and check that the generated files match their source models.
+contract:
+  scenarios:
+    - id: export-registry-models
+      statement: |
+        Given registry-maintained DMN and BPMN models in their configured directories
+        When an author runs facet models render twice from scratch with unchanged inputs
+        Then the command writes one SVG per decision table or diagram under docs/models/rendered
+        And each output path mirrors the model path and names the decision or diagram ID
+        And the manifest records both renderer versions and the source path and SHA-256 for each output
+        And both exports contain the same bytes
+        And facet models render --check exits with code 0
+    - id: report-output-differences
+      statement: |
+        Given an export with stale, missing and orphaned files and a stale manifest
+        When an author runs facet models render --check with the export directory
+        Then the command exits with code 1 and leaves the export untouched
+        And it names each difference and gives the command to regenerate the export
+        And it distinguishes an element removed from an existing source from a source removed from the export
+    - id: check-names-repository-outputs-relative-to-the-root
+      statement: |
+        Given a rendered output inside the repository is stale
+        When an author runs facet models render --check
+        Then the report names the output by its path from the repository root
+    - id: repair-export
+      statement: |
+        Given an export with stale, missing and orphaned files and an unrelated SVG
+        When an author reruns facet models render
+        Then a subsequent check exits with code 0
+        And the unrelated SVG is preserved
+    - id: modeler-requires-external-output
+      statement: |
+        Given every model of the project is maintained by a modeler by default or by explicit configuration
+        When an author renders or checks an export inside the repository
+        Then the command refuses and explains that modeler-maintained SVGs require an external output directory
+        And it leaves the output directory absent
+        And the same model can be exported with an external --out directory
+    - id: skip-modeler-directories-in-a-mixed-project
+      statement: |
+        Given one model directory is maintained by the registry and another by a modeler
+        When an author renders or checks an export inside the repository
+        Then the registry models are exported and checked
+        And the modeler models get no SVG
+        And the command names each skipped directory with the number of its models and how to export them
+    - id: continue-after-model-error
+      statement: |
+        Given a source that no longer parses, its previous export, and another renderable model
+        When an author renders or checks the output
+        Then the command reports the unreadable model path and diagnostic and exits with code 1
+        And rendering exports the valid model and preserves the unreadable model's previous SVG
+    - id: share-atlas-table-model
+      statement: |
+        Given a DMN decision table shown by Atlas that the analysis engine does not support
+        When dmn.svg renders the table
+        Then its SVG contains the same decision title, hit policy, headers and rule cells as the inspected table used by Atlas
+        And it uses an inline light background and a generic font without scripts, foreign objects or external resources
+    - id: export-each-bpmn-diagram
+      statement: |
+        Given a BPMN model with multiple diagrams including an anonymous diagram
+        When bpmn.svg exports the model
+        Then it returns each diagram ID with the SVG from the BPMN renderer
+        And the anonymous diagram gets a stable ID based on diagram order that avoids explicit IDs
+        And each SVG uses an inline light background and generic fonts without scripts, foreign objects or external resources
+    - id: diagnose-missing-bpmn-layout
+      statement: |
+        Given a named BPMN model without diagram interchange
+        When bpmn.svg exports the model
+        Then it reports the model path and missing BPMN diagram interchange
+    - id: check-one-hundred-models
+      statement: |
+        Given current exports of 100 small DMN and BPMN fixture models
+        When facet models render --check compares the exports
+        Then the check succeeds in under three seconds
+verification:
+  integration_tests:
+    - id: backend/cmd/facet/models_test.go::TestModelsRenderMirrorsSourcesDeterministically
+      proves: [export-registry-models]
+    - id: backend/cmd/facet/models_test.go::TestModelsCheckReportsEachDifferenceAndRepairsIt
+      proves: [report-output-differences, repair-export]
+    - id: backend/cmd/facet/models_test.go::TestModelsRenderRespectsModelerOwnership
+      proves: [modeler-requires-external-output]
+    - id: backend/cmd/facet/models_test.go::TestModelsRenderSkipsModelerDirectoriesInAMixedProject
+      proves: [skip-modeler-directories-in-a-mixed-project]
+    - id: backend/cmd/facet/models_test.go::TestModelsRenderContinuesAfterModelError
+      proves: [continue-after-model-error]
+    - id: backend/cmd/facet/models_test.go::TestModelsCheckOneHundredModels
+      proves: [check-one-hundred-models]
+  unit_tests:
+    - id: backend/cmd/facet/models_test.go::TestModelsCheckNamesInRepositoryOutputsRelativeToTheRoot
+      proves: [check-names-repository-outputs-relative-to-the-root]
+    - id: plugins/dmn/sidecar/transport/service_test.go::TestSVGUsesTheAtlasDecisionTable
+      proves: [share-atlas-table-model]
+    - id: plugins/bpmn/sidecar/bpmn/main_test.go::TestSVGToolDrawsEveryDiagram
+      proves: [export-each-bpmn-diagram, diagnose-missing-bpmn-layout]
+knowledge:
+  prerequisite_knowledge:
+    question: Where are model directories and ownership configured?
+    derive_from: [contract, anchors]
+  discoverability:
+    question: Which commands export and check model SVGs?
+    derive_from: [contract, anchors]
+  common_pitfalls:
+    question: When does an export require an external directory or report missing layout?
+    derive_from: [contract, anchors]
+  success_signal:
+    question: How can I tell whether export or verification succeeded?
+    derive_from: [contract, anchors]
+  not_for:
+    question: Which kinds of decision logic and process diagrams does this export cover?
+    derive_from: [contract, anchors]
+lineage:
+  owner:
+    team: atlas
+  created_at: '2026-11-29'
+  depends_on:
+    - customization/documents/dmn-analysis
+    - customization/documents/bpmn-plugin
+metadata:
+  implementation: The composed Atlas CLI links the same Go renderer packages as the dmn.svg and bpmn.svg sidecar tools and calls them in process to avoid subprocess setup during batch checks. Core supplies model configuration.

@@ -86,6 +86,15 @@ describe("records and record", () => {
     expect(screen.queryByText("quick-add")).not.toBeInTheDocument();
   });
 
+  it("offers and toggles the missing tests filter in Records", async () => {
+    mount("/records");
+    const facet = () => screen.getByRole("button", { name: /^Missing tests\s*\d+$/i });
+    await userEvent.click(facet());
+    expect(screen.getAllByText("Missing tests").length).toBeGreaterThan(1);
+    await userEvent.click(facet());
+    expect(screen.getAllByText("Missing tests")).toHaveLength(1);
+  });
+
   it("walks the record's breadcrumbs back to the domain", async () => {
     mount("/record/tasks/create/quick-add");
     expect(screen.getByRole("heading", { name: "quick-add" })).toBeInTheDocument();
@@ -111,7 +120,7 @@ describe("contents", () => {
   it("opens a kind page from the hub", async () => {
     mount("/contents");
     expect(screen.getByTestId("contents-hub")).toBeInTheDocument();
-    await userEvent.click(screen.getAllByRole("button", { name: /Promises/ })[0]);
+    await userEvent.click(screen.getAllByRole("button", { name: /Scenarios/ })[0]);
     expect(where()).toBe("/contents/promises");
     expect(screen.getByTestId("promises-page")).toBeInTheDocument();
   });
@@ -148,15 +157,15 @@ describe("contents", () => {
 });
 
 describe("settings", () => {
-  it("drives the container's palette from the appearance section", async () => {
+  it("drives the container's mode from the appearance section", async () => {
     mount("/settings");
-    await userEvent.click(screen.getByRole("radio", { name: "Paper · dark" }));
+    await userEvent.click(screen.getByRole("radio", { name: "Light" }));
     const app = screen.getByRole("main").closest("[data-t-theme]") as HTMLElement;
-    expect(app.dataset.tTheme).toBe("paper");
-    expect(app.dataset.tMode).toBe("dark");
+    expect(app.dataset.tTheme).toBe("facet");
+    expect(app.dataset.tMode).toBe("light");
     expect(JSON.parse(window.localStorage.getItem("facet.atlas.theme")!)).toEqual({
-      theme: "paper",
-      mode: "dark",
+      theme: "facet",
+      mode: "light",
     });
   });
 
@@ -227,8 +236,9 @@ describe("settings", () => {
         expect.stringMatching(new RegExp(`^Clear .+ \\(${escaped}\\)$`)),
       );
     }
-    // The four stored keys are exactly the listed rows.
+    // The stored keys are exactly the listed rows, the stored-state version among them.
     const listed = [
+      "facet.atlas.state-version",
       "facet.atlas.state",
       "facet.atlas.theme",
       "facet.unknown",
@@ -286,7 +296,8 @@ describe("settings", () => {
     expect(dev).toHaveAttribute("aria-checked", "false");
     await userEvent.click(dev);
     expect(dev).toHaveAttribute("aria-checked", "false");
-    expect(screen.getByRole("alert")).toHaveTextContent(
+    expect(screen.getByTestId("settings-write-refused")).toHaveRole("alert");
+    expect(screen.getByTestId("settings-write-refused")).toHaveTextContent(
       "Not saved: the stored Atlas state (facet.atlas.state) is not readable",
     );
     expect(window.localStorage.getItem("facet.atlas.state")).toBe("[1");
@@ -303,7 +314,8 @@ describe("settings", () => {
       expect(dev).toHaveAttribute("aria-checked", "false");
       await userEvent.click(dev);
       expect(dev).toHaveAttribute("aria-checked", "false");
-      expect(screen.getByRole("alert")).toHaveTextContent(
+      expect(screen.getByTestId("settings-write-refused")).toHaveRole("alert");
+      expect(screen.getByTestId("settings-write-refused")).toHaveTextContent(
         "Not saved: the stored Atlas state (facet.atlas.state) is not readable",
       );
       expect(window.localStorage.getItem("facet.atlas.state")).toBe(text);
@@ -392,12 +404,11 @@ describe("settings", () => {
     ) as HTMLElement;
     // The detected values are a key-value list directly in a settings card …
     expect(list).toHaveClass("t-c-kv");
-    expect(list.parentElement).toHaveClass("t-c-setgroup");
-    // … and the stylesheet Atlas ships gives exactly that pairing the rows' 16px.
+    expect(list.parentElement).toHaveClass("t-settings-group__card");
+    // … and the stylesheet Atlas ships gives that pairing the rows' inline padding.
     const css = readFileSync(resolve(__dirname, "../screens/styles/contents.css"), "utf8");
-    const rule = /\n\.t-c-setgroup > \.t-c-kv \{([^}]*)\}/.exec(css)?.[1] ?? "";
-    expect(rule).toMatch(/padding:\s*\d+px 16px/);
-    expect(/\n\.t-c-setrow \{([^}]*)\}/.exec(css)?.[1]).toMatch(/padding:\s*12px 16px/);
+    const rule = /\n\.t-settings-group__card > \.t-c-kv \{([^}]*)\}/.exec(css)?.[1] ?? "";
+    expect(rule).toMatch(/padding:\s*var\(--t-space-[a-z0-9]+\) var\(--t-space-md\)/);
   });
 
   it("opens a section from the list", async () => {
@@ -466,7 +477,7 @@ describe("plugins", () => {
 describe("palette", () => {
   it("opens with Ctrl K and jumps to a record", async () => {
     mount("/");
-    fireEvent.keyDown(window, { key: "k", ctrlKey: true });
+    fireEvent.keyDown(document, { key: "k", ctrlKey: true });
     const input = within(screen.getByRole("dialog")).getByRole("combobox");
     await userEvent.type(input, "quick-add");
     fireEvent.keyDown(window, { key: "Enter" });
@@ -491,6 +502,18 @@ describe("chat", () => {
       act(() => listeners[type]?.forEach((l) => l({ data: JSON.stringify(data) } as MessageEvent)));
     return { open, emit, urls };
   }
+
+  it("opens the local setup guide from a browser chat deep link without starting a stream", async () => {
+    const s = fakeStream();
+    mount("/ask", {
+      openStream: s.open,
+      localChatGuide: (close) => <button onClick={close}>Close setup guide</button>,
+    });
+    await userEvent.click(await screen.findByRole("button", { name: "Close setup guide" }));
+    expect(screen.queryByRole("textbox", { name: "Question to Atlas" })).not.toBeInTheDocument();
+    expect(where()).toBe("/");
+    expect(s.urls).toEqual([]);
+  });
 
   it("streams an answer into the dock and stores it in the stored reader state", async () => {
     const s = fakeStream();

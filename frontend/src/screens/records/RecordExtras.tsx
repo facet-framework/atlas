@@ -5,7 +5,7 @@
 
 import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { Badge, Button, Chip, Sheet, Icon, IconButton } from "@facet-tools/ui";
+import { Badge, Button, Chip, DataTable, Sheet, Icon, IconButton } from "@facet-tools/ui";
 
 import { useText } from "../text";
 import { LIFECYCLE, type GwtStep, type Lifecycle } from "./model";
@@ -28,7 +28,19 @@ export type RecordBusinessRule = {
   /** The author's claim on a table; `null` on a formula or where nothing is claimed. */
   completeness: "claimed" | "not-claimed" | null;
   /** Scenario ids the rule names as cases; `declared` says whether the record has them. */
-  cases: { id: string; declared: boolean }[];
+  cases: { id: string; label?: string; declared: boolean }[];
+};
+
+/** `contract.processes[]` as the record writes it: the step of a BPMN model it describes. */
+export type RecordProcessRef = {
+  id: string;
+  states: string;
+  /** Path of the BPMN model from the repository root. */
+  model: string;
+  /** The id of the element in that model. */
+  element: string;
+  /** Scenario ids the entry names; `declared` says whether the record has them. */
+  cases: { id: string; label?: string; declared: boolean }[];
 };
 
 /** A target of `intent.decision_records`. */
@@ -181,61 +193,30 @@ export function ExampleTable({
         return (
           <div key={bi} className="t-b-examples__block">
             {b.name ? <div className="t-b-examples__name">{b.name}</div> : null}
-            <div className="t-table-wrap">
-              <table
-                className="t-table t-table--dense"
-                aria-label={name}
-                data-testid="examples-block"
-              >
-                <thead>
-                  <tr>
-                    <th scope="col" className="t-b-examples__n">
-                      <span>#</span>
-                    </th>
-                    {b.columns.map((c) => (
-                      <th key={c} scope="col">
-                        <span className="t-mono">{c}</span>
-                      </th>
-                    ))}
-                  </tr>
-                </thead>
-                <tbody>
-                  {b.rows.map((row, r) => {
-                    const i = offset + r;
-                    return (
-                      <tr
-                        key={r}
-                        data-clickable="true"
-                        aria-current={i === at || undefined}
-                        className={cx(i === at && "t-b-examples__row--at")}
-                        onClick={() => onAt(i)}
-                      >
-                        <td className="t-b-examples__n">
-                          <button
-                            type="button"
-                            className="t-b-examples__pick"
-                            aria-label={t("ui.screens-records.recordextras-show-example-n", {
-                              n: i + 1,
-                            })}
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              onAt(i);
-                            }}
-                          >
-                            {i + 1}
-                          </button>
-                        </td>
-                        {b.columns.map((c, ci) => (
-                          <td key={ci} data-label={c} className="t-mono">
-                            {row[ci] ?? ""}
-                          </td>
-                        ))}
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
+            <DataTable<string[]>
+              label={name}
+              dense
+              data-testid="examples-block"
+              columns={[
+                {
+                  key: "#",
+                  label: "#",
+                  width: "1%",
+                  render: (row) => (
+                    <span className="t-mono">{offset + b.rows.indexOf(row) + 1}</span>
+                  ),
+                },
+                ...b.columns.map((c, ci) => ({
+                  key: `c${ci}`,
+                  label: c,
+                  render: (row: string[]) => <span className="t-mono">{row[ci] ?? ""}</span>,
+                })),
+              ]}
+              rows={b.rows}
+              rowKey={(row) => String(offset + b.rows.indexOf(row))}
+              selectedKey={String(at)}
+              onRowClick={(row) => onAt(offset + b.rows.indexOf(row))}
+            />
           </div>
         );
       })}
@@ -382,8 +363,13 @@ export function BusinessRuleList({
             {r.cases.length ? (
               r.cases.map((c) =>
                 c.declared ? (
-                  <Chip key={c.id} mono icon="shield" onClick={() => onOpenScenario?.(c.id)}>
-                    {c.id}
+                  <Chip
+                    key={c.id}
+                    mono={!c.label}
+                    icon="shield"
+                    onClick={() => onOpenScenario?.(c.id)}
+                  >
+                    {c.label ?? c.id}
                   </Chip>
                 ) : (
                   <span
@@ -402,6 +388,74 @@ export function BusinessRuleList({
               </span>
             )}
           </div>
+        </li>
+      ))}
+    </ol>
+  );
+}
+
+/** `contract.processes`: each step the record describes, linked to the
+ * processes view with that step selected. */
+
+// @facet: registry/records/process-references
+// @facet-role: related
+export function ProcessRefList({
+  refs,
+  render,
+  onOpenScenario,
+  onOpenStep,
+}: {
+  refs: RecordProcessRef[];
+  render: (text: string) => ReactNode;
+  onOpenScenario?: (id: string) => void;
+  onOpenStep?: (model: string, element: string) => void;
+}) {
+  const { t } = useText();
+  return (
+    <ol className="t-b-brules">
+      {refs.map((r) => (
+        <li key={r.id} className="t-b-brule" id={`process-${r.id}`} data-testid={`process-${r.id}`}>
+          <header className="t-row t-row--wrap" style={{ gap: 8 }}>
+            <span className="t-mono t-b-brule__id">{r.id}</span>
+            <Badge plain>{t("ui.screens-records.recordextras-bpmn")}</Badge>
+          </header>
+          {r.states ? <p className="t-b-brule__states">{render(r.states)}</p> : null}
+          <p className="t-meta t-wrap">
+            <Icon name="flow" size={12} />{" "}
+            <button
+              type="button"
+              className="t-b-link t-mono"
+              data-testid="process-step"
+              onClick={() => onOpenStep?.(r.model, r.element)}
+            >
+              {r.model} # {r.element}
+            </button>
+          </p>
+          {r.cases.length ? (
+            <div className="t-row t-row--wrap" style={{ gap: 6 }}>
+              <span className="t-label">{t("ui.screens-records.recordextras-cases")}</span>
+              {r.cases.map((c) =>
+                c.declared ? (
+                  <Chip
+                    key={c.id}
+                    mono={!c.label}
+                    icon="shield"
+                    onClick={() => onOpenScenario?.(c.id)}
+                  >
+                    {c.label ?? c.id}
+                  </Chip>
+                ) : (
+                  <span
+                    key={c.id}
+                    className="t-mono t-meta t-b-brule__ghost"
+                    title={t("ui.screens-records.recordextras-record-declares-no-promise-id")}
+                  >
+                    {c.id}
+                  </span>
+                ),
+              )}
+            </div>
+          ) : null}
         </li>
       ))}
     </ol>
@@ -627,7 +681,15 @@ function PhoneSheet({
     setHost(anchor.current?.closest("[data-t-theme], .t-app") ?? document.body);
   }, []);
   const sheet = (
-    <Sheet open side="bottom" title={title} onClose={onClose} footer={footer ?? undefined}>
+    <Sheet
+      open
+      side="bottom"
+      title={title}
+      onOpenChange={(open) => {
+        if (!open) onClose?.();
+      }}
+      footer={footer ?? undefined}
+    >
       <div data-testid="lookup">{body}</div>
     </Sheet>
   );

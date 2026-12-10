@@ -8,7 +8,7 @@ describe("schema value labels", () => {
   const de = createText("de");
 
   it("are English by default and match the exported English maps", () => {
-    expect(facetLabel("contract")).toBe("Promise");
+    expect(facetLabel("contract")).toBe("Scenario");
     expect(facetLabel("contract")).toBe(FACET_LABEL.contract);
     expect(testKindLabel("e2e")).toBe(TEST_KIND_LABEL.e2e);
     expect(recordKindLabel("policy")).toBe(KIND_WORD.policy);

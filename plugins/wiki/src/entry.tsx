@@ -273,7 +273,7 @@ export function WikiPage({
     return [
       {
         key: "wiki",
-        label: tt("shell.nav.item.wiki"),
+        label: tt("ui.wiki-src.entry-wiki"),
         onClick: () => openPage(null),
       },
       ...(p.area

@@ -2,7 +2,9 @@ schema_version: '0.1'
 id: customization/documents/bpmn-plugin
 lifecycle: active
 intent:
-  summary: Turn a BPMN diagram into a drawing Atlas can display.
+  summary: |
+    Turn a BPMN diagram into a drawing Atlas can display and check record
+    references to processes and flow nodes.
 contract:
   scenarios:
     - id: bpmn-plugin
@@ -15,14 +17,110 @@ contract:
         Given a diagram request containing a named file without a BPMN document
         When the sidecar handles the request
         Then it returns a refusal identifying the file
+    - id: accept-base64-diagram-input
+      statement: |
+        Given BPMN XML file bytes with a declared encoding of <encoding>
+        When the caller sends those bytes as standard Base64 in xml_base64 to bpmn.diagram
+        Then the sidecar returns a drawing model with the correctly decoded document name
+      examples:
+        - name: Legacy XML encodings
+          columns: [encoding]
+          rows:
+            - [ISO-8859-1]
+            - [windows-1252]
+    - id: refuse-invalid-base64-diagram-input
+      statement: |
+        Given a bpmn.diagram request with valid XML text in xml and malformed Base64 in xml_base64
+        When the sidecar handles the request
+        Then it reports that xml_base64 is invalid
+        And it returns no drawing model
+    - id: decode-declared-xml-encoding
+      statement: |
+        Given BPMN file bytes with a declared XML encoding of <encoding>
+        When the diagram parser reads those bytes
+        Then it preserves the document and task names in the drawing model
+      examples:
+        - name: Supported single-byte encodings
+          columns: [encoding]
+          rows:
+            - [ISO-8859-1]
+            - [Latin1]
+            - [windows-1252]
+            - [US-ASCII]
+    - id: refuse-unsupported-xml-encoding
+      statement: |
+        Given BPMN file bytes declaring an unknown XML encoding
+        When the diagram parser reads those bytes
+        Then it returns a refusal naming the declared encoding
+    - id: render-empty-plane
+      statement: |
+        Given a BPMN diagram with a plane containing no drawable geometry
+        When the parsed diagram is rendered to SVG
+        Then the SVG draws only a light background
+        And its viewBox has a positive width and height
+    - id: refuse-non-finite-drawing-bounds
+      statement: |
+        Given drawing bounds containing NaN or infinity
+        When the diagram is rendered to SVG
+        Then the renderer returns an invalid bounds error
+        And it produces no SVG
+    - id: read-the-called-decision
+      statement: |
+        Given a business rule task names a decision as <style>
+        When the diagram parser reads the document
+        Then the task's shape carries that decision id
+        And another task kind carries none
+      examples:
+        - name: Decision references
+          columns: [style]
+          rows:
+            - ["camunda:decisionRef"]
+            - ["zeebe:calledDecision decisionId"]
+    - id: lint-requires-a-process-target
+      statement: |
+        Given a record references a BPMN model and element
+        When model lint checks the reference
+        Then it accepts a process, participant, subprocess or flow node
+        And it reports BPMN-L004 for a lane
+        And it identifies missing models, unreadable models and other invalid targets with their own codes
+    - id: lint-checks-head-metadata-in-registry-mode
+      statement: |
+        Given a BPMN model has a retained element that loses diagram geometry or changes extension content from HEAD
+        When model lint checks the repository in registry mode
+        Then it reports BPMN-L005 once per affected element with the record, model and element
+        And it allows an element to be removed with its metadata
+    - id: modeler-mode-skips-bpmn-metadata-comparison
+      statement: |
+        Given a BPMN model has a retained element whose extension content changes from HEAD
+        When model lint checks the repository in modeler mode
+        Then it reports no metadata finding for the change
 lineage:
   owner:
     team: atlas
   created_at: '2026-11-20'
 verification:
   unit_tests:
+    - id: plugins/bpmn/sidecar/bpmn/lint_test.go::TestBPMNLintProcessTargets
+      proves: [lint-requires-a-process-target]
+    - id: plugins/bpmn/sidecar/bpmn/lint_test.go::TestBPMNLintRegistryRoundtrip
+      proves: [lint-checks-head-metadata-in-registry-mode, modeler-mode-skips-bpmn-metadata-comparison]
     - id: plugins/bpmn/sidecar/bpmn/main_test.go::TestTheHostGetsADrawingModelFromTheRealProcess
       proves:
         - refuse-unsupported-input
-
-
+        - accept-base64-diagram-input
+        - refuse-invalid-base64-diagram-input
+    - id: plugins/bpmn/sidecar/diagram/diagram_test.go::TestParseDeclaredSingleByteEncodings
+      proves:
+        - decode-declared-xml-encoding
+    - id: plugins/bpmn/sidecar/diagram/diagram_test.go::TestParseNamesUnsupportedEncoding
+      proves:
+        - refuse-unsupported-xml-encoding
+    - id: plugins/bpmn/sidecar/diagram/svg_test.go::TestRenderSVGEmptyPlane
+      proves:
+        - render-empty-plane
+    - id: plugins/bpmn/sidecar/diagram/svg_test.go::TestRenderSVGRejectsNonFiniteBounds
+      proves:
+        - refuse-non-finite-drawing-bounds
+    - id: plugins/bpmn/sidecar/diagram/diagram_test.go::TestABusinessRuleTaskNamesTheDecisionItCalls
+      proves:
+        - read-the-called-decision

@@ -50,7 +50,7 @@ describe("the bars' height on a record page", () => {
     Element.prototype.scrollIntoView = function () {
       seen.push({
         strip: screen.queryByTestId("record-stuck") != null,
-        cover: screen.getByTestId("record").style.getPropertyValue("--t-b-stuck-h"),
+        cover: screen.getByTestId("record").style.getPropertyValue("--atlas-records-stuck-height"),
       });
     };
     render(
@@ -65,7 +65,9 @@ describe("the bars' height on a record page", () => {
       />,
     );
     expect(screen.queryByTestId("record-stuck")).toBeNull();
-    expect(screen.getByTestId("record").style.getPropertyValue("--t-b-stuck-h")).toBe("0px");
+    expect(
+      screen.getByTestId("record").style.getPropertyValue("--atlas-records-stuck-height"),
+    ).toBe("0px");
     fireEvent.click(screen.getByRole("link", { name: /^History/ }));
     // At the moment of the scroll the strip that will show at the section is
     // already drawn and its height is what the section keeps clear of.

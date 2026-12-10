@@ -38,7 +38,7 @@ describe("Unit tests for focusItems", () => {
   });
 
   it("counts untested promises completely", () => {
-    const untested = items.filter((item) => item.why === "Promise without a test").length;
+    const untested = items.filter((item) => item.why === "Scenario without a test").length;
     expect(untested).toBe(model.scnTotal - model.scnProven);
   });
 
@@ -48,7 +48,7 @@ describe("Unit tests for focusItems", () => {
   });
 
   it("names promises without a state change as such", () => {
-    const scenarioItems = items.filter((item) => item.why === "Promise without a test");
+    const scenarioItems = items.filter((item) => item.why === "Scenario without a test");
     const states = scenarioItems.map(
       (item) => item.body.find((row) => row.label === "State")?.value,
     );
@@ -105,8 +105,8 @@ describe("Unit tests for focusItems", () => {
       germanText.t("core.focus.label.state"),
       "Test",
     ]);
-    const promise = items.find((item) => item.why === "Promise without a test");
-    expect(promise?.body.find((row) => row.label === "Promise")?.value).toMatch(
+    const promise = items.find((item) => item.why === "Scenario without a test");
+    expect(promise?.body.find((row) => row.label === "Scenario")?.value).toMatch(
       /^(GIVEN|WHEN|THEN|AND|BUT) · /m,
     );
     expect(

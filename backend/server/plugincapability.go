@@ -200,7 +200,17 @@ func randomCapability() (string, error) {
 func sameServerOrigin(r *http.Request) bool {
 	origin := r.Header.Get("Origin")
 	if origin == "" {
-		return r.Header.Get("Sec-Fetch-Site") == "same-origin"
+		if site := r.Header.Get("Sec-Fetch-Site"); site != "" {
+			return site == "same-origin"
+		}
+		// Browsers can omit Fetch Metadata on plain HTTP outside loopback,
+		// and same-origin GET requests can also omit Origin.
+		if localHost(hostName(r.Host)) {
+			return false
+		}
+		referrer, err := url.Parse(r.Header.Get("Referer"))
+		return err == nil && referrer.Scheme == "http" && referrer.User == nil &&
+			strings.EqualFold(referrer.Host, r.Host)
 	}
 	parsed, err := url.Parse(origin)
 	if err != nil || parsed.Scheme != "http" || parsed.User != nil || parsed.Path != "" {

@@ -249,7 +249,9 @@ describe("LanguageSection with a language file", () => {
 
   it("says which file was refused", () => {
     render(<LanguageSection value={value} sample={sample} onAddFile={() => {}} refused="x.json" />);
-    expect(screen.getByRole("alert")).toHaveTextContent("Not a language file: x.json");
+    // Each setting row keeps an empty alert region for its own error; the refusal is its own.
+    expect(screen.getByTestId("language-refused")).toHaveRole("alert");
+    expect(screen.getByTestId("language-refused")).toHaveTextContent("Not a language file: x.json");
   });
 });
 

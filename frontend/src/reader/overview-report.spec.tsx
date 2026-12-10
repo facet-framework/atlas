@@ -111,12 +111,10 @@ describe("the leadership report's words and areas", () => {
       const grid = screen.getByTestId("overview-grid");
       expect(grid.textContent).not.toMatch(/checked|proven|Evidence|executed|passed/);
       expect(
-        within(screen.getByTestId("overview-kpis")).getByText(
-          germanLabel("Promises with a test named"),
-        ),
+        within(screen.getByTestId("overview-kpis")).getByText(germanLabel("Scenarios with a test")),
       ).toBeInTheDocument();
       expect(grid).toHaveTextContent(
-        germanLabel("{{count}} promises are not named by any test yet.")
+        germanLabel("{{count}} scenarios are not covered by a test.")
           .replace("{{count}}", "")
           .trim(),
       );
@@ -126,9 +124,9 @@ describe("the leadership report's words and areas", () => {
       const en = screen.getByTestId("overview-grid");
       expect(en.textContent).not.toMatch(/checked|proven|proof|executed|\brun\b|passed/i);
       expect(
-        within(screen.getByTestId("overview-kpis")).getByText("Promises with a test named"),
+        within(screen.getByTestId("overview-kpis")).getByText("Scenarios with a test"),
       ).toBeInTheDocument();
-      expect(en).toHaveTextContent(/(is|are) not named by any test yet/);
+      expect(en).toHaveTextContent(/(is|are) not covered by a test/);
     } finally {
       await act(async () => {
         await i18n.changeLanguage("en");
@@ -158,7 +156,7 @@ describe("the leadership report's words and areas", () => {
     const rows = areaRows();
     const empty = rows.find((r) => within(r).queryByRole("img", { name: "zzz: —" }))!;
     expect(empty).toBeDefined();
-    expect(empty).toHaveTextContent("1 feature · 0 promises open");
+    expect(empty).toHaveTextContent("1 feature · scenarios without a test: 0");
     expect(empty).not.toHaveTextContent(/0\s?%/);
     // Every area after it promises nothing either: an empty area never stands above a measured one.
     for (const later of rows.slice(rows.indexOf(empty)))
@@ -321,7 +319,7 @@ describe("the ownership portfolio", () => {
       const claims = own.reduce((n, f) => n + f.claims, 0);
       const proven = own.reduce((n, f) => n + f.proven, 0);
       expect(g).toHaveTextContent(
-        `${own.length} ${own.length === 1 ? "feature" : "features"} · ${proven} of ${claims} promises`,
+        `${own.length} ${own.length === 1 ? "feature" : "features"} · ${proven} of ${claims} scenarios with a test`,
       );
     }
   });

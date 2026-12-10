@@ -10,6 +10,15 @@ contract:
         Given a record with measured drift
         When the reader inspects its details
         Then the displayed drift uses the measured record state
+    - id: drift-not-measured
+      statement: |
+        Given a record whose scan made no drift comparison
+        When the reader inspects its details
+        Then the drift section says drift was not measured instead of that no file moved
+verification:
+  unit_tests:
+    - id: frontend/src/screens/records/records.spec.tsx::says drift was not measured instead of that no file moved
+      proves: [drift-not-measured]
 lineage:
   owner:
     team: atlas

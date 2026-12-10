@@ -9,7 +9,8 @@ import type { AtlasModel } from "@/model";
 import { short } from "@/derive";
 import type { DomainView } from "./derive-reader";
 import { listedRecords } from "./derive-reader";
-import { href } from "./route";
+import { FILES_KIND, href } from "./route";
+import { impactFiles } from "./derive-file-impact";
 import { placeLabel, type Place } from "./history";
 import { useT, type T } from "./text";
 import type { RegisteredSearchSource } from "@/plugin/search";
@@ -74,7 +75,6 @@ const placesFor = (tt: UiT): { key: string; title: string; icon: Icon }[] => [
 
 export const commandsFor = (t: T): { key: string; title: string; icon: Icon }[] => [
   { key: "theme", title: t("ui.reader.palette-switch-between-light-dark"), icon: "theme" },
-  { key: "palette", title: t("ui.reader.palette-switch-palette-facet-paper"), icon: "theme" },
   { key: "chat", title: t("ui.reader.palette-open-ask-atlas"), icon: "chat" },
   { key: "clear-history", title: t("ui.reader.palette-clear-history"), icon: "history" },
 ];
@@ -93,9 +93,10 @@ const firstLine = (text: string) => {
 };
 
 /** The kinds the palette finds once something is typed, beyond records, areas,
- * places, roles and commands: where an id stands in the code, what no record
- * describes, glossary terms, content kinds and settings pages. Each is its
- * own group, so a hit also says what kind of thing it is. */
+ * places, roles and commands: the files records are anchored in, where an id
+ * stands in the code, what no record describes, glossary terms, content kinds
+ * and settings pages. Each is its own group, so a hit also says what kind of
+ * thing it is. */
 
 function lookupGroups(
   q: string,
@@ -111,6 +112,17 @@ function lookupGroups(
       icon: "anchor" as const,
       title: `${a.path}:${a.line}`,
       sub: a.id,
+      mono: true,
+      subMono: true,
+    }));
+  // A file that carries records opens its own place: what hangs on it.
+  const carriers = impactFiles(model)
+    .filter((f) => has(f.path, q))
+    .map((f) => ({
+      key: `path:${f.path}`,
+      icon: "file" as const,
+      title: f.path,
+      sub: t("ui.reader.palette-carries-count-features", { count: f.features }),
       mono: true,
     }));
   const orphans = (model.scan.orphanAnchors ?? [])
@@ -152,6 +164,7 @@ function lookupGroups(
       ) ?? key,
   }));
   return [
+    ["files", t("ui.reader.palette-files"), carriers],
     ["anchors", t("ui.reader.palette-anchors"), anchors],
     ["unrecorded", t("ui.reader.palette-without-record"), [...orphans, ...files]],
     ["terms", t("ui.reader.palette-glossary"), terms],
@@ -189,22 +202,33 @@ export function paletteGroups(
       "records",
       t("ui.reader.palette-records"),
       listedRecords(model)
-        .filter((r) => !q || has(r.id, q) || (prefix !== "#" && has(r.summary, q)))
-        .map((r) => ({
-          key: `rec:${r.id}`,
-          icon: "document",
-          title: short(r.id),
-          // A hit found by its summary shows the summary, so the row says why it is there.
-          sub: q && !has(r.id, q) ? firstLine(r.summary) : r.id,
-          mono: true,
-          // Promises with a declared test, of all: a claim, not a run.
-          badge: r.scenarios.length
-            ? t("ui.reader.palette-proven-total-test", {
-                proven: r.proven,
-                total: r.scenarios.length,
-              })
-            : undefined,
-        })),
+        .filter(
+          (r) =>
+            !q ||
+            has(r.id, q) ||
+            (r.declaredLabel != null && has(r.declaredLabel, q)) ||
+            (prefix !== "#" && has(r.summary, q)),
+        )
+        .map((r) => {
+          // A declared label names the record; the id stays beside it as its address.
+          const named = r.declaredLabel != null && (!q || has(r.declaredLabel, q));
+          return {
+            key: `rec:${r.id}`,
+            icon: "document" as const,
+            title: r.declaredLabel ?? short(r.id),
+            // A hit found by its summary shows the summary, so the row says why it is there.
+            sub: q && !has(r.id, q) && !named ? firstLine(r.summary) : r.id,
+            mono: r.declaredLabel == null,
+            subMono: !q || has(r.id, q) || named,
+            // Promises with a declared test, of all: a claim, not a run.
+            badge: r.scenarios.length
+              ? t("ui.reader.palette-proven-total-test", {
+                  proven: r.proven,
+                  total: r.scenarios.length,
+                })
+              : undefined,
+          };
+        }),
     );
   }
   if (prefix === "#") return { groups, total: groups.reduce((a, g) => a + (g.total ?? 0), 0) };
@@ -215,7 +239,13 @@ export function paletteGroups(
     const areas: plugins.PaletteItem[] = [];
     for (const d of domains) {
       if (!q || has(d.id, q) || has(d.title, q))
-        areas.push({ key: `dom:${d.id}`, icon: "buildings", title: d.title, sub: d.id });
+        areas.push({
+          key: `dom:${d.id}`,
+          icon: "buildings",
+          title: d.title,
+          sub: d.id,
+          subMono: true,
+        });
       for (const c of d.capabilities)
         if (!q || has(c.id, q) || has(c.title, q))
           areas.push({
@@ -223,6 +253,7 @@ export function paletteGroups(
             icon: "layers",
             title: c.title,
             sub: `${d.id}/${c.id}`,
+            subMono: true,
           });
     }
     push("areas", t("ui.reader.palette-areas-capabilities"), areas);
@@ -296,6 +327,8 @@ export function resolvePick(
       return { go: href({ area: "contents", kind: "anchor" }) };
     case "file":
       return { go: href({ area: "contents", kind: "files" }) };
+    case "path":
+      return { go: href({ area: "contents", kind: FILES_KIND, file: rest }) };
     case "term":
       return { go: href({ area: "glossary", term: rest }) };
     case "kind":

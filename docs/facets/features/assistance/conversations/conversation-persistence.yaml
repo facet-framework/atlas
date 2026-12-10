@@ -15,6 +15,11 @@ contract:
         Given a saved conversation contains part of an unfinished answer
         When the reader reopens it
         Then the partial text remains visible and the answer is marked interrupted
+    - id: restore-answer-duration
+      statement: |
+        Given a saved conversation with a finished answer
+        When the reader reopens it
+        Then the answer shows the duration it took, and an interrupted answer shows none
 lineage:
   owner:
     team: atlas
@@ -25,5 +30,9 @@ verification:
         not running, and asks it again on Continue
       proves:
         - restore-an-interrupted-answer
+    - id: frontend/src/reader/chat-reading.spec.tsx::shows the stored duration of a restored answer,
+        and none for one a reload cut off
+      proves:
+        - restore-answer-duration
 
 

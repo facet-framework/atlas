@@ -1,5 +1,5 @@
 import { germanLabel } from "@/i18n/testing-labels.spec-support";
-import { fireEvent, screen, within } from "@testing-library/react";
+import { cleanup, fireEvent, screen, within } from "@testing-library/react";
 import { renderInEnglish as render, renderInEnglish } from "../testing";
 import { createText } from "../text";
 import { RecordsPage, Hit, type RecordsPageProps } from "./RecordsPage";
@@ -245,7 +245,7 @@ describe("RecordsPage", () => {
     render(<RecordsPage {...recordsProps({ onOpen })} />);
     expect(screen.getByTestId("records-total")).toHaveTextContent(String(REAL_ROWS.length));
     expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent(
-      "a test names 96% of their promises",
+      "Tests cover 96% of their scenarios.",
     );
     const list = screen.getByRole("list", { name: "Records" });
     const first = within(list).getAllByRole("listitem")[0];
@@ -481,7 +481,7 @@ describe("English source text", () => {
   it("renders the records page in English without a provider", () => {
     renderInEnglish(<RecordsPage {...recordsProps({})} />);
     expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent(
-      "a test names 96% of their promises",
+      "Tests cover 96% of their scenarios.",
     );
     expect(screen.getByRole("searchbox", { name: "Search records" })).toBeInTheDocument();
     expect(screen.getByRole("radio", { name: /Focus map/ })).toBeInTheDocument();
@@ -492,7 +492,7 @@ describe("English source text", () => {
   it("renders the record page in English without a provider", () => {
     const adr = recordOf("workspace/board/column");
     renderInEnglish(<RecordDetailsPage {...recordProps(adr)} />);
-    expect(screen.getByRole("heading", { level: 2, name: "Promises" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { level: 2, name: "Scenarios" })).toBeInTheDocument();
     expect(screen.getByRole("heading", { level: 2, name: "Drift" })).toBeInTheDocument();
     expect(screen.getByRole("tab", { name: "Record" })).toBeInTheDocument();
     expect(screen.getByRole("note")).toHaveTextContent("1 file changed");
@@ -515,6 +515,15 @@ describe("English source text", () => {
 
 describe("RecordDetailsPage", () => {
   const adr = recordOf("workspace/board/column");
+
+  it("says drift was not measured instead of that no file moved", () => {
+    render(<RecordDetailsPage {...recordProps({ ...adr, drift: [], driftMeasured: false })} />);
+    expect(screen.getByTestId("record-drift-unmeasured")).toHaveTextContent("Drift not measured");
+    expect(screen.queryByText(/no anchored file moved/)).not.toBeInTheDocument();
+    cleanup();
+    render(<RecordDetailsPage {...recordProps({ ...adr, drift: [], driftMeasured: true })} />);
+    expect(screen.queryByTestId("record-drift-unmeasured")).not.toBeInTheDocument();
+  });
 
   it("shows the head, figures and every section of a record", () => {
     render(<RecordDetailsPage {...recordProps(adr)} />);
@@ -636,10 +645,10 @@ describe("RecordDetailsPage", () => {
     const { rerender } = render(
       <RecordDetailsPage {...recordProps(ri, { scenarioFilter: "open" })} />,
     );
-    expect(screen.getAllByText("No test names this promise.")).toHaveLength(4);
+    expect(screen.getAllByText("This scenario has no test.")).toHaveLength(4);
     expect(screen.queryByText("proven", { selector: ".t-badge" })).toBeNull();
     rerender(<RecordDetailsPage {...recordProps(ri, { scenarioFilter: "proven" })} />);
-    expect(screen.queryByText("No test names this promise.")).toBeNull();
+    expect(screen.queryByText("This scenario has no test.")).toBeNull();
     rerender(
       <RecordDetailsPage
         {...recordProps(
@@ -648,7 +657,27 @@ describe("RecordDetailsPage", () => {
         )}
       />,
     );
-    expect(screen.getByText("No promise in this selection.")).toBeInTheDocument();
+    expect(screen.getByText("No scenario in this selection.")).toBeInTheDocument();
+  });
+
+  it("marks an unbacked scenario with the data it is missing and what will back it", () => {
+    const ri = recordOf("delivery/ci/cache");
+    const [first, ...rest] = ri.scenarios.filter((x) => !x.proven);
+    const unbacked = {
+      ...first,
+      unbacked: { reason: "the stock feed is not wired", unblockedBy: "stock-feed" },
+    };
+    render(<RecordDetailsPage {...recordProps({ ...ri, scenarios: [unbacked, ...rest] })} />);
+    const card = screen.getByTestId(`scenario-${first.id}`);
+    expect(within(card).getByText("unbacked", { selector: ".t-badge" })).toBeInTheDocument();
+    expect(within(card).getByTestId("scenario-unbacked")).toHaveTextContent(
+      "Missing data the stock feed is not wired · Unblocked by stock-feed",
+    );
+    // The other open scenarios say no more than that they have no test.
+    for (const other of rest)
+      expect(
+        within(screen.getByTestId(`scenario-${other.id}`)).queryByTestId("scenario-unbacked"),
+      ).toBeNull();
   });
 
   it("asks for open knowledge answers", () => {
@@ -666,7 +695,7 @@ describe("RecordDetailsPage", () => {
   it("shows each sibling's proven share in the path menu", () => {
     render(<RecordDetailsPage {...recordProps(adr, { siblingsOpen: "record" })} />);
     const item = screen.getByRole("menuitem", { name: /^card(?!-)/ });
-    expect(item).toHaveTextContent(/promises named by a test/);
+    expect(item).toHaveTextContent(/scenarios with a test/);
     expect(item).toHaveTextContent(/%|—/);
   });
 
@@ -706,7 +735,7 @@ describe("RecordDetailsPage", () => {
   it("treats an assumption as a claim without proof, anchor or summary", () => {
     render(<RecordDetailsPage {...recordProps(recordOf("assumption/sync/push-optin-rate"))} />);
     expect(screen.getByRole("note")).toHaveTextContent("Assumption.");
-    expect(screen.getByText("An assumption makes no promises.")).toBeInTheDocument();
+    expect(screen.getByText("An assumption has no scenarios.")).toBeInTheDocument();
     expect(screen.getByText("not expected for assumptions")).toBeInTheDocument();
     expect(screen.getByTestId("figure-shield")).toHaveTextContent("not measured");
     expect(screen.getByText("No summary in the record.")).toBeInTheDocument();
@@ -723,6 +752,19 @@ describe("RecordDetailsPage", () => {
     expect(onNavigate).toHaveBeenCalledWith({ kind: "capability", id: "delivery/releases" });
   });
 
+  it("marks the scenarios of an inspected element", () => {
+    render(
+      <RecordDetailsPage
+        {...recordProps(adr)}
+        inspected={["the-request-is-refused-with-a-clear-message"]}
+      />,
+    );
+    const card = screen.getByTestId("scenario-the-request-is-refused-with-a-clear-message");
+    expect(card).toHaveClass("t-selected");
+    expect(within(card).getByTestId("scenario-inspected")).toHaveTextContent("inspected element");
+    expect(screen.getAllByTestId("scenario-inspected")).toHaveLength(1);
+  });
+
   it("names a record without tests and a scenario-less feature", () => {
     const sl = recordOf("lists/sharing/comment-archive");
     const { rerender } = render(<RecordDetailsPage {...recordProps(sl)} />);
@@ -732,7 +774,7 @@ describe("RecordDetailsPage", () => {
         {...recordProps({ ...sl, scenarios: [], scenarioCount: 0, provenCount: 0 })}
       />,
     );
-    expect(screen.getByText("The record names no scenario yet.")).toBeInTheDocument();
+    expect(screen.getByText("The record has no scenario yet.")).toBeInTheDocument();
   });
 
   it("shows observation, rules and opens a rule", () => {
@@ -1018,7 +1060,7 @@ describe("parts", () => {
     const { container, rerender } = render(<ProofBar proven={0} total={0} />);
     expect(container).toHaveTextContent("—");
     rerender(<ProofBar proven={1} total={3} wide />);
-    expect(container.firstElementChild).toHaveAttribute("title", "1 of 3 promises named by a test");
+    expect(container.firstElementChild).toHaveAttribute("title", "1 of 3 scenarios with a test");
   });
 
   it("counts commits into months and ignores those outside the window", () => {
@@ -1104,5 +1146,46 @@ describe("unread commit history on the record page", () => {
       "— · History incomplete · not measured",
     );
     expect(screen.queryByTestId("record-log-empty")).toBeNull();
+  });
+});
+
+describe("identifiers in the records list", () => {
+  it("sets the domain and capability in mono and the change date in the text family", () => {
+    const row = REAL_ROWS.find((r) => r.kind !== "assumption" && r.changedAt)!;
+    render(<RecordsPage {...recordsProps({ rows: [row], matched: 1 })} />);
+    const place = screen.getByTestId("record-place");
+    expect(place).toHaveClass("t-mono");
+    expect(place).toHaveTextContent(`${row.domain} / ${row.capability}`);
+    const date = screen.getByText(dateText(row.changedAt, createText("en").t), { exact: false });
+    expect(date.closest(".t-mono")).toBeNull();
+  });
+
+  it("keeps the word assumption in the text family and the capability in mono", () => {
+    const row = { ...REAL_ROWS[0], kind: "assumption" as const };
+    render(<RecordsPage {...recordsProps({ rows: [row], matched: 1 })} />);
+    const place = screen.getByTestId("record-place");
+    expect(place).toHaveClass("t-mono");
+    expect(place).toHaveTextContent(row.capability);
+    expect(place).not.toHaveTextContent("Assumption");
+  });
+});
+
+describe("identifiers on the record page", () => {
+  it("sets the record's file path in mono and a commit's date in the text family", () => {
+    const base = recordOf("workspace/board/column");
+    const record = {
+      ...base,
+      sourcePath: "docs/facets/features/workspace/board/column.yaml",
+      log: [{ sha: "a1b2c3d", date: "2026-11-02T10:00:00Z", subject: "Sort columns" }],
+      logCount: 1,
+      logIncomplete: false,
+    };
+    const { unmount } = render(<RecordDetailsPage {...recordProps(record, { tab: "raw" })} />);
+    expect(screen.getByTestId("record-source-path")).toHaveClass("t-mono");
+    unmount();
+    render(<RecordDetailsPage {...recordProps(record)} />);
+    const date = screen.getByText(dateText(record.log[0].date, createText("en").t));
+    expect(date.closest(".t-mono")).toBeNull();
+    expect(screen.getByRole("button", { name: "a1b2c3d" })).toHaveClass("t-mono");
   });
 });

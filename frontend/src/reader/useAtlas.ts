@@ -1,3 +1,4 @@
+import { WORKSPACE_COMMITTED } from "@/workspace-address";
 /** The logic layer of the surface: where the reader is, where they were,
  * which palette they read in. Pages stay pure; they get what this returns. */
 
@@ -6,14 +7,21 @@ import { addressUrl, parse, readAddress, ROOT, type Addressing, type Route } fro
 import * as V from "./history";
 import { readPreferences, usePreferences } from "./preferences";
 import { isPluginThemeId } from "@/plugin/themes";
+import { migrateStoredState, THEME_KEY } from "./storedState";
 
-export const THEME_KEY = "facet.atlas.theme";
+export { THEME_KEY };
 /** Focus mode, on or off; stored on its own, so the palette key keeps its shape. */
 export const FOCUS_KEY = "facet.atlas.focus";
 
+/** How a visit treats the page: by default it starts at the top. */
+export type GoOptions = {
+  /** Keep the scroll position, for a visit that only swaps a panel beside the content. */
+  keepScroll?: boolean;
+};
+
 /** The palette and its version. `system`: light and dark follow the operating
  * system; it holds while nobody chose a version, and a version chosen against
- * the system's ends it. The palette is FACET, Paper or a plugin's theme
+ * the system's ends it. The palette is FACET or a plugin's theme
  * (`<plugin>:<name>`); which one is drawn decides `drawnPalette`. */
 
 export type ReaderTheme = { theme: string; mode: "dark" | "light"; system?: boolean };
@@ -43,9 +51,7 @@ export function loadTheme(
     if (raw) {
       const t = JSON.parse(raw) as Partial<ReaderTheme>;
       if (
-        (t.theme === "facet" ||
-          t.theme === "paper" ||
-          (typeof t.theme === "string" && isPluginThemeId(t.theme))) &&
+        (t.theme === "facet" || (typeof t.theme === "string" && isPluginThemeId(t.theme))) &&
         (t.mode === "dark" || t.mode === "light")
       ) {
         // A palette that follows the system takes the system's version now, not the stored one.
@@ -87,21 +93,34 @@ export function useAtlas(
   placeOf: (route: Route, path: string) => V.Place,
   addressing: Addressing = "path",
 ) {
+  useEffect(() => {
+    const onPageShow = (event: PageTransitionEvent) => {
+      if (event.persisted && !V.workspaceHistoryIsCurrent()) window.location.reload();
+    };
+    window.addEventListener("pageshow", onPageShow);
+    return () => window.removeEventListener("pageshow", onPageShow);
+  }, []);
   const { historyLimit } = usePreferences();
-  const [history, setHistory] = useState<V.History>(() => V.load(storage(), historyLimit));
+  const [history, setHistory] = useState<V.History>(() => V.load(V.historyStorage(), historyLimit));
   const [path, setPath] = useState(() => {
     const at = window.location;
     const address = readAddress(addressing, at);
-    const start = startPath(address, readPreferences().restoreLast, V.load(storage()));
+    const start = startPath(address, readPreferences().restoreLast, V.load(V.historyStorage()));
     if (addressing === "path") {
-      if (start !== at.pathname) window.history.replaceState(null, "", start);
+      if (start !== at.pathname)
+        window.history.replaceState(null, "", addressUrl(addressing, start, at));
     } else if (start !== at.hash.replace(/^#/, ""))
       window.history.replaceState(null, "", addressUrl(addressing, start, at));
     return start;
   });
-  const [theme, setThemeState] = useState<ReaderTheme>(() =>
-    loadTheme(storage(), window.matchMedia?.("(prefers-color-scheme: light)").matches ?? false),
-  );
+  const [theme, setThemeState] = useState<ReaderTheme>(() => {
+    // Older stored choices take the current shape before anything reads them.
+    migrateStoredState(storage());
+    return loadTheme(
+      storage(),
+      window.matchMedia?.("(prefers-color-scheme: light)").matches ?? false,
+    );
+  });
   const [focus, setFocusState] = useState(() => loadFocus(storage()));
   const [mobile, setMobile] = useState(
     () => window.matchMedia?.("(max-width: 767px)").matches ?? false,
@@ -139,7 +158,7 @@ export function useAtlas(
             : next?.path === path
               ? V.forward(v)
               : V.visitWithin(v, place, limit.current);
-      V.save(storage(), moved);
+      V.save(V.historyStorage(), moved);
       return moved;
     });
   }, [path, route]);
@@ -150,7 +169,7 @@ export function useAtlas(
     setCutAt(historyLimit);
     const cut = V.trim(history, historyLimit);
     if (cut !== history) {
-      V.save(storage(), cut);
+      V.save(V.historyStorage(), cut);
       setHistory(cut);
     }
   }
@@ -160,22 +179,32 @@ export function useAtlas(
       const at = window.location;
       setPath(readAddress(addressing, at));
     };
+    const onWorkspace = () => {
+      const next = readAddress(addressing, window.location);
+      replaced.current = null;
+      const fresh = V.visit(V.EMPTY, namer.current(parse(next), next));
+      V.save(V.historyStorage(), fresh);
+      setHistory(fresh);
+      setPath(next);
+    };
+    window.addEventListener(WORKSPACE_COMMITTED, onWorkspace);
     window.addEventListener("popstate", onPop);
     const mq = window.matchMedia?.("(max-width: 767px)");
     const onMq = (e: MediaQueryListEvent) => setMobile(e.matches);
     mq?.addEventListener?.("change", onMq);
     return () => {
       window.removeEventListener("popstate", onPop);
+      window.removeEventListener(WORKSPACE_COMMITTED, onWorkspace);
       mq?.removeEventListener?.("change", onMq);
     };
   }, [addressing]);
 
   const go = useCallback(
-    (to: string) => {
+    (to: string, options?: GoOptions) => {
       if (to === readAddress(addressing, window.location)) return;
       window.history.pushState(null, "", addressUrl(addressing, to, window.location));
       setPath(to);
-      window.scrollTo?.({ top: 0 });
+      if (!options?.keepScroll) window.scrollTo?.({ top: 0 });
     },
     [addressing],
   );
@@ -209,7 +238,7 @@ export function useAtlas(
       if (!target) return;
       const moved = move(history);
       setHistory(moved);
-      V.save(storage(), moved);
+      V.save(V.historyStorage(), moved);
       go(target.path);
     },
     [go, history],
@@ -223,7 +252,7 @@ export function useAtlas(
       if (!target) return;
       const jumped = V.jump(history, index);
       setHistory(jumped);
-      V.save(storage(), jumped);
+      V.save(V.historyStorage(), jumped);
       window.history.pushState(null, "", addressUrl(addressing, target.path, window.location));
       setPath(target.path);
     },
@@ -234,7 +263,7 @@ export function useAtlas(
     const only = V.current(history);
     const fresh = only ? V.visit(V.EMPTY, only) : V.EMPTY;
     setHistory(fresh);
-    V.save(storage(), fresh);
+    V.save(V.historyStorage(), fresh);
   }, [history]);
 
   // @facet: customization/themes/theme-switch

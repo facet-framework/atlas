@@ -2,17 +2,102 @@ schema_version: '0.1'
 id: registry/records/record-reading
 lifecycle: active
 intent:
-  summary: Read a record, its promises and its declared details.
+  summary: Read a record, its scenarios, and the media they declare.
 contract:
   scenarios:
     - id: record-reading
       statement: |
-        Given a record with a declared promise
-        When the reader selects the promise
-        Then Atlas opens the promise's Given, When and Then steps
+        Given a record with a declared scenario
+        When the reader selects the scenario
+        Then Atlas opens the scenario's Given, When and Then steps
+    - id: assumption-users
+      statement: |
+        Given an assumption used by a feature or a policy
+        When a reader opens the assumption record
+        Then its relations list the records that use it and each existing record can be opened
+    - id: show-yaml-source-path
+      statement: |
+        Given the reader opens the YAML view of a record
+        When Atlas displays the record source
+        Then the view identifies the path supplied by the registry
+    - id: view-record-media
+      statement: |
+        Given a feature record with a default image
+        And some scenarios declare an image or a video
+        When a reader opens the record
+        Then the header shows the default image
+        When the reader selects a scenario with media
+        Then the header shows the scenario media
+        When the reader opens the media preview
+        Then Atlas shows the intent and selected scenario alongside the media
+        And the reader can collapse the context
+        And the arrow keys navigate between scenarios with media
+        And a selected video has playback controls
+    - id: read-record-extensions
+      statement: |
+        Given a record whose knowledge, scenario media and defects live in extension files
+        When Atlas reads the corpus
+        Then the record shows the same knowledge, defects and scenarios as if they were written inline
+        And a scenario's media from an extension appears on the scenario with the same id only
+    - id: merge-only-configured-extension-fields
+      statement: |
+        Given an extension file that carries a field .facetrc.yaml does not assign to its suffix
+        When Atlas reads the corpus
+        Then the record shows the assigned fields from the extension
+        And the unassigned field does not appear in the record
+    - id: show-extension-source
+      statement: |
+        Given a record with extension files
+        When the reader opens the record's YAML view
+        Then the view names each extension file beside the main record's path
+        And it shows each extension's text after the main record
+    - id: report-extension-problems
+      statement: |
+        Given an extension file with a field its configuration also leaves in the main record, a field it does not assign, or a scenario the main record does not declare
+        When Atlas reads the corpus
+        Then each is listed as a corpus error naming the file
+        And the record keeps the main record's value
+    - id: show-declared-labels
+      statement: |
+        Given a record and one of its scenarios declare a label
+        When the reader opens the record
+        Then the heading, the path and the scenario show the label in place of the id
+        And the record's id and the scenario's id stay beside them as the address
+        And copying the id copies the record's id
+        And a record or scenario without a label shows its id
+verification:
+  unit_tests:
+    - id: frontend/src/reader/record-labels.spec.tsx::carries a record's and a scenario's declared label beside their ids
+      proves: [show-declared-labels]
+    - id: frontend/src/reader/record-labels.spec.tsx::heads a labelled record with its label and keeps the id and its copy action
+      proves: [show-declared-labels]
+    - id: frontend/src/reader/record-labels.spec.tsx::names a labelled scenario by its label, with its id as the address beneath
+      proves: [show-declared-labels]
+    - id: frontend/src/reader/record-labels.spec.tsx::shows the label in the path and the id slug without one
+      proves: [show-declared-labels]
+    - id: frontend/src/model/record-extensions.spec.ts::reports a configured path the main record carries too
+      proves: [report-extension-problems]
+    - id: frontend/src/model/record-extensions.spec.ts::reports a field the configuration does not assign to the extension
+      proves: [report-extension-problems]
+    - id: frontend/src/model/record-extensions.spec.ts::reports an extension scenario the main record does not declare
+      proves: [report-extension-problems]
+    - id: frontend/src/reader/chat.spec.tsx::opens only a destination in the submitted navigation catalogue
+      proves: [show-yaml-source-path]
+    - id: frontend/src/reader/record-page.spec.tsx::previews record images and browses scenarios with images and videos
+      proves: [view-record-media]
+    - id: frontend/src/reader/record-page.spec.tsx::opens the features and policies that rely on an assumption
+      proves: [assumption-users]
+    - id: frontend/src/model/record-extensions.spec.ts::merges knowledge, scenario media and defects into the same document
+      proves: [read-record-extensions]
+    - id: frontend/src/model/record-extensions.spec.ts::shows scenario media merged by scenario id, and none on the other scenario
+      proves: [read-record-extensions]
+    - id: frontend/src/model/record-extensions.spec.ts::keeps the main record verbatim and names every extension file in its raw view
+      proves: [show-extension-source]
+    - id: frontend/src/model/record-extensions.spec.ts::ignores a field that is not configured for its extension
+      proves: [merge-only-configured-extension-fields]
+    - id: frontend/src/model/record-extensions.spec.ts::merges by the registry entry's suffixes when the scan names that registry
+      proves: [read-record-extensions]
 lineage:
   owner:
     team: atlas
   created_at: '2026-11-20'
-
-

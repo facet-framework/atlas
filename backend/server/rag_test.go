@@ -250,3 +250,75 @@ func TestTheReadingWindowReachesOnlyRetrievalOfTheServersTools(t *testing.T) {
 		}
 	}
 }
+
+// keyedEmbeddings answers like an OpenAI-compatible endpoint that requires the
+// bearer token "secret".
+func keyedEmbeddings(t *testing.T) *httptest.Server {
+	t.Helper()
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("Authorization") != "Bearer secret" {
+			w.WriteHeader(http.StatusUnauthorized)
+			_, _ = w.Write([]byte(`{"error":{"message":"missing api key"}}`))
+			return
+		}
+		var req struct {
+			Input []string `json:"input"`
+		}
+		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+			w.WriteHeader(http.StatusBadRequest)
+			return
+		}
+		type item struct {
+			Index     int       `json:"index"`
+			Embedding []float32 `json:"embedding"`
+		}
+		out := struct {
+			Data []item `json:"data"`
+		}{}
+		for i := range req.Input {
+			out.Data = append(out.Data, item{Index: i, Embedding: []float32{1, 0, 0}})
+		}
+		_ = json.NewEncoder(w).Encode(out)
+	}))
+	t.Cleanup(srv.Close)
+	return srv
+}
+
+// An endpoint named in the committed .facetrc.yaml gets the key only once the
+// user trusts its origin. Until then the provider refuses the query, and the
+// reader is told how to trust the endpoint rather than to rebuild the index.
+func TestSearchIndexExplainsAWithheldKey(t *testing.T) {
+	srv := keyedEmbeddings(t)
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	t.Setenv("HOME", t.TempDir())
+	t.Setenv("ATLAS_TEST_EMBEDDING_KEY", "secret")
+	t.Setenv(rag.TrustedOriginsEnv, "")
+
+	reg := ragProject(t, false)
+	config := "schema_version: '0.1'\nembedding:\n  provider: openai\n  base_url: " + srv.URL +
+		"\n  model: test\n  api_key_env: ATLAS_TEST_EMBEDDING_KEY\n"
+	if err := os.WriteFile(filepath.Join(reg.Root, facet.ConfigName), []byte(config), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	keyed := &rag.HTTPEmbedder{BaseURL: srv.URL, Model: "test", APIKey: "secret", Client: srv.Client()}
+	store, err := rag.Build(context.Background(), []facet.Registry{reg}, keyed, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := store.Save(reg.RAGIndexPath()); err != nil {
+		t.Fatal(err)
+	}
+
+	body := search(t, reg, "unpaid+invoice")
+	if body.Available {
+		t.Fatalf("the endpoint refused the query without its key: %+v", body)
+	}
+	if !strings.Contains(body.Hint, rag.TrustedOriginsEnv) || strings.Contains(body.Hint, "facet rag index") {
+		t.Fatalf("the hint must say how to trust the endpoint, got %q", body.Hint)
+	}
+
+	t.Setenv(rag.TrustedOriginsEnv, srv.URL)
+	if body := search(t, reg, "unpaid+invoice"); !body.Available || len(body.Hits) == 0 {
+		t.Fatalf("a trusted endpoint gets the key and answers: %+v", body)
+	}
+}

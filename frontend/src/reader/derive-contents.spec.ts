@@ -25,17 +25,19 @@ describe("promises", () => {
   });
 
   it("filters by state, domain and query, and counts facets", () => {
-    const open = C.filterPromises(items, "", { state: "open" });
+    const open = C.filterPromises(items, "", { states: ["open"] });
     expect(open.every((i) => i.state === "open")).toBe(true);
     expect(
-      C.filterPromises(items, "", { domain: "sync" }).every((i) => i.recordId.startsWith("sync/")),
+      C.filterPromises(items, "", { domains: ["sync"] }).every((i) =>
+        i.recordId.startsWith("sync/"),
+      ),
     ).toBe(true);
     expect(
       C.filterPromises(items, "quick-add", {}).every(
         (i) => i.recordId.includes("quick-add") || i.text.toLowerCase().includes("quick-add"),
       ),
     ).toBe(true);
-    const f = C.promiseFacets(items, { state: "open" }, atlasT("en"));
+    const f = C.promiseFacets(items, { states: ["open"] }, atlasT("en"));
     expect(f.find((x) => x.key === "state:open")).toMatchObject({
       count: open.length,
       active: true,
@@ -104,7 +106,7 @@ describe("structure", () => {
       },
     } as AtlasModel;
     const c = C.calibration(withCal, tax, atlasT("en"));
-    expect(c.metrics[0]).toMatchObject({ label: "Promises per record", unit: "Promises" });
+    expect(c.metrics[0]).toMatchObject({ label: "Scenarios per record", unit: "Scenarios" });
     expect(c.metrics[0].values).toHaveLength(model.features.length);
     expect(c.outliers.every((o) => o.value < 2 && o.side === "below")).toBe(true);
     expect(c.outliers.length).toBeGreaterThan(0);
@@ -237,7 +239,7 @@ describe("derived words follow the language", () => {
     ]);
     // Untranslated German in the English tiles would be a leak.
     const words = en.flatMap((k) => [k.label, k.desc, k.unit, k.finding ?? ""]).join(" ");
-    for (const word of ["Promises", "not measured", "Files"])
+    for (const word of ["Scenarios", "not measured", "Files"])
       expect(words).not.toContain(germanLabel(word));
   });
 
@@ -260,5 +262,27 @@ describe("derived words follow the language", () => {
       expect.any(String),
     ]);
     expect(C.knowledgeLabels(uiT("de"))[0]).toBe(germanLabel("Prerequisite"));
+  });
+});
+
+describe("drift where no comparison was made", () => {
+  const scanned = (scan: object) =>
+    ({ ...model, scan: { ...model.scan, ...scan } }) as unknown as AtlasModel;
+  const kind = (m: AtlasModel) =>
+    C.contentKinds(C.contentFacts(m, derive(m)), atlasT("en"), uiT("en")).find(
+      (k) => k.key === "drift",
+    )!;
+
+  it("gives the Drift tile no count and says not measured", () => {
+    const k = kind(scanned({ drift: [], driftBaseline: { status: "no-baseline" } }));
+    expect(k.count).toBeNull();
+    expect(k.finding).toBe("not measured");
+    expect(k.tone).toBeUndefined();
+  });
+
+  it("counts zero once a comparison was made", () => {
+    const k = kind(scanned({ drift: [], driftBaseline: { status: "ok" } }));
+    expect(k.count).toBe(0);
+    expect(k.tone).toBe("ok");
   });
 });

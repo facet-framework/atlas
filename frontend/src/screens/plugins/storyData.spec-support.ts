@@ -413,10 +413,10 @@ export const processFindings: ProcessFinding[] = [
   },
 ];
 
-export const processLinks: Record<string, { id: string; summary: string }[]> = {
-  "el-6": richFeatures.slice(0, 2).map((f) => ({ id: f.id, summary: f.summary })),
-  "el-7": richFeatures.slice(2, 3).map((f) => ({ id: f.id, summary: f.summary })),
-  "el-12": richFeatures.slice(3, 5).map((f) => ({ id: f.id, summary: f.summary })),
+export const processLinks: Record<string, { record: string; summary: string; states: string }[]> = {
+  "el-6": richFeatures.slice(0, 2).map((f) => ({ record: f.id, summary: f.summary, states: "" })),
+  "el-7": richFeatures.slice(2, 3).map((f) => ({ record: f.id, summary: f.summary, states: "" })),
+  "el-12": richFeatures.slice(3, 5).map((f) => ({ record: f.id, summary: f.summary, states: "" })),
 };
 
 export const processDocs: Record<string, string> = {

@@ -1,5 +1,7 @@
 import type { TextKey } from "../text";
+import { RecordCheck } from "../records/ConfirmedMark";
 import { useText } from "../text";
+import { compareNames } from "../names";
 import {
   Icon,
   Badge,
@@ -33,6 +35,8 @@ export type CapabilityPageProps = {
   files: AnchorFile[];
   tests: TestMix | null;
   drift: DriftView[];
+  /** `false`: no drift comparison was made; the figure is not measured, not zero. */
+  driftMeasured?: boolean;
   teamName?: string;
   view: CapabilityPageView;
   query?: string;
@@ -64,7 +68,7 @@ const VIEWS: { value: CapabilityPageView; label: TextKey; icon: "grid" | "table"
 ];
 
 const matches = (f: FeatureView, q: string) =>
-  !q || (f.slug + " " + f.summary).toLowerCase().includes(q.toLowerCase());
+  !q || (f.slug + " " + (f.label ?? "") + " " + f.summary).toLowerCase().includes(q.toLowerCase());
 
 export function CapabilityPage(p: CapabilityPageProps) {
   const { domain: d, capability: c, features: fs, query = "" } = p;
@@ -98,7 +102,7 @@ export function CapabilityPage(p: CapabilityPageProps) {
             siblings: p.domains.map((s) => ({
               key: s.id,
               label: s.title,
-              sub: s.id,
+              sub: <span className="t-mono">{s.id}</span>,
               icon: "buildings",
               current: s.id === d.id,
               onSelect: () => p.onOpenDomain?.(s.id),
@@ -111,7 +115,7 @@ export function CapabilityPage(p: CapabilityPageProps) {
             siblings: d.capabilities.map((s) => ({
               key: s.id,
               label: s.title,
-              sub: `${d.id}/${s.id}`,
+              sub: <span className="t-mono">{`${d.id}/${s.id}`}</span>,
               icon: "layers",
               current: s.id === c.id,
               onSelect: () => p.onOpenCapability?.(d.id, s.id),
@@ -156,8 +160,8 @@ export function CapabilityPage(p: CapabilityPageProps) {
             label={t("ui.screens-frame.capabilitypage-anchor-files")}
           />
           <Metric
-            value={p.drift.length}
-            tone={p.drift.length ? "warn" : "ok"}
+            value={p.driftMeasured === false ? null : p.drift.length}
+            tone={p.driftMeasured === false ? undefined : p.drift.length ? "warn" : "ok"}
             label={t("ui.screens-frame.capabilitypage-drift")}
           />
         </div>
@@ -200,7 +204,7 @@ export function CapabilityPage(p: CapabilityPageProps) {
                   label={t("ui.screens-frame.capabilitypage-view")}
                   value={p.view}
                   options={VIEWS.map((v) => ({ ...v, label: t(v.label) }))}
-                  onChange={p.onView}
+                  onValueChange={p.onView}
                 />
               }
             >
@@ -211,7 +215,7 @@ export function CapabilityPage(p: CapabilityPageProps) {
                   placeholder={t("ui.screens-frame.capabilitypage-search-title", {
                     title: c.title,
                   })}
-                  onChange={p.onQuery}
+                  onValueChange={p.onQuery}
                 />
               </div>
               {p.view === "field" ? <Field {...p} /> : <Table {...p} />}
@@ -232,12 +236,15 @@ export function CapabilityPage(p: CapabilityPageProps) {
                     className="t-a-mosaics__row"
                     onClick={() => p.onOpenRecord?.(f.id)}
                   >
-                    <span className="t-mono t-wrap">{f.slug}</span>
+                    <span className={f.label ? "t-wrap" : "t-mono t-wrap"}>
+                      {f.label ?? f.slug}
+                    </span>
                     <Mosaic
                       cells={
                         f.mosaic ?? Array.from({ length: f.scenarios }, (_, i) => i < f.proven)
                       }
-                      label={f.slug}
+                      checks={f.confirmed}
+                      label={f.label ?? f.slug}
                       size={10}
                     />
                     <span className="t-meta t-num">
@@ -312,7 +319,9 @@ export function CapabilityPage(p: CapabilityPageProps) {
             >
               <div className="t-a-panel-head">
                 <span className="t-h3">{t("ui.screens-frame.capabilitypage-drift")}</span>
-                <span className="t-meta">{nf(p.drift.length)}</span>
+                <span className="t-meta">
+                  {p.driftMeasured === false ? "—" : nf(p.drift.length)}
+                </span>
               </div>
               {p.drift.length ? (
                 p.drift.map((x) => (
@@ -322,6 +331,10 @@ export function CapabilityPage(p: CapabilityPageProps) {
                     <span className="t-meta">{x.changedAt.slice(5)}</span>
                   </div>
                 ))
+              ) : p.driftMeasured === false ? (
+                <p className="t-meta" data-testid="capability-drift-unmeasured">
+                  {t("ui.screens-frame.capabilitypage-drift-not-measured")}
+                </p>
               ) : (
                 <p className="t-a-calm">
                   <Icon name="check" size={16} className="t-ok" />{" "}
@@ -409,7 +422,7 @@ function Field({
                 onClick={() => onOpenRecord?.(f.id)}
               >
                 <span className="t-row t-row--between">
-                  <span className="t-mono t-wrap">{f.slug}</span>
+                  <span className={f.label ? "t-wrap" : "t-mono t-wrap"}>{f.label ?? f.slug}</span>
                   {f.lifecycle !== "active" ? (
                     <Badge tone={f.lifecycle === "planned" ? "plan" : "neutral"}>
                       {t(LIFECYCLE[f.lifecycle])}
@@ -428,8 +441,9 @@ function Field({
                     {f.drift ? (
                       <span className="t-warn">{t("ui.screens-frame.capabilitypage-drift")}</span>
                     ) : null}
+                    {f.ownerConfirmed ? <RecordCheck /> : null}
                   </span>
-                  <Ring value={p} size={34} label={f.slug}>
+                  <Ring value={p} size={34} label={f.label ?? f.slug}>
                     <span className="t-a-ring__small">{p == null ? "—" : p}</span>
                   </Ring>
                 </span>
@@ -445,7 +459,7 @@ function Field({
           total={ordered.length}
           pageSizes={[24]}
           compact={mobile}
-          onPage={onPage}
+          onPageChange={onPage}
         />
       ) : null}
     </>
@@ -468,30 +482,37 @@ function sortValue(f: FeatureView, key: string): number | string {
     case "drift":
       return f.drift;
     default:
-      return f.slug;
+      return f.label ?? f.slug;
   }
 }
 
-export function byColumn(key: string, dir: SortDir) {
+export function byColumn(key: string, dir: SortDir, locale?: string) {
   return (a: FeatureView, b: FeatureView) => {
     const x = sortValue(a, key);
     const y = sortValue(b, key);
-    const r = x < y ? -1 : x > y ? 1 : 0;
+    const r =
+      typeof x === "string" && typeof y === "string"
+        ? compareNames(x, y, locale)
+        : x < y
+          ? -1
+          : x > y
+            ? 1
+            : 0;
     if (r !== 0) return dir === "asc" ? r : -r;
     return a.slug < b.slug ? -1 : a.slug > b.slug ? 1 : 0;
   };
 }
 
 function Table({ features, query = "", sort, onSort, onOpenRecord }: CapabilityPageProps) {
-  const { t, number: nf } = useText();
+  const { t, number: nf, locale } = useText();
   const rows = features.filter((f) => matches(f, query));
-  const ordered = sort ? [...rows].sort(byColumn(sort.key, sort.dir)) : rows;
+  const ordered = sort ? [...rows].sort(byColumn(sort.key, sort.dir, locale)) : rows;
   const cols: Column<FeatureView>[] = [
     {
       key: "slug",
       label: "Record",
       sortable: true,
-      render: (f) => <span className="t-mono">{f.slug}</span>,
+      render: (f) => <span className={f.label ? undefined : "t-mono"}>{f.label ?? f.slug}</span>,
     },
     {
       key: "scenarios",
@@ -507,7 +528,8 @@ function Table({ features, query = "", sort, onSort, onOpenRecord }: CapabilityP
       render: (f) => (
         <Mosaic
           cells={f.mosaic ?? Array.from({ length: f.scenarios }, (_, i) => i < f.proven)}
-          label={f.slug}
+          checks={f.confirmed}
+          label={f.label ?? f.slug}
           size={7}
         />
       ),
@@ -552,7 +574,7 @@ function Table({ features, query = "", sort, onSort, onOpenRecord }: CapabilityP
       rows={ordered}
       rowKey={(f) => f.id}
       sort={sort}
-      onSort={onSort}
+      onSortChange={(next) => onSort?.(next.key)}
       onRowClick={(f) => onOpenRecord?.(f.id)}
       dense
     />

@@ -26,6 +26,8 @@ export default defineConfig({
   noExternal: [/.*/],
   define: { "process.env.NODE_ENV": '"production"' },
   outExtension: () => ({ js: ".js" }),
+  // The fonts are inlined into atlas.css; see src/app/fonts.css.
+  loader: { ".woff2": "dataurl" },
   esbuildOptions(options) {
     options.jsx = "automatic";
     options.nodePaths = [...(options.nodePaths ?? []), "node_modules"];

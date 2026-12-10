@@ -106,7 +106,7 @@ describe("every tx key resolves", () => {
     expect(missing.map(({ key, file }) => `${file}: ${key}`)).toEqual([]);
   });
 
-  it("derives keys from current English callers and text", () => {
+  it("derives keys from their callers and pinned or current English text", () => {
     expect(() =>
       execFileSync(process.execPath, [join(ROOT, "frontend/scripts/i18n-keys.mjs"), "--check"], {
         stdio: "pipe",

@@ -29,14 +29,14 @@ domains:
   registry:
     title: Registry
     purpose: >-
-      Shows a registry's records, promises, drift and evidence exactly as measured; what is not measured stays marked unmeasured.
+      Shows a registry's records, scenarios, drift and evidence exactly as measured; what is not measured stays marked unmeasured.
     classification: core
     owner:
       team: atlas
     capabilities:
       records:
         title: Records
-        purpose: Read records, promises, drift, evidence, and source while keeping unmeasured values visible.
+        purpose: Read records, scenarios, drift, evidence, and source while keeping unmeasured values visible.
       catalogue:
         title: Catalogue
         purpose: Browse registry content and find referenced material.

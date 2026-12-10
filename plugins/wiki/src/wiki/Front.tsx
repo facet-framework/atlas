@@ -140,7 +140,7 @@ export default function Front({
                   </>
                 )}
               </p>
-              <span className="t-meta t-mono">
+              <span className="t-meta">
                 {rows.length
                   ? tx("ui.wiki-src-wiki.front-count-pages", {
                       count: rows.length,

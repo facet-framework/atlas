@@ -1,0 +1,151 @@
+schema_version: '0.1'
+id: workspace/hosting/workspace-catalogue
+lifecycle: active
+intent:
+  summary: Open and switch between local FACET workspace trees in one Atlas session.
+contract:
+  scenarios:
+    - id: discover-configurations
+      statement: |
+        Given absolute directory patterns and a saved default workspace
+        When Atlas starts in global mode
+        Then discovery reads only the matching .facetrc.yaml files
+        And Atlas opens the saved default workspace when it is available
+    - id: check-patterns-in-background
+      statement: |
+        Given the reader is editing the workspace search list
+        When a pattern is added
+        Then Atlas checks it in the background and shows the result in its row
+        And settings are persisted only when the reader saves
+    - id: apply-changed-default
+      statement: |
+        Given the reader is viewing a workspace
+        When the reader saves a different default workspace
+        Then Atlas opens the newly saved default
+        And reloading the resulting page keeps that workspace open
+    - id: group-declared-members
+      statement: |
+        Given a discovered configuration declares another discovered registry as a workspace member
+        When Atlas lists the workspaces
+        Then the member is part of the parent's workspace tree
+        And the member has no independent entry in the Workspace list
+    - id: scope-workspace-requests
+      statement: |
+        Given two independent workspaces contain the same record ID
+        When the reader opens a workspace or asks Atlas AI about it
+        Then the corpus, source routes and Companion context use the selected workspace
+        And an identical record ID in the other workspace does not conflict
+    - id: keep-approved-workspace-directory
+      statement: |
+        Given the reader opened a workspace with the scoped Core reader
+        When the directory at that workspace path is replaced
+        Then Atlas continues reading the approved directory handle
+        And records in the replacement directory do not enter the corpus
+    - id: refuse-outside-paths
+      statement: |
+        Given a discovered configuration declares records outside its registry root
+        When the reader tries to open that workspace
+        Then Atlas reports the invalid path before it builds the corpus
+    - id: switch-by-project-name
+      statement: |
+        Given an open workspace and a catalogue with one accessible workspace named Atlas
+        When the reader enters Show me project Atlas in Atlas AI
+        Then Atlas opens the Atlas workspace
+        And Atlas clears the tab’s previous workspace navigation history
+    - id: enforce-workspace-load-budget
+      statement: |
+        Given the configured workspaces exceed the saved load limit
+        When a reader opens a workspace outside the load budget
+        Then Atlas reports the limit and links to the workspace settings
+        And settings show the size by pattern, the total and the affected workspaces
+        And removing a pattern recalculates the total before saving
+    - id: route-ai-workspace-tools
+      statement: |
+        Given Atlas AI is answering a question in a global workspace
+        When it lists workspaces, queries a selected workspace or requests a switch
+        Then the tools resolve the workspace through the local catalogue
+        And only a navigation request changes the tab's selection
+    - id: open-product-in-another-workspace
+      statement: |
+        Given the reader is viewing a workspace other than Atlas
+        When they ask Atlas AI to show the Atlas product page
+        Then the navigation catalogue offers the Product destination for the Atlas workspace
+        And accepting that destination opens the Product page in the Atlas workspace
+        And an explicit request for a uniquely named workspace's Product page opens it directly
+    - id: hide-single-workspace-navigation
+      statement: |
+        Given only one configured workspace can be loaded
+        When Atlas shows its title bar and answers a question
+        Then the title bar omits the workspace selector
+        And the companion can search the current project's records without workspace switching tools
+    - id: load-workspace-in-place
+      statement: |
+        Given the reader has a workspace and the chat panel open
+        When they request another workspace
+        Then the previous content and metrics stay in place while the standard Atlas progress view shows the target loading over the content area
+        And the navigation shell and chat panel stay mounted
+        And Atlas changes the content, metrics and chat context when the target is ready
+        And a failed load keeps the previous workspace active and offers a retry
+    - id: keep-area-on-workspace-change
+      statement: |
+        Given the reader is on an area or a Settings section
+        When they switch workspaces without requesting a destination
+        Then Atlas keeps the area or Settings section in the selected workspace
+        And a record address from the previous workspace opens the Records list
+    - id: keep-record-view-on-workspace-followup
+      statement: |
+        Given Atlas is showing the Records list filtered to missing tests
+        When the reader asks for the same records from another uniquely named workspace
+        Then Atlas opens the filtered list in that workspace
+verification:
+  integration_tests:
+    - id: frontend/src/reader/boot-run.spec.tsx
+      proves:
+        - load-workspace-in-place
+        - keep-area-on-workspace-change
+        - keep-record-view-on-workspace-followup
+    - id: frontend/src/reader/chat.spec.tsx
+      proves:
+        - open-product-in-another-workspace
+    - id: backend/server/global_test.go::TestGlobalBudgetReportsOverflowAndReleasesRemovedPatterns
+      proves:
+        - enforce-workspace-load-budget
+    - id: backend/server/global_test.go::TestGlobalWorkspaceToolsUseTurnCapabilityAndExplicitWorkspace
+      proves:
+        - route-ai-workspace-tools
+        - hide-single-workspace-navigation
+    - id: backend/server/global_test.go::TestGlobalReaderKeepsItsApprovedDirectoryAfterReplacement
+      proves:
+        - keep-approved-workspace-directory
+    - id: backend/server/global_test.go::TestGlobalValidationReportsEachPatternWithoutSaving
+      proves:
+        - check-patterns-in-background
+    - id: backend/server/global_test.go::TestGlobalDiscoveryReadsConfigurationOnly
+      proves:
+        - group-declared-members
+    - id: backend/server/global_test.go::TestGlobalWorkspaceSwitchScopesCorpusAndSource
+      proves:
+        - scope-workspace-requests
+    - id: backend/server/global_test.go::TestGlobalSettingsRejectCrossOriginAndEscapingPaths
+      proves:
+        - refuse-outside-paths
+lineage:
+  owner:
+    team: atlas
+  created_at: '2026-12-04'
+knowledge:
+  prerequisite_knowledge:
+    question: What does Atlas need to discover a workspace?
+    answer: The local Atlas process needs access to a directory containing .facetrc.yaml. Add its absolute directory or a glob on the last directory segment.
+  not_for:
+    question: What is outside this mode's scope?
+    answer: Global mode opens local records and sources through the approved directory. Source views, external specification sources, Git-derived metadata and native plugin routes require the regular reader.
+  discoverability:
+    question: How do I open the global workspace catalogue?
+    answer: Run facet ui --global. Enter search patterns in Workspaces and select a default workspace.
+  common_pitfalls:
+    question: Why is a subregistry missing as a separate entry?
+    answer: An explicitly referenced, discovered subregistry is included in its parent's workspace. Add the subregistry directory to the search list if Atlas has not discovered its configuration.
+  success_signal:
+    question: How can I tell that Atlas has switched workspaces?
+    answer: The title bar shows the selected workspace and Atlas displays that workspace's records.

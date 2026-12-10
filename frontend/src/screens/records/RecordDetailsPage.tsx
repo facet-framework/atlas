@@ -14,7 +14,6 @@ import {
   Icon,
   type IconName,
 } from "@facet-tools/ui";
-import { Logo, type DriftTone } from "@/chrome";
 import { useText, type FacetText } from "../text";
 import {
   KNOWLEDGE_SLOTS,
@@ -42,17 +41,28 @@ import {
   cx,
   type RailItem,
 } from "./parts";
+import { useConfirmedText } from "./ConfirmedMark";
+import {
+  SourceGlyph,
+  isConfirmed,
+  needsConfirmation,
+  type ScenarioReview,
+  type SourceFilter,
+} from "./ScenarioSource";
+import { RecordMediaViewer, RecordMediaContent, type MediaReference } from "./RecordMedia";
 import { CodeZoom, SourceEditor, type SourceFile } from "./SourceEditor";
 import {
   BusinessRuleList,
   CaseOfLines,
   DecisionList,
+  ProcessRefList,
   ScenarioSteps,
   RecordLookup,
   type RecordBusinessRule,
   type RecordCaseOf,
   type RecordDecision,
   type RecordExamples,
+  type RecordProcessRef,
   type LookupTarget,
 } from "./RecordExtras";
 
@@ -73,7 +83,15 @@ export type RecordTest = { kind: string; file: string; name: string | null };
 export type RecordAudience = "product" | "engineering";
 export type RecordAudienceFilter = "all" | RecordAudience;
 export type RecordScenario = {
+  /** The scenario's declared `source`; absent when the record names none. */
+  source?: "owner" | "code-review";
+  /** The owner confirmed it: declared, or staged and not stale while the
+   * reader can stage. Absent where nobody worked it out. */
+  confirmed?: boolean;
+  media?: MediaReference;
   id: string;
+  /** The scenario's declared label; absent when it declares none, and its id names it. */
+  label?: string;
   steps: GwtStep[];
   proven: boolean;
   /** `null`: nobody classified the sentence; absent: the host sends no readership. */
@@ -85,18 +103,35 @@ export type RecordScenario = {
   caseOf?: RecordCaseOf[];
   /** The reason of a declared deviation (the specification), when the record declares one. */
   deviation?: string | null;
+  /** Why the data this scenario reads is missing (`backing: unbacked`), and
+   * what will back it; absent when the data is there. */
+  unbacked?: { reason: string | null; unblockedBy: string | null } | null;
 };
 export type RecordAnchor = { path: string; line: number; role: string };
 export type RecordKnowledge = { key: KnowledgeKey; answer: string | null };
 export type RecordCommit = { date: string; sha: string; subject: string };
 export type RecordDrift = { path: string; changedAt: string | null };
 /** `missing`: the registry holds no record with this id, so the link leads nowhere. */
-export type RecordLink = { id: string; lifecycle?: Lifecycle; missing?: boolean };
+export type RecordLink = {
+  id: string;
+  /** The linked record's declared label; absent when it declares none. */
+  label?: string;
+  lifecycle?: Lifecycle;
+  missing?: boolean;
+};
 /** `missing`: the record names an id the loaded registry does not hold. */
 export type RecordRule = { id: string; title: string; states: string; missing?: boolean };
 
 export type RecordDetails = {
+  /** The owner confirmed every scenario without a deviation. */
+  confirmed?: boolean;
+  sourcePath?: string;
+  /** The record's extension files beside `sourcePath`; the raw view shows their text after it. */
+  extensionPaths?: string[];
+  media?: MediaReference;
   id: string;
+  /** The record's declared label; absent when it declares none, and its slug names it. */
+  label?: string;
   kind: RecordKind;
   domain: string;
   capability: string;
@@ -130,6 +165,7 @@ export type RecordDetails = {
   logIncomplete?: boolean | null;
   dependsOn: RecordLink[];
   dependents: RecordLink[];
+  usedBy?: RecordLink[];
   variants: RecordLink[];
   drift: RecordDrift[];
   /** `false`: the host sent no drift comparison — not measured, which is not "no drift". */
@@ -145,6 +181,8 @@ export type RecordDetails = {
    * field, an empty list when it carries it empty. Absent: not shown. */
 
   businessRules?: RecordBusinessRule[] | null;
+  /** `contract.processes`: the process steps the record describes. Absent or empty: not shown. */
+  processes?: RecordProcessRef[];
   /** `intent.decision_records`: `null` when the record does not carry the
    * field, an empty list when it carries it empty. Absent: not shown. */
 
@@ -160,48 +198,16 @@ export type RecordSectionKey =
   "promises" | "code" | "knowledge" | "drift" | "history" | "relations" | "operations" | "rules";
 
 /** A neighbour on the path, with how much of it is proven. */
-export type Sibling = { id: string; records: number; scenarios: number; proven: number };
+export type Sibling = {
+  id: string;
+  /** A record's declared label; absent for areas, capabilities and records without one. */
+  label?: string;
+  records: number;
+  scenarios: number;
+  proven: number;
+};
 
 export type CrumbLevel = "domain" | "capability" | "record";
-
-/** The drift of one record as the FACET mark carries it: the share of its
- * anchored files that changed without the record (0–1), the tone of the
- * offset block, and the counts behind both. `null`: not measured. */
-
-// @facet: registry/records/drift-mark
-// @facet-role: primary
-export function recordDrift(
-  r: Pick<RecordDetails, "anchors" | "drift" | "driftMeasured">,
-): { share: number; tone: DriftTone; drifted: number; files: number } | null {
-  if (r.driftMeasured === false) return null;
-  const drifted = new Set(r.drift.map((d) => d.path)).size;
-  const anchored = new Set(r.anchors.map((a) => a.path));
-  for (const d of r.drift) anchored.add(d.path);
-  const files = anchored.size;
-  const share = files ? Math.min(1, drifted / files) : 0;
-  const tone: DriftTone = drifted === 0 ? "signal" : share < 0.5 ? "warn" : "bad";
-  return { share, tone, drifted, files };
-}
-
-/** The record's own mark, top right of its page: offset and colour say how far it drifted. */
-function RecordDriftMark({ r }: { r: RecordDetails }) {
-  const { t } = useText();
-  const d = recordDrift(r);
-  const label =
-    d == null
-      ? t("ui.screens-records.recorddetailspage-drift-not-measured")
-      : d.drifted === 0
-        ? t("ui.screens-records.recorddetailspage-no-drift")
-        : t("ui.screens-records.recorddetailspage-drift-drifted-files-anchored-files", {
-            drifted: d.drifted,
-            files: d.files,
-          });
-  return (
-    <span className="t-b-record__mark" data-testid="record-drift-mark" title={label}>
-      <Logo size={44} drift={d == null ? null : d.share} tone={d?.tone ?? "signal"} label={label} />
-    </span>
-  );
-}
 
 /** The head rows a reader can pin to the top of the page, in head order. */
 
@@ -230,6 +236,9 @@ export type RecordDetailsPageProps = {
   /** Mobile: sections folded to their head. */
   collapsed?: RecordSectionKey[];
   scenarioFilter?: "all" | "open" | "proven";
+  /** Scenarios of the element an inspection overlay opened this record from:
+   * marked, and the first one scrolled into view. */
+  inspected?: readonly string[];
   /** The readership selection; only drawn when a promise carries a readership. */
   audienceFilter?: RecordAudienceFilter;
   onAudienceFilter?: (f: RecordAudienceFilter) => void;
@@ -245,12 +254,20 @@ export type RecordDetailsPageProps = {
   onToggleSiblings?: (level: CrumbLevel) => void;
   onNavigate?: (to: { kind: "product" | "records" | CrumbLevel; id: string }) => void;
   onScenarioFilter?: (f: "all" | "open" | "proven") => void;
+  /** The review of the scenarios' sources: a glyph per scenario and a filter
+   * by source. Absent when the reader cannot stage review changes. */
+  scenarioReview?: ScenarioReview;
+  /** The review session for this record: running when a session covers it,
+   * otherwise `onStart` begins one over the record. */
+  reviewSession?: { running: boolean; onStart?: () => void };
   onMore?: (what: "scenarios" | "anchors" | "log") => void;
   onOpenAnchor?: (a: RecordAnchor) => void;
   onOpenTest?: (t: RecordTest) => void;
   onOpenRule?: (id: string) => void;
   onOpenCommit?: (sha: string) => void;
   onOpenDrift?: (path: string) => void;
+  /** Open a source file's place: what it carries and what depends on it. */
+  onOpenFileImpact?: (path: string) => void;
   onAnswer?: (slot: KnowledgeKey) => void;
   onCopy?: (what: "id" | "raw" | "anchor") => void;
   onAsk?: () => void;
@@ -266,6 +283,8 @@ export type RecordDetailsPageProps = {
   renderProse?: (text: string) => ReactNode;
   /** Open a decision the record rests on. */
   onOpenDecision?: (target: string) => void;
+  /** Open a process on the step the record describes. */
+  onOpenProcess?: (model: string, element: string) => void;
   /** A term or record looked up beside the page; `null` or absent: none. */
   lookup?: LookupTarget | null;
   onCloseLookup?: () => void;
@@ -273,10 +292,17 @@ export type RecordDetailsPageProps = {
   onFollowLookup?: (id: string) => void;
 };
 
-function scrollSection(main: HTMLElement | null, k: RecordSectionKey) {
+function scrollSection(main: HTMLElement | null, k: RecordSectionKey, instant = false) {
   const el = main?.querySelector<HTMLElement>(`[data-testid="section-${k}"]`);
-  el?.scrollIntoView?.({ block: "start", behavior: reducedMotion() ? "auto" : "smooth" });
+  el?.scrollIntoView?.({
+    block: "start",
+    behavior: instant || reducedMotion() ? "auto" : "smooth",
+  });
 }
+
+/** How long after a jump the page may still move the section, as parts of the
+ * record arrive, before the jump stops following it. */
+const JUMP_SETTLE_MS = 2500;
 
 function crumbsFor(p: RecordDetailsPageProps, r: RecordDetails, { t, plural }: FacetText): Crumb[] {
   const sib = p.siblings;
@@ -284,7 +310,7 @@ function crumbsFor(p: RecordDetailsPageProps, r: RecordDetails, { t, plural }: F
   const menu = (level: CrumbLevel, items: Sibling[] | undefined, current: string, prefix: string) =>
     items?.map((s) => ({
       key: s.id,
-      label: s.id,
+      label: s.label ?? s.id,
       current: s.id === current,
       sub:
         level === "record"
@@ -304,7 +330,7 @@ function crumbsFor(p: RecordDetailsPageProps, r: RecordDetails, { t, plural }: F
         label: t("ui.screens-records.recorddetailspage-assumptions"),
         onClick: () => go?.({ kind: "records", id: "kind:assumption" }),
       },
-      { key: "record", label: r.slug, mono: true },
+      { key: "record", label: r.label ?? r.slug, mono: !r.label },
     ];
   }
   return [
@@ -329,8 +355,8 @@ function crumbsFor(p: RecordDetailsPageProps, r: RecordDetails, { t, plural }: F
     },
     {
       key: "record",
-      label: r.slug,
-      mono: true,
+      label: r.label ?? r.slug,
+      mono: !r.label,
       siblings: menu("record", sib?.records, r.slug, `${r.domain}/${r.capability}/`),
     },
   ];
@@ -418,28 +444,93 @@ function Banner({
   );
 }
 
-function ScenarioCard({
+export function ScenarioCard({
   s,
+  review,
   onOpenTest,
   render,
   onOpenRule,
+  inspected,
+  reveal,
+  mediaSelected,
+  onMedia,
 }: {
   s: RecordScenario;
+  review?: ScenarioReview;
   onOpenTest?: (t: RecordTest) => void;
   render: (text: string) => ReactNode;
   onOpenRule?: (id: string) => void;
+  /** The scenario of an inspected element. */
+  inspected?: boolean;
+  /** Scroll this card into view once it is drawn. */
+  reveal?: boolean;
+  mediaSelected?: boolean;
+  onMedia?: () => void;
 }) {
   const { t } = useText();
   const outline = !!s.examples?.length;
+  const mark = review?.marks[s.id];
+  const confirmedText = useConfirmedText();
+  const ref = useRef<HTMLElement>(null);
+  useEffect(() => {
+    if (reveal)
+      ref.current?.scrollIntoView?.({
+        block: "center",
+        behavior: reducedMotion() ? "auto" : "smooth",
+      });
+  }, [reveal]);
   return (
     <article
-      className={cx("t-b-scn", !s.proven && "t-b-scn--open")}
-      aria-label={s.id}
+      ref={ref}
+      className={cx("t-b-scn", inspected && "t-selected")}
+      aria-label={s.label ?? s.id}
       data-testid={`scenario-${s.id}`}
     >
       <header className="t-b-scn__head">
-        <span className="t-mono t-b-scn__id">{s.id}</span>
+        {s.label ? (
+          // A declared label names the scenario; its id stays beside it as the address.
+          <span className="t-b-scn__name">
+            {onMedia ? (
+              <button
+                type="button"
+                className="t-b-scn__label t-record-media__scenario"
+                aria-pressed={mediaSelected}
+                aria-label={t("ui.screens-records.recorddetailspage-show-media-scenario", {
+                  scenario: s.label,
+                })}
+                onClick={onMedia}
+              >
+                {s.label}
+              </button>
+            ) : (
+              <span className="t-b-scn__label">{s.label}</span>
+            )}
+            <span className="t-mono t-b-scn__id" data-testid="scenario-id">
+              {s.id}
+            </span>
+          </span>
+        ) : onMedia ? (
+          <button
+            type="button"
+            className="t-mono t-b-scn__id t-record-media__scenario"
+            aria-pressed={mediaSelected}
+            aria-label={t("ui.screens-records.recorddetailspage-show-media-scenario", {
+              scenario: s.id,
+            })}
+            onClick={onMedia}
+          >
+            {s.id}
+          </button>
+        ) : (
+          <span className="t-mono t-b-scn__id">{s.id}</span>
+        )}
         <span className="t-spacer" />
+        {inspected ? (
+          <span className="t-b-scn__inspected" data-testid="scenario-inspected">
+            <Icon name="cursor" size={12} />
+            {t("ui.screens-records.recorddetailspage-inspected-element")}
+          </span>
+        ) : null}
         {outline ? (
           <Badge plain tone="plan">
             {t("ui.screens-records.recorddetailspage-outline")}
@@ -452,10 +543,37 @@ function ScenarioCard({
         ) : null}
         {s.proven ? (
           <Badge tone="ok">{t("ui.screens-records.recorddetailspage-test-named")}</Badge>
+        ) : s.unbacked ? (
+          <Badge tone="warn">{t("ui.screens-records.recorddetailspage-unbacked")}</Badge>
         ) : (
           <Badge tone="warn">{t("ui.screens-records.recorddetailspage-open")}</Badge>
         )}
+        {!mark && s.confirmed ? (
+          <span
+            className="t-b-source"
+            data-kind="confirmed"
+            role="img"
+            aria-label={confirmedText.scenario}
+            title={confirmedText.scenario}
+            data-testid={`confirmed-${s.id}`}
+          >
+            <Icon name="check" size={12} />
+          </span>
+        ) : null}
+        {mark ? (
+          <SourceGlyph
+            scenario={s.id}
+            mark={mark}
+            busy={review?.busy}
+            onPress={review?.onMark ? () => review.onMark?.(s.id) : undefined}
+          />
+        ) : null}
       </header>
+      {!mark && s.source === "code-review" ? (
+        <Badge plain tone="neutral">
+          {t("ui.screens-records.recorddetailspage-source-code-review")}
+        </Badge>
+      ) : null}
       <ScenarioSteps id={s.id} steps={s.steps} examples={s.examples} render={render} />
       {s.deviation ? (
         <p className="t-b-scn__deviation" data-testid="scenario-deviation">
@@ -463,6 +581,27 @@ function ScenarioCard({
             {t("ui.screens-records.recorddetailspage-declared-deviation")}
           </span>{" "}
           {render(s.deviation)}
+        </p>
+      ) : null}
+      {!s.proven && s.unbacked ? (
+        <p className="t-b-scn__deviation" data-testid="scenario-unbacked">
+          {s.unbacked.reason ? (
+            <>
+              <span className="t-label">
+                {t("ui.screens-records.recorddetailspage-missing-data")}
+              </span>{" "}
+              {render(s.unbacked.reason)}
+            </>
+          ) : null}
+          {s.unbacked.unblockedBy ? (
+            <>
+              {s.unbacked.reason ? " · " : null}
+              <span className="t-label">
+                {t("ui.screens-records.recorddetailspage-unblocked")}
+              </span>{" "}
+              {render(s.unbacked.unblockedBy)}
+            </>
+          ) : null}
         </p>
       ) : null}
       {s.caseOf?.length ? (
@@ -536,7 +675,7 @@ function rail(r: RecordDetails, { t, number }: FacetText): RailItem[] {
     {
       key: "drift",
       label: t("ui.screens-records.recorddetailspage-drift"),
-      count: r.drift.length,
+      count: r.driftMeasured === false ? undefined : r.drift.length,
       tone: r.drift.length ? "warn" : undefined,
     },
     {
@@ -547,7 +686,7 @@ function rail(r: RecordDetails, { t, number }: FacetText): RailItem[] {
     {
       key: "relations",
       label: t("ui.screens-records.recorddetailspage-relations"),
-      count: r.dependsOn.length + r.dependents.length + r.variants.length,
+      count: r.dependsOn.length + r.dependents.length + r.variants.length + (r.usedBy?.length ?? 0),
     },
     { key: "operations", label: t("ui.screens-records.recorddetailspage-operations") },
     {
@@ -563,6 +702,7 @@ function referenceCount(r: RecordDetails): number {
   return (
     r.rules.length +
     (r.businessRules?.length ?? 0) +
+    (r.processes?.length ?? 0) +
     (r.assumptions?.length ?? 0) +
     (r.dataShapes?.length ?? 0)
   );
@@ -670,6 +810,18 @@ export function RecordDetailsPage(p: RecordDetailsPageProps) {
 function Record({ p, r, text }: { p: RecordDetailsPageProps; r: RecordDetails; text: FacetText }) {
   const { t, plural } = text;
   const mobile = !!p.mobile;
+  const [selectedMedia, setSelectedMedia] = useState<{ record: string; scenario: string | null }>();
+  const [viewerRecord, setViewerRecord] = useState<string | null>(null);
+  const mediaScenarios = r.scenarios.flatMap((scenario) =>
+    scenario.media ? [{ id: scenario.id, media: scenario.media, steps: scenario.steps }] : [],
+  );
+  const chooseMedia = (scenario: string | null) => setSelectedMedia({ record: r.id, scenario });
+  const selectedScenario =
+    selectedMedia?.record === r.id
+      ? mediaScenarios.find((scenario) => scenario.id === selectedMedia.scenario)
+      : undefined;
+  const mediaScenario = selectedScenario ?? (r.media ? undefined : mediaScenarios[0]);
+  const media = mediaScenario?.media ?? r.media;
   const items = rail(r, text);
   const collapsed = (k: RecordSectionKey) => mobile && !!p.collapsed?.includes(k);
   const sec = (k: RecordSectionKey) => ({
@@ -680,6 +832,14 @@ function Record({ p, r, text }: { p: RecordDetailsPageProps; r: RecordDetails; t
   });
   const filter = p.scenarioFilter ?? "all";
   const audience = p.audienceFilter ?? "all";
+  const review = p.scenarioReview;
+  const sourceFilter: SourceFilter = review?.filter ?? "all";
+  const markOf = (s: RecordScenario) => review?.marks[s.id];
+  const keepSource = (s: RecordScenario) => {
+    const mark = markOf(s);
+    if (sourceFilter === "all" || !mark) return true;
+    return sourceFilter === "open" ? needsConfirmation(mark) : isConfirmed(mark);
+  };
   // A readership group is drawn once any promise is classified; an unclassified
   // promise belongs to neither readership and is counted against all promises.
   const classified = r.scenarios.some((s) => s.audience);
@@ -687,7 +847,8 @@ function Record({ p, r, text }: { p: RecordDetailsPageProps; r: RecordDetails; t
   const scenarios = r.scenarios.filter(
     (s) =>
       (filter === "all" ? true : filter === "open" ? !s.proven : s.proven) &&
-      (audience === "all" || s.audience === audience),
+      (audience === "all" || s.audience === audience) &&
+      keepSource(s),
   );
   const openKnowledge = r.knowledge.filter((k) => !k.answer).length;
   const knowledgeDeclared = r.knowledgeDeclared !== false;
@@ -797,9 +958,42 @@ function Record({ p, r, text }: { p: RecordDetailsPageProps; r: RecordDetails; t
   }
   useLayoutEffect(() => {
     if (!jump) return;
-    writeHeight("--t-b-stuck-h", stripInner.current, pageRef.current);
-    writeHeight("--t-b-chips-h", chipsRef.current, pageRef.current);
+    writeHeight("--atlas-records-stuck-height", stripInner.current, pageRef.current);
+    writeHeight("--atlas-records-chips-height", chipsRef.current, pageRef.current);
     scrollSection(mainRef.current, jump.to);
+    // A smooth scroll aims at where the section was when it began. Parts of
+    // the page that arrive later move the section, and on a fresh load the
+    // heading ended under the bars. Whenever the page moves the section, it
+    // is brought back, until the reader scrolls or types.
+    const main = mainRef.current;
+    const to = jump.to;
+    const until = Date.now() + JUMP_SETTLE_MS;
+    const sectionAt = () => {
+      const el = main?.querySelector<HTMLElement>(`[data-testid="section-${to}"]`);
+      return el ? el.getBoundingClientRect().top + window.scrollY : null;
+    };
+    let at = sectionAt();
+    let frame = 0;
+    const settle = () => {
+      if (Date.now() > until) return;
+      const now = sectionAt();
+      if (now !== null && at !== null && Math.abs(now - at) > 1) scrollSection(main, to, true);
+      at = now;
+      frame = requestAnimationFrame(settle);
+    };
+    frame = requestAnimationFrame(settle);
+    // The reader's own wheel, touch or key ends the following at once.
+    const stop = () => cancelAnimationFrame(frame);
+    const once = { once: true, passive: true } as const;
+    window.addEventListener("wheel", stop, once);
+    window.addEventListener("touchstart", stop, once);
+    window.addEventListener("keydown", stop, once);
+    return () => {
+      stop();
+      window.removeEventListener("wheel", stop);
+      window.removeEventListener("touchstart", stop);
+      window.removeEventListener("keydown", stop);
+    };
   }, [jump]);
 
   const pinButton = (key: RecordStickKey) => {
@@ -853,7 +1047,8 @@ function Record({ p, r, text }: { p: RecordDetailsPageProps; r: RecordDetails; t
     </div>
   );
   const idRow = (
-    <div className="t-row t-row--wrap t-b-record__id">
+    // A long id breaks inside its text; the copy button stays at the end of its line.
+    <div className="t-row t-b-record__id">
       <span className="t-mono t-wrap">{r.id}</span>
       <Button
         size="small"
@@ -885,8 +1080,8 @@ function Record({ p, r, text }: { p: RecordDetailsPageProps; r: RecordDetails; t
     );
   // Only rows still pinned: a row unpinned since the last measure leaves at once.
   const shown = gone.filter((k) => stuck.includes(k));
-  useHeightVar("--t-b-stuck-h", stripInner, pageRef, shown.length > 0);
-  useHeightVar("--t-b-chips-h", chipsRef, pageRef, mobile && tab !== "raw");
+  useHeightVar("--atlas-records-stuck-height", stripInner, pageRef, shown.length > 0);
+  useHeightVar("--atlas-records-chips-height", chipsRef, pageRef, mobile && tab !== "raw");
   const strip = p.onStick ? (
     <div className="t-b-stuck" ref={stripRef}>
       {shown.length ? (
@@ -905,7 +1100,9 @@ function Record({ p, r, text }: { p: RecordDetailsPageProps; r: RecordDetails; t
                 ) : k === "status" ? (
                   status
                 ) : k === "name" ? (
-                  <span className="t-b-stuck__name t-wrap">{r.slug}</span>
+                  <span className="t-b-stuck__name t-wrap" data-named={r.label ? "" : undefined}>
+                    {r.label ?? r.slug}
+                  </span>
                 ) : (
                   idRow
                 )}
@@ -918,11 +1115,16 @@ function Record({ p, r, text }: { p: RecordDetailsPageProps; r: RecordDetails; t
     </div>
   ) : null;
 
-  const head = (
-    <header className="t-b-record__head t-stagger">
+  const headerText = (
+    <>
       {stickRow("path", path(false))}
       {stickRow("status", status)}
-      {stickRow("name", <h1 className="t-b-record__title">{r.slug}</h1>)}
+      {stickRow(
+        "name",
+        <h1 className="t-b-record__title" data-named={r.label ? "" : undefined}>
+          {r.label ?? r.slug}
+        </h1>,
+      )}
       {stickRow("id", idRow)}
       {r.summary ? (
         <p className="t-b-record__summary t-clamp-3">{prose(r.summary)}</p>
@@ -966,8 +1168,51 @@ function Record({ p, r, text }: { p: RecordDetailsPageProps; r: RecordDetails; t
         >
           {t("ui.screens-records.recorddetailspage-view-record")}
         </Button>
+        {p.reviewSession?.running ? (
+          <span className="t-b-record__review" data-testid="record-review-running">
+            <Badge tone="signal">{t("ui.screens-records.recorddetailspage-review-running")}</Badge>
+          </span>
+        ) : p.reviewSession?.onStart ? (
+          <Button
+            icon="checklist"
+            onClick={p.reviewSession.onStart}
+            data-testid="record-review-start"
+          >
+            {t("ui.screens-records.recorddetailspage-start-review")}
+          </Button>
+        ) : null}
       </div>
-      <RecordDriftMark r={r} />
+    </>
+  );
+
+  const head = (
+    <header className={cx("t-b-record__head t-stagger", media && "t-b-record__head--media")}>
+      {media ? (
+        <>
+          <div className="t-b-record__heading">{headerText}</div>
+          <button
+            type="button"
+            className="t-record-media__preview"
+            onClick={() => setViewerRecord(r.id)}
+            aria-label={t("ui.screens-records.recorddetailspage-open-media-preview")}
+          >
+            <RecordMediaContent key={media.src} media={media} />
+          </button>
+          {viewerRecord === r.id ? (
+            <RecordMediaViewer
+              media={media}
+              cover={r.media}
+              summary={r.summary}
+              scenarios={mediaScenarios}
+              active={mediaScenario?.id}
+              onSelect={chooseMedia}
+              onClose={() => setViewerRecord(null)}
+            />
+          ) : null}
+        </>
+      ) : (
+        headerText
+      )}
     </header>
   );
 
@@ -989,10 +1234,9 @@ function Record({ p, r, text }: { p: RecordDetailsPageProps; r: RecordDetails; t
               proven: r.provenCount,
               total: r.scenarioCount,
             })}
-            cells={Array.from({ length: r.scenarioCount }, (_, i) => ({
-              id: `z${i}`,
-              proven: i < r.provenCount,
-            }))}
+            cells={[...r.scenarios]
+              .sort((a, b) => Number(b.proven) - Number(a.proven))
+              .map((s) => ({ id: s.id, proven: s.proven, confirmed: s.confirmed }))}
             size={mobile ? 8 : 10}
           />
         }
@@ -1153,7 +1397,7 @@ function Record({ p, r, text }: { p: RecordDetailsPageProps; r: RecordDetails; t
                   label: t("ui.screens-records.recorddetailspage-test-named"),
                 },
               ]}
-              onChange={p.onScenarioFilter}
+              onValueChange={p.onScenarioFilter}
             />
             {classified ? (
               <Segment
@@ -1167,7 +1411,35 @@ function Record({ p, r, text }: { p: RecordDetailsPageProps; r: RecordDetails; t
                     label: t("ui.screens-records.recorddetailspage-engineering"),
                   },
                 ]}
-                onChange={(v) => p.onAudienceFilter?.(v as RecordAudienceFilter)}
+                onValueChange={(v) => p.onAudienceFilter?.(v as RecordAudienceFilter)}
+              />
+            ) : null}
+            {review ? (
+              <Segment
+                label={t("ui.screens-records.recorddetailspage-filter-source")}
+                value={sourceFilter}
+                options={[
+                  { value: "all", label: t("ui.screens-records.recorddetailspage-all") },
+                  {
+                    value: "open",
+                    label: t("ui.screens-records.recorddetailspage-confirm-count", {
+                      count: r.scenarios.filter((s) => {
+                        const mark = markOf(s);
+                        return !!mark && needsConfirmation(mark);
+                      }).length,
+                    }),
+                  },
+                  {
+                    value: "confirmed",
+                    label: t("ui.screens-records.recorddetailspage-confirmed-count", {
+                      count: r.scenarios.filter((s) => {
+                        const mark = markOf(s);
+                        return !!mark && isConfirmed(mark);
+                      }).length,
+                    }),
+                  },
+                ]}
+                onValueChange={review.onFilter}
               />
             ) : null}
           </>
@@ -1202,9 +1474,14 @@ function Record({ p, r, text }: { p: RecordDetailsPageProps; r: RecordDetails; t
             <ScenarioCard
               key={s.id}
               s={s}
+              review={review}
               onOpenTest={p.onOpenTest}
               render={prose}
               onOpenRule={openBusinessRule}
+              inspected={p.inspected?.includes(s.id)}
+              reveal={s.id === scenarios.find((x) => p.inspected?.includes(x.id))?.id}
+              mediaSelected={mediaScenario?.id === s.id}
+              onMedia={s.media ? () => chooseMedia(s.id) : undefined}
             />
           ))}
         </div>
@@ -1261,12 +1538,12 @@ function Record({ p, r, text }: { p: RecordDetailsPageProps; r: RecordDetails; t
               value: n,
               tone:
                 k === "primary"
-                  ? "var(--t-signal)"
+                  ? "var(--t-intent-signal)"
                   : k === "config"
-                    ? "var(--t-plan)"
+                    ? "var(--t-intent-plan)"
                     : k === "data"
-                      ? "var(--t-ok)"
-                      : "var(--t-line-strong)",
+                      ? "var(--t-intent-ok)"
+                      : "var(--t-border-strong)",
             }))}
           />
           <ul
@@ -1329,6 +1606,7 @@ function Record({ p, r, text }: { p: RecordDetailsPageProps; r: RecordDetails; t
               zoom={p.codeZoom}
               onZoom={p.onCodeZoom}
               onClose={closeFile}
+              onImpact={p.onOpenFileImpact}
             />
           ) : null}
         </>
@@ -1396,6 +1674,9 @@ function Record({ p, r, text }: { p: RecordDetailsPageProps; r: RecordDetails; t
     </RecordSection>
   );
 
+  // The files of this record that changed without it, as the host measured them.
+  // @facet: registry/records/drift-mark
+  // @facet-role: primary
   const driftStrength = (
     <RecordSection
       {...sec("drift")}
@@ -1406,7 +1687,11 @@ function Record({ p, r, text }: { p: RecordDetailsPageProps; r: RecordDetails; t
           : undefined
       }
     >
-      {r.drift.length === 0 ? (
+      {r.drift.length === 0 && r.driftMeasured === false ? (
+        <p className="t-meta" data-testid="record-drift-unmeasured">
+          {t("ui.screens-records.recorddetailspage-drift-not-measured")}
+        </p>
+      ) : r.drift.length === 0 ? (
         <p className="t-b-calm">
           <Icon name="check" size={14} className="t-ok" />{" "}
           {t("ui.screens-records.recorddetailspage-no-drift-no-anchored-file-moved")}
@@ -1476,7 +1761,7 @@ function Record({ p, r, text }: { p: RecordDetailsPageProps; r: RecordDetails; t
           {r.log.map((c) => (
             <li key={c.sha}>
               <span className="t-b-log__dot" aria-hidden="true" />
-              <span className="t-mono t-meta">{dateText(c.date, t)}</span>
+              <span className="t-meta">{dateText(c.date, t)}</span>
               <button
                 type="button"
                 className="t-b-link t-mono"
@@ -1528,8 +1813,12 @@ function Record({ p, r, text }: { p: RecordDetailsPageProps; r: RecordDetails; t
                 {l.id}
               </span>
             ) : (
-              <Chip key={l.id} mono onClick={() => p.onNavigate?.({ kind: "record", id: l.id })}>
-                {l.id}
+              <Chip
+                key={l.id}
+                mono={!l.label}
+                onClick={() => p.onNavigate?.({ kind: "record", id: l.id })}
+              >
+                {l.label ?? l.id}
               </Chip>
             ),
           )}
@@ -1554,9 +1843,12 @@ function Record({ p, r, text }: { p: RecordDetailsPageProps; r: RecordDetails; t
       ) : null}
       {!mobile && (r.dependsOn.length || r.dependents.length) ? (
         <DependencyGraph
-          center={r.id}
+          center={r.label ?? r.id}
           upstream={r.dependsOn.map((d) => d.id)}
           downstream={r.dependents.map((d) => d.id)}
+          labels={Object.fromEntries(
+            [...r.dependsOn, ...r.dependents].flatMap((d) => (d.label ? [[d.id, d.label]] : [])),
+          )}
           onOpen={(id) => {
             const all = [...r.dependsOn, ...r.dependents];
             if (!all.some((l) => l.id === id && l.missing)) p.onNavigate?.({ kind: "record", id });
@@ -1580,6 +1872,15 @@ function Record({ p, r, text }: { p: RecordDetailsPageProps; r: RecordDetails; t
           t("ui.screens-records.recorddetailspage-none"),
         )}
       </div>
+      {r.usedBy?.length ? (
+        <div data-testid="assumption-users">
+          {linkList(
+            t("ui.screens-records.recorddetailspage-used"),
+            r.usedBy,
+            t("ui.screens-records.recorddetailspage-nobody"),
+          )}
+        </div>
+      ) : null}
       {r.decisions !== undefined ? (
         <DecisionList decisions={r.decisions} onOpen={p.onOpenDecision} />
       ) : null}
@@ -1645,6 +1946,20 @@ function Record({ p, r, text }: { p: RecordDetailsPageProps; r: RecordDetails; t
           <BusinessRuleList rules={r.businessRules} render={prose} onOpenScenario={openScenario} />
         </div>
       ) : null}
+      {r.processes?.length ? (
+        <div className="t-stack" style={{ gap: 8 }} data-testid="process-refs">
+          <span className="t-label">
+            {t("ui.screens-records.recorddetailspage-processes")}{" "}
+            <span className="t-meta">{r.processes.length}</span>
+          </span>
+          <ProcessRefList
+            refs={r.processes}
+            render={prose}
+            onOpenScenario={openScenario}
+            onOpenStep={p.onOpenProcess}
+          />
+        </div>
+      ) : null}
       {refGroups.map((g) => (
         <div key={g.key} className="t-stack" style={{ gap: 4 }}>
           {labelled ? (
@@ -1660,7 +1975,7 @@ function Record({ p, r, text }: { p: RecordDetailsPageProps; r: RecordDetails; t
           />
         </div>
       ))}
-      {refGroups.length || r.businessRules?.length ? null : (
+      {refGroups.length || r.businessRules?.length || r.processes?.length ? null : (
         <p className="t-muted">
           {r.assumptions !== undefined || r.dataShapes !== undefined
             ? t("ui.screens-records.recorddetailspage-record-names-no-rule-no-assumption")
@@ -1680,11 +1995,17 @@ function Record({ p, r, text }: { p: RecordDetailsPageProps; r: RecordDetails; t
             { value: "yaml", label: "YAML" },
             { value: "json", label: "JSON" },
           ]}
-          onChange={p.onRawFormat}
+          onValueChange={p.onRawFormat}
         />
-        <span className="t-meta t-wrap">
-          {t("ui.screens-records.recorddetailspage-docs-facets-features-id-yaml", { id: r.id })}
+        <span className="t-meta t-mono t-wrap" data-testid="record-source-path">
+          {r.sourcePath ??
+            t("ui.screens-records.recorddetailspage-docs-facets-features-id-yaml", { id: r.id })}
         </span>
+        {r.extensionPaths && r.extensionPaths.length > 0 && (
+          <span className="t-meta t-mono t-wrap" data-testid="record-extension-paths">
+            {r.extensionPaths.join(" · ")}
+          </span>
+        )}
         <span className="t-spacer" />
         <CodeZoom value={p.codeZoom} onChange={p.onCodeZoom} />
         <Button size="small" icon="copy" onClick={() => p.onCopy?.("raw")}>
@@ -1716,6 +2037,7 @@ function Record({ p, r, text }: { p: RecordDetailsPageProps; r: RecordDetails; t
         p.lookup && !mobile && p.tab !== "raw" && "t-b-record--lookup",
       )}
       data-testid="record"
+      data-record-id={r.id}
     >
       {strip}
       {/** i18n-spacing: joined */}
@@ -1731,7 +2053,7 @@ function Record({ p, r, text }: { p: RecordDetailsPageProps; r: RecordDetails; t
           { value: "record", label: t("ui.screens-records.recorddetailspage-record") },
           { value: "raw", label: t("ui.screens-records.recorddetailspage-raw") },
         ]}
-        onChange={p.onTab}
+        onValueChange={p.onTab}
       />
       {p.tab === "raw" ? (
         raw

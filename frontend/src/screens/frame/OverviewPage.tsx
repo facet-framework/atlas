@@ -430,7 +430,7 @@ function Hero({
           figure="—"
           tone="plan"
           sentence={t("ui.screens-frame.overviewpage-knowledge-not-measured")}
-          aside={go("calibration", t("ui.screens-frame.overviewpage-calibration"))}
+          aside={go("calibration", t("ui.screens-frame.overviewpage-registry-comparison"))}
         />
       ) : measuredKnowledge.length === activeKnowledge.length && slots === 0 ? (
         <Finding
@@ -628,8 +628,19 @@ function LeitungKpis({ m, proven }: { m: OverviewModel; proven: number | null })
   );
 }
 
-/** A record's name for readers without the schema: its slug in words. */
-function featureName(f: Pick<FeatureView, "slug">): string {
+/** Declared labels for the record and scenario ids the overview lists, read
+ * from the features it carries; `undefined` where an id has none. */
+function namesOf(features: readonly FeatureView[]) {
+  const byId = new Map(features.map((f) => [f.id, f]));
+  return {
+    record: (id: string) => byId.get(id)?.label,
+    scenario: (record: string, id: string) => byId.get(record)?.scenarioLabels?.[id],
+  };
+}
+
+/** A record's name for readers without the schema: its label, else its slug in words. */
+function featureName(f: Pick<FeatureView, "slug" | "label">): string {
+  if (f.label) return f.label;
   const words = f.slug.split("-").filter(Boolean).join(" ");
   return words.charAt(0).toUpperCase() + words.slice(1);
 }
@@ -1075,6 +1086,7 @@ function Developer({
   onNavigate,
 }: OverviewPageProps) {
   const { t, plural } = useText();
+  const names = namesOf(m.features);
   const pages = m.drift.slice((driftPage - 1) * DRIFT_PAGE, driftPage * DRIFT_PAGE);
   const [unprovenPage, setUnprovenPage] = useState(1);
   return (
@@ -1122,10 +1134,10 @@ function Developer({
                     <span className="t-mono t-wrap">{d.path}</span>
                     <button
                       type="button"
-                      className="t-a-link t-mono"
+                      className={names.record(d.record) ? "t-a-link" : "t-a-link t-mono"}
                       onClick={() => onOpenRecord?.(d.record)}
                     >
-                      {d.record}
+                      {names.record(d.record) ?? d.record}
                     </button>
                   </span>
                   <span className="t-meta">{d.changedAt}</span>
@@ -1139,7 +1151,7 @@ function Developer({
                 total={m.drift.length}
                 pageSizes={[10, 25, 50]}
                 compact={mobile}
-                onPage={onDriftPage}
+                onPageChange={onDriftPage}
               />
             ) : null}
           </>
@@ -1183,7 +1195,12 @@ function Developer({
                     <ListRow
                       lead={<Dot tone="warn" />}
                       title={<span className="t-wrap">{x.then || x.scenario}</span>}
-                      sub={<span className="t-mono t-wrap">{`${x.record} · ${x.scenario}`}</span>}
+                      subMono={!names.record(x.record) && !names.scenario(x.record, x.scenario)}
+                      sub={
+                        <span className="t-wrap">{`${names.record(x.record) ?? x.record} · ${
+                          names.scenario(x.record, x.scenario) ?? x.scenario
+                        }`}</span>
+                      }
                       onClick={() => onOpenRecord?.(x.record)}
                     />
                   </div>
@@ -1196,7 +1213,7 @@ function Developer({
                 total={m.driftUnproven.length}
                 pageSizes={[DRIFT_PAGE]}
                 compact={mobile}
-                onPage={setUnprovenPage}
+                onPageChange={setUnprovenPage}
               />
             ) : null}
           </>
@@ -1244,7 +1261,7 @@ function Developer({
         title={t("ui.screens-frame.overviewpage-recently-changed")}
         meta={t("ui.screens-frame.overviewpage-commits-anchored-records")}
       >
-        <CommitList commits={m.recent} limit={6} onOpenRecord={onOpenRecord} />
+        <CommitList table commits={m.recent} limit={6} onOpenRecord={onOpenRecord} />
       </Section>
     </>
   );
@@ -1252,6 +1269,7 @@ function Developer({
 
 function TestReview({ model: m, onOpenRecord, onNavigate }: OverviewPageProps) {
   const { t, number: nf } = useText();
+  const names = namesOf(m.features);
   const untested = m.features.filter((f) => f.lifecycle === "active" && f.tests === 0);
   const undocumented = m.features
     .filter((f) => f.lifecycle === "active" && f.knowledgeOpen > 0)
@@ -1339,7 +1357,15 @@ function TestReview({ model: m, onOpenRecord, onNavigate }: OverviewPageProps) {
                   title={<span className="t-wrap">{d.then || d.scenario}</span>}
                   sub={
                     <span className="t-wrap">
-                      <span className="t-mono">{`${d.record} · ${d.scenario}`}</span>
+                      <span
+                        className={
+                          names.record(d.record) || names.scenario(d.record, d.scenario)
+                            ? undefined
+                            : "t-mono"
+                        }
+                      >{`${names.record(d.record) ?? d.record} · ${
+                        names.scenario(d.record, d.scenario) ?? d.scenario
+                      }`}</span>
                       {d.reason ? ` · ${d.reason}` : ""}
                     </span>
                   }
@@ -1385,13 +1411,13 @@ function TestReview({ model: m, onOpenRecord, onNavigate }: OverviewPageProps) {
                       key: "p",
                       label: t("ui.screens-frame.overviewpage-test-named"),
                       value: d.proven,
-                      tone: "var(--t-ok)",
+                      tone: "var(--t-intent-ok)",
                     },
                     {
                       key: "o",
                       label: t("ui.screens-frame.overviewpage-open"),
                       value: d.scenarios - d.proven,
-                      tone: "var(--t-warn-wash)",
+                      tone: "var(--t-intent-warn-wash)",
                     },
                   ]}
                 />
@@ -1423,8 +1449,8 @@ function TestReview({ model: m, onOpenRecord, onNavigate }: OverviewPageProps) {
         {untested.length ? (
           <div className="t-a-chips">
             {untested.slice(0, 24).map((f) => (
-              <Chip key={f.id} mono icon="flask" onClick={() => onOpenRecord?.(f.id)}>
-                {f.id}
+              <Chip key={f.id} mono={!f.label} icon="flask" onClick={() => onOpenRecord?.(f.id)}>
+                {f.label ?? f.id}
               </Chip>
             ))}
             {untested.length > 24 ? (
@@ -1458,12 +1484,12 @@ function TestReview({ model: m, onOpenRecord, onNavigate }: OverviewPageProps) {
             {undocumented.slice(0, 24).map((f) => (
               <Chip
                 key={f.id}
-                mono
+                mono={!f.label}
                 icon="bulb"
                 count={f.knowledgeOpen}
                 onClick={() => onOpenRecord?.(f.id)}
               >
-                {f.id}
+                {f.label ?? f.id}
               </Chip>
             ))}
             {undocumented.length > 24 ? (
@@ -1551,10 +1577,10 @@ function Author({ model: m, mobile, onOpenRecord }: OverviewPageProps) {
                   <span role="cell">
                     <button
                       type="button"
-                      className="t-a-link t-mono t-a-know__id"
+                      className={f.label ? "t-a-link t-a-know__id" : "t-a-link t-mono t-a-know__id"}
                       onClick={() => onOpenRecord?.(f.id)}
                     >
-                      {f.id}
+                      {f.label ?? f.id}
                     </button>
                   </span>
                   {columns.map((s, i) => (
@@ -1584,7 +1610,7 @@ function Author({ model: m, mobile, onOpenRecord }: OverviewPageProps) {
                 total={all.length}
                 pageSizes={[AUTHOR_PAGE]}
                 compact={mobile}
-                onPage={setPage}
+                onPageChange={setPage}
               />
             ) : null}
           </>
@@ -1613,8 +1639,13 @@ function Author({ model: m, mobile, onOpenRecord }: OverviewPageProps) {
         {scen ? <BandChart m={scen} /> : null}
         <div className="t-a-chips">
           {outliers.map((f) => (
-            <Chip key={f.id} mono count={f.scenarios} onClick={() => onOpenRecord?.(f.id)}>
-              {f.slug}
+            <Chip
+              key={f.id}
+              mono={!f.label}
+              count={f.scenarios}
+              onClick={() => onOpenRecord?.(f.id)}
+            >
+              {f.label ?? f.slug}
             </Chip>
           ))}
         </div>
@@ -1625,6 +1656,7 @@ function Author({ model: m, mobile, onOpenRecord }: OverviewPageProps) {
 
 function Ownership({ model: m, teamNames, mobile, onNavigate, onOpenRecord }: OverviewPageProps) {
   const { t, plural, number: nf } = useText();
+  const names = namesOf(m.features);
   const teams = m.owners.map((o) => o.team);
   const [fixPage, setFixPage] = useState(1);
   const reach = (m.reach ?? []).filter((r) => r.dependents > 0).slice(0, 6);
@@ -1712,7 +1744,7 @@ function Ownership({ model: m, teamNames, mobile, onNavigate, onOpenRecord }: Ov
                     key={String(team)}
                     className="t-a-matrix__cell"
                     data-zero={n === 0 || undefined}
-                    style={{ ["--t-a-heat" as string]: `${Math.min(80, n * 2)}%` }}
+                    style={{ ["--atlas-heat" as string]: `${Math.min(80, n * 2)}%` }}
                   >
                     {n || "·"}
                   </span>
@@ -1738,7 +1770,11 @@ function Ownership({ model: m, teamNames, mobile, onNavigate, onOpenRecord }: Ov
             {reach.map((r) => (
               <div key={r.record} role="listitem">
                 <ListRow
-                  title={<span className="t-mono t-wrap">{r.record}</span>}
+                  title={
+                    <span className={names.record(r.record) ? "t-wrap" : "t-mono t-wrap"}>
+                      {names.record(r.record) ?? r.record}
+                    </span>
+                  }
                   sub={
                     <span className="t-stack" style={{ gap: 4 }}>
                       <span>
@@ -1790,7 +1826,14 @@ function Ownership({ model: m, teamNames, mobile, onNavigate, onOpenRecord }: Ov
                         {x.subject || t("ui.screens-frame.overviewpage-no-subject")}
                       </span>
                     }
-                    sub={<span className="t-mono t-wrap">{`${x.date} · ${x.record}`}</span>}
+                    sub={
+                      <span className="t-wrap">
+                        {x.date} ·{" "}
+                        <span className={names.record(x.record) ? undefined : "t-mono"}>
+                          {names.record(x.record) ?? x.record}
+                        </span>
+                      </span>
+                    }
                     onClick={() => onOpenRecord?.(x.record)}
                   />
                 </li>
@@ -1803,7 +1846,7 @@ function Ownership({ model: m, teamNames, mobile, onNavigate, onOpenRecord }: Ov
                 total={m.fixes.length}
                 pageSizes={[6]}
                 compact={mobile}
-                onPage={setFixPage}
+                onPageChange={setFixPage}
               />
             ) : null}
           </>
@@ -1899,7 +1942,7 @@ function Built({
           total={cards.length}
           pageSizes={[TOUR_PAGE]}
           compact={mobile}
-          onPage={setPage}
+          onPageChange={setPage}
         />
       ) : null}
       {classified ? (
@@ -1941,7 +1984,13 @@ function NewcomerHere({ model: m, mobile, onNavigate, onAsk, onOpenRecord }: Ove
   return (
     <>
       <Built m={m} mobile={mobile} onNavigate={onNavigate} />
-      <Faq faq={m.faq} gaps={m.faqGaps} mobile={mobile} onOpenRecord={onOpenRecord} />
+      <Faq
+        faq={m.faq}
+        gaps={m.faqGaps}
+        mobile={mobile}
+        recordName={namesOf(m.features).record}
+        onOpenRecord={onOpenRecord}
+      />
       <Section
         title={t("ui.screens-frame.overviewpage-four-words-first")}
         actions={
@@ -1992,11 +2041,14 @@ function Faq({
   faq,
   gaps,
   mobile,
+  recordName = () => undefined,
   onOpenRecord,
 }: {
   faq: OverviewModel["faq"];
   gaps?: OverviewModel["faqGaps"];
   mobile?: boolean;
+  /** A record's declared label, if it has one. */
+  recordName?: (id: string) => string | undefined;
   onOpenRecord?: (id: string) => void;
 }) {
   const { t, number: nf } = useText();
@@ -2027,7 +2079,7 @@ function Faq({
               label={t("ui.screens-frame.overviewpage-search-answers")}
               placeholder={t("ui.screens-frame.overviewpage-search-answers")}
               value={query}
-              onChange={(v) => {
+              onValueChange={(v) => {
                 setQuery(v);
                 setPage(1);
               }}
@@ -2068,10 +2120,12 @@ function Faq({
                       </span>
                       <button
                         type="button"
-                        className="t-a-link t-mono t-wrap"
+                        className={
+                          recordName(q.record) ? "t-a-link t-wrap" : "t-a-link t-mono t-wrap"
+                        }
                         onClick={() => onOpenRecord?.(q.record)}
                       >
-                        {q.record}
+                        {recordName(q.record) ?? q.record}
                       </button>
                       {q.changed ? (
                         <span data-testid="overview-new-faq-changed">
@@ -2095,7 +2149,7 @@ function Faq({
               total={shown.length}
               pageSizes={[FAQ_PAGE]}
               compact={mobile}
-              onPage={setPage}
+              onPageChange={setPage}
             />
           ) : null}
         </>
@@ -2319,6 +2373,7 @@ function Agent({ model: m, onCopy }: OverviewPageProps) {
 
 function SidePanel({ reader: role, model: m, onOpenRecord, onNavigate }: OverviewPageProps) {
   const { t, plural } = useText();
+  if (role === "dev") return null;
   let body: ReactNode;
   if (role === "leadership" || role === "newcomer") {
     body = m.adrs.length ? (
@@ -2343,7 +2398,7 @@ function SidePanel({ reader: role, model: m, onOpenRecord, onNavigate }: Overvie
   } else if (role === "review" || role === "author") {
     body = (
       <>
-        <span className="t-label">{t("ui.screens-frame.overviewpage-calibration")}</span>
+        <span className="t-label">{t("ui.screens-frame.overviewpage-registry-comparison")}</span>
         {m.calibration.slice(1, 3).map((c) => (
           <BandChart key={c.key} m={c} />
         ))}
@@ -2353,7 +2408,7 @@ function SidePanel({ reader: role, model: m, onOpenRecord, onNavigate }: Overvie
     body = (
       <>
         <span className="t-label">{t("ui.screens-frame.overviewpage-recently-changed")}</span>
-        <CommitList commits={m.recent} limit={4} onOpenRecord={onOpenRecord} />
+        <CommitList table commits={m.recent} limit={4} onOpenRecord={onOpenRecord} />
       </>
     );
   }

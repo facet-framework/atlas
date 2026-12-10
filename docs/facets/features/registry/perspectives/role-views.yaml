@@ -21,8 +21,15 @@ contract:
         Given lint input was not measured
         When a reader opens the Agent overview
         Then the commit gate and checks are shown as unmeasured
+    - id: author-note-fixes-not-measured
+      statement: |
+        Given a record without a defects register
+        When the record author reads the record's note
+        Then it says defects are not measured, not that defects.fixes is empty
 verification:
   unit_tests:
+    - id: frontend/src/roles.spec.ts::says not measured where the record keeps no defects register
+      proves: [author-note-fixes-not-measured]
     - id: frontend/src/reader/reader-role.spec.tsx::rearranges the Overview on a choice, closes the
         menu and names the role in the bar
       proves:

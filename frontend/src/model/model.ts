@@ -37,7 +37,7 @@ import { asArray, asRecord, asString } from "./model-values";
 import { sharePercent } from "../share";
 
 export { anyAnchorProves, recordKindOf, shapeDefects, shapeRecord } from "./model-record";
-export { humanize } from "./model-values";
+export { humanize, nameOf } from "./model-values";
 
 const MONTH_MS = 2_592_000_000;
 
@@ -53,6 +53,7 @@ export function formatNumber(n: number, locale = "en"): string {
 /** Field paths Atlas displays. An entry ending in `.` counts as a prefix. */
 export const RENDERED_PATHS: readonly string[] = [
   "id",
+  "label",
   "schema_version",
   "lifecycle",
   "statement",
@@ -63,6 +64,7 @@ export const RENDERED_PATHS: readonly string[] = [
   "intent.decision_records[]",
   "intent.regulatory_basis[]",
   "contract.scenarios[].id",
+  "contract.scenarios[].label",
   "contract.scenarios[].statement",
   "contract.scenarios[].pre_state.",
   "contract.scenarios[].post_state.",
@@ -112,6 +114,7 @@ export const RENDERED_PATHS: readonly string[] = [
   "knowledge.*.derive_from[]",
   "scope.domains[]",
   "scope.features[]",
+  "scope.governs_features[]",
   "lineage.owner.team",
   "lineage.owner.individual",
   "lineage.created_at",
@@ -371,6 +374,14 @@ export function buildEnumRegister(entities: FacetRecord[]): EnumRegister {
   };
 }
 
+/**
+ * Whether anybody counted fixes: at least one record keeps a `defects`
+ * register. Without one, a fix count is "not measured", never zero.
+ */
+export function defectsMeasured(model: Pick<AtlasModel, "recs">): boolean {
+  return model.recs.some((r) => r.defects.present);
+}
+
 /** Builds the complete model from all raw files. */
 export function buildModel(
   rc: Record<string, YamlValue>,
@@ -390,6 +401,32 @@ export function buildModel(
   const policies = recs.filter((r) => r.kind === "policy");
   const assumptions = recs.filter((r) => r.kind === "assumption");
   const entities = recs.filter((r) => r.kind === "entity");
+
+  // Populate the reader's relationship lists from either authored direction.
+  // Keep the declared order and add each inferred relationship once.
+  const appendUnique = (ids: string[], id: string) => {
+    if (!ids.includes(id)) ids.push(id);
+  };
+  for (const policy of policies) {
+    for (const featureId of governedFeatureIds(policy)) {
+      const feature = byId[featureId];
+      if (feature?.kind === "feature") appendUnique(feature.relatedPolicies, policy.id);
+    }
+  }
+  for (const assumption of assumptions) {
+    for (const id of assumption.referencedBy) {
+      const record = byId[id];
+      if (record?.kind === "feature" || record?.kind === "policy") {
+        appendUnique(record.relatedAssumptions, assumption.id);
+      }
+    }
+  }
+  for (const feature of features) {
+    for (const assumptionId of feature.relatedAssumptions) {
+      const assumption = byId[assumptionId];
+      if (assumption?.kind === "assumption") appendUnique(assumption.referencedBy, feature.id);
+    }
+  }
 
   const domains: Domain[] = [];
   const dmap: Record<string, Domain> = {};
@@ -461,6 +498,13 @@ export function buildModel(
     r.dependsOn.forEach((d) => addEdge(d, r.id));
     r.dependedOnBy.forEach((d) => addEdge(r.id, d));
   });
+
+  for (const { from, to } of edges) {
+    if (byId[from] && byId[to]) {
+      appendUnique(byId[from].dependedOnBy, to);
+      appendUnique(byId[to].dependsOn, from);
+    }
+  }
 
   // Consistency check: ids that appear in a record's free text
   // (`intent.summary`, the Gherkin steps of its scenarios) but are declared
@@ -646,8 +690,8 @@ export function buildModel(
     anchorMap[id].map((a) => ({ ...a, id })),
   );
   // A record can live in several files, and then several of them can have
-  // moved. The earlier version kept the last one and kept quiet about the
-  // rest — a number smaller than the truth.
+  // moved. Each one counts; keeping only the last would report a number
+  // smaller than the truth.
   const driftIds: Record<string, DriftEntry[]> = {};
   (scan.drift ?? []).forEach((d) => (driftIds[d.id] = [...(driftIds[d.id] ?? []), d]));
 
@@ -686,7 +730,7 @@ export function buildModel(
   );
   const noObs = features.filter((f) => f.activeAnywhere && !f.slos.length && !f.alerts.length);
 
-  // A policy covers a core feature directly (via `scope.features` or
+  // A policy covers a core feature directly (via `scope.governs_features` or
   // `lineage.related_policies`) or via its domain. Both count; whoever counted
   // only the direct mention would report every feature governed domain-wide as
   // ungoverned.
@@ -908,10 +952,17 @@ export function buildErrorCodeRegister(
   };
 }
 
+export function governedFeatureIds(policy: FacetRecord): string[] {
+  const scope = asRecord(policy.scope);
+  return [...asArray<string>(scope.governs_features), ...asArray<string>(scope.features)].map(
+    String,
+  );
+}
+
 /** How a policy covers a core feature — `null` means: not at all. */
 export function coverage(policy: FacetRecord, feature: FacetRecord): "direct" | "area" | null {
   const scope = asRecord(policy.scope);
-  if (asArray<string>(scope.features).map(String).includes(feature.id)) return "direct";
+  if (governedFeatureIds(policy).includes(feature.id)) return "direct";
   if (feature.relatedPolicies.includes(policy.id)) return "direct";
   if (asArray<string>(scope.domains).map(String).includes(feature.domain)) return "area";
   return null;

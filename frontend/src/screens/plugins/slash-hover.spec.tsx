@@ -43,7 +43,7 @@ describe("the command list under the pointer", () => {
     const onSlash = jest.fn();
     render(<Harness onSlash={onSlash} />);
     const list = screen.getByRole("menu", { name: "Commands" });
-    await userEvent.hover(within(list).getByText("Commands"));
+    await userEvent.hover(list);
     expect(within(list).getAllByRole("menuitem")[0]).toHaveAttribute("aria-current", "true");
   });
 });

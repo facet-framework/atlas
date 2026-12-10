@@ -30,7 +30,7 @@ export function StartPage({ freezeAt, ...boot }: StartPageProps) {
       data-testid="start"
       data-phase={boot.phase}
       data-freeze={freezeAt == null ? undefined : ""}
-      style={freezeAt == null ? undefined : ({ "--t-a-freeze": freezeAt } as CSSProperties)}
+      style={freezeAt == null ? undefined : ({ "--atlas-freeze": freezeAt } as CSSProperties)}
     >
       <BootScreen {...boot} />
     </div>
@@ -182,6 +182,7 @@ export function NotFoundPage({
                 lead={<Icon name="document" size={14} />}
                 title={<span className="t-mono">{s.label}</span>}
                 sub={s.sub}
+                subMono
                 trail={
                   <span className="t-meta">
                     {plural("ui.screens-frame.statuspages-count-characters", s.distance)}
@@ -269,7 +270,9 @@ export function PlacesSheet({
       meta={t("ui.screens-frame.statuspages-count-up-200-browser-only", {
         count: entries.length,
       })}
-      onClose={onClose}
+      onOpenChange={(open) => {
+        if (!open) onClose?.();
+      }}
       footer={
         <Button size="small" variant="quiet" icon="trash" onClick={onClear}>
           {t("ui.screens-frame.statuspages-clear-history")}
@@ -282,7 +285,7 @@ export function PlacesSheet({
             label={t("ui.screens-frame.statuspages-filter-places")}
             value={filter}
             placeholder={t("ui.screens-frame.statuspages-filter-places")}
-            onChange={onFilter}
+            onValueChange={onFilter}
           />
         ) : null}
         {q ? (
@@ -295,7 +298,17 @@ export function PlacesSheet({
             <div role="listitem" key={e.key}>
               <ListRow
                 title={e.current ? <b>{e.label}</b> : e.label}
-                sub={`${t(HISTORY_KIND[e.kind])}${e.sub ? " · " + e.sub : ""}`}
+                sub={
+                  <>
+                    {t(HISTORY_KIND[e.kind])}
+                    {e.sub ? (
+                      <>
+                        {" · "}
+                        <span className="t-mono">{e.sub}</span>
+                      </>
+                    ) : null}
+                  </>
+                }
                 trail={<span className="t-meta">{e.time}</span>}
                 onClick={() => onPick?.(e.key)}
               />

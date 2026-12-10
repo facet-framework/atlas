@@ -1,0 +1,15 @@
+{
+  "leadership": "Leitung",
+  "missingTests": "Fehlende Tests, ungetestete Zusagen.",
+  "product": "Produktseite Produktansicht",
+  "search": "suche suchen suchfunktion durchsuchen",
+  "productRequestBefore": "^(?:bitte )?(?:zeig(?:e)? mir|öffne)(?: bitte)? (?:die )?(.+?)[ -](?:produktseite|produktansicht)$",
+  "productRequestAfter": "^(?:bitte )?(?:zeig(?:e)? mir|öffne)(?: bitte)? (?:die )?(?:produktseite|produktansicht) (?:von|für|im workspace) (.+)$",
+  "workspaceFollowup": "^(?:und )?(?:die )?(?:von|aus) (.+?)[.!?]*$",
+  "askAtlasProduct": "zeig mir die atlas produktseite",
+  "openAtlasProduct": "Öffne die Atlas-Produktansicht!",
+  "openCoreProduct": "Öffne die Produktseite von FACET Core",
+  "explainAtlasProduct": "Was steht auf der Atlas-Produktseite?",
+  "askMissingTests": "Zeig mir Records mit fehlenden Tests",
+  "askCoreFollowup": "die von core"
+}

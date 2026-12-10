@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"crypto/sha256"
+	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
 	"os"
@@ -72,6 +73,45 @@ func TestTheHostGetsADrawingModelFromTheRealProcess(t *testing.T) {
 	if doc.Name != "Order handling" || len(doc.Diagrams) != 1 || len(doc.Diagrams[0].Shapes) < 10 {
 		t.Fatalf("unexpected model: name=%q diagrams=%d", doc.Name, len(doc.Diagrams))
 	}
+
+	for _, tc := range []struct{ encoding, nameBytes, name string }{
+		{"ISO-8859-1", "\xc9cole \x80", "École \u0080"},
+		{"windows-1252", "Se\xf1or \x80", "Señor €"},
+	} {
+		t.Run(tc.encoding, func(t *testing.T) {
+			xml := `<?xml version="1.0" encoding="` + tc.encoding + `"?>
+<definitions xmlns="http://www.omg.org/spec/BPMN/20100524/MODEL" name="` + tc.nameBytes + `">
+  <process id="p"><task id="t"/></process>
+</definitions>`
+			payload, err := json.Marshal(map[string]string{
+				"path": "legacy.bpmn", "xml_base64": base64.StdEncoding.EncodeToString([]byte(xml)),
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			got, err := side.Call(context.Background(), facet.SidecarCall{Tool: "bpmn.diagram", Args: payload})
+			if err != nil || got.Error != "" {
+				t.Fatalf("sidecar refused base64: err=%v error=%q", err, got.Error)
+			}
+			var model diagram.Document
+			if err := json.Unmarshal(got.Result, &model); err != nil {
+				t.Fatal(err)
+			}
+			if model.Name != tc.name {
+				t.Errorf("model name = %q, want %q", model.Name, tc.name)
+			}
+		})
+	}
+	t.Run("invalid base64", func(t *testing.T) {
+		payload, err := json.Marshal(map[string]string{"xml": string(xml), "xml_base64": "!"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		got, err := side.Call(context.Background(), facet.SidecarCall{Tool: "bpmn.diagram", Args: payload})
+		if err != nil || !strings.Contains(got.Error, "invalid xml_base64") || len(got.Result) > 0 {
+			t.Fatalf("invalid base64 must return an encoding error and no model: err=%v reply=%+v", err, got)
+		}
+	})
 
 	// The process stays up after a refusal: a second, broken call gets an
 	// answer, and a third good one still works.
@@ -147,5 +187,63 @@ func TestTheSidecarReachesNothingButItsInput(t *testing.T) {
 				}
 			}
 		}
+	}
+}
+
+func TestSVGToolDrawsEveryDiagram(t *testing.T) {
+	raw, err := os.ReadFile(bpmnSourcePath(t, "plugins", "bpmn", "sidecar", "diagram", "testdata", "order.bpmn"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	doc, err := diagram.Parse(raw)
+	if err != nil || len(doc.Diagrams) != 1 {
+		t.Fatalf("fixture did not parse: %v, %d diagrams", err, len(doc.Diagrams))
+	}
+	firstID := doc.Diagrams[0].ID
+	model := strings.Replace(string(raw), "</bpmn2:definitions>", `<bpmndi:BPMNDiagram><bpmndi:BPMNPlane/></bpmndi:BPMNDiagram>
+<bpmndi:BPMNDiagram id="diagram-2"><bpmndi:BPMNPlane/></bpmndi:BPMNDiagram></bpmn2:definitions>`, 1)
+	doc, err = diagram.Parse([]byte(model))
+	if err != nil || len(doc.Diagrams) != 3 {
+		t.Fatalf("fixture did not parse: %v, %d diagrams", err, len(doc.Diagrams))
+	}
+
+	args, _ := json.Marshal(diagramArgs{Path: "order.bpmn", XML: model})
+	out := dispatch(call{Tool: "bpmn.svg", Args: args})
+	if out.Error != "" {
+		t.Fatal(out.Error)
+	}
+	var got []diagram.SVG
+	if err := json.Unmarshal(out.Result, &got); err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 3 || got[0].ID != firstID || got[1].ID != "diagram-2-2" || got[2].ID != "diagram-2" {
+		t.Fatalf("unexpected diagrams: %+v", got)
+	}
+	for i, drawing := range got {
+		plane := doc.Diagrams[i]
+		plane.ID = drawing.ID
+		want, err := diagram.RenderSVG(plane, "bpmn")
+		if err != nil || drawing.SVG != want {
+			t.Errorf("drawing %q differs from the shared renderer: %v", drawing.ID, err)
+		}
+		for _, marker := range []string{`fill="#fff"`, `font-family="system-ui, sans-serif"`} {
+			if !strings.Contains(drawing.SVG, marker) {
+				t.Errorf("drawing %q is missing %s", drawing.ID, marker)
+			}
+		}
+		for _, forbidden := range []string{"<script", "<foreignObject", "@font-face", "href="} {
+			if strings.Contains(drawing.SVG, forbidden) {
+				t.Errorf("drawing %q contains %q", drawing.ID, forbidden)
+			}
+		}
+	}
+	if second := dispatch(call{Tool: "bpmn.svg", Args: args}); string(second.Result) != string(out.Result) {
+		t.Error("repeated SVG requests returned different bytes")
+	}
+
+	noDI, _ := json.Marshal(diagramArgs{Path: "missing.bpmn", XML: `<definitions xmlns="http://www.omg.org/spec/BPMN/20100524/MODEL"/>`})
+	rejected := dispatch(call{Tool: "bpmn.svg", Args: noDI})
+	if !strings.Contains(rejected.Error, "missing.bpmn: ") || !strings.Contains(rejected.Error, "BPMNDI") {
+		t.Fatalf("missing DI diagnostic: %+v", rejected)
 	}
 }

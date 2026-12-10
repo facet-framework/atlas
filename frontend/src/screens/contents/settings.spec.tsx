@@ -86,35 +86,62 @@ describe("SettingsPage", () => {
 });
 
 describe("sections", () => {
-  it("previews all four palettes live and switches palette, density, motion and surface", () => {
+  it("offers FACET in three modes, no Paper and no density, and switches mode and motion", () => {
     const onChange = jest.fn();
     render(
       <ThemeSection
-        value={{
-          theme: "facet",
-          mode: "dark",
-          followSystem: false,
-          density: "normal",
-          motion: "system",
-        }}
+        value={{ theme: "facet", mode: "dark", followSystem: false, motion: "system" }}
         onChange={onChange}
       />,
     );
-    const palettes = within(screen.getByTestId("theme-palettes")).getAllByRole("radio");
-    expect(palettes).toHaveLength(4);
-    expect(palettes[0]).toHaveAttribute("aria-checked", "true");
-    fireEvent.click(palettes[3]);
-    fireEvent.click(screen.getByRole("switch", { name: "Follow the system" }));
-    fireEvent.click(screen.getByRole("radio", { name: "Wide" }));
+    const mode = screen.getByRole("radiogroup", { name: "Mode" });
+    expect(
+      within(mode)
+        .getAllByRole("radio")
+        .map((r) => r.textContent),
+    ).toEqual(["System", "Dark", "Light"]);
+    expect(within(mode).getByRole("radio", { name: "Dark" })).toHaveAttribute(
+      "aria-checked",
+      "true",
+    );
+    // One palette: no choice is shown, and nothing names Paper or a density.
+    expect(screen.queryByRole("radiogroup", { name: "Palette" })).not.toBeInTheDocument();
+    expect(screen.queryByText(/Paper/)).not.toBeInTheDocument();
+    expect(screen.queryByRole("radiogroup", { name: /Density/ })).not.toBeInTheDocument();
+    fireEvent.click(within(mode).getByRole("radio", { name: "Light" }));
+    fireEvent.click(within(mode).getByRole("radio", { name: "System" }));
     fireEvent.click(screen.getByRole("radio", { name: "Reduced" }));
     // The reader has one surface: the appearance page offers no surface choice.
     expect(screen.queryByRole("radio", { name: "derived" })).not.toBeInTheDocument();
     expect(onChange.mock.calls.map((c) => c[0])).toEqual([
-      { theme: "paper", mode: "light" },
+      { mode: "light" },
       { followSystem: true },
-      { density: "spacious" },
       { motion: "reduced" },
     ]);
+  });
+
+  it("marks following the system as the chosen mode, and offers plugin palettes beside FACET", () => {
+    const onChange = jest.fn();
+    render(
+      <ThemeSection
+        value={{ theme: "facet", mode: "light", followSystem: true, motion: "system" }}
+        pluginPalettes={[{ id: "probe:ocean", label: "Ocean" }]}
+        onChange={onChange}
+      />,
+    );
+    const mode = screen.getByRole("radiogroup", { name: "Mode" });
+    expect(within(mode).getByRole("radio", { name: "System" })).toHaveAttribute(
+      "aria-checked",
+      "true",
+    );
+    const palette = screen.getByRole("radiogroup", { name: "Palette" });
+    expect(
+      within(palette)
+        .getAllByRole("radio")
+        .map((r) => r.textContent),
+    ).toEqual(["FACET", "Ocean"]);
+    fireEvent.click(within(palette).getByRole("radio", { name: "Ocean" }));
+    expect(onChange).toHaveBeenLastCalledWith({ theme: "probe:ocean" });
   });
 
   it("changes language settings and previews dates in the chosen form", () => {
@@ -138,7 +165,7 @@ describe("sections", () => {
       "true",
     );
     expect(
-      screen.getByText("Interface language", { selector: ".t-c-setrow__label" }),
+      screen.getByText("Interface language", { selector: ".t-list-row__title" }),
     ).toBeVisible();
     fireEvent.click(within(ui).getByRole("radio", { name: "English" }));
     fireEvent.click(
@@ -250,7 +277,6 @@ describe("sections", () => {
       theme: "facet" as const,
       mode: "dark" as const,
       followSystem: false,
-      density: "normal" as const,
       motion: "system" as const,
     };
     const { rerender } = render(<ThemeSection value={base} onChange={onChange} />);
@@ -307,9 +333,8 @@ describe("sections", () => {
     const { rerender } = render(<AiSection value={ai} onChange={onChange} onCheck={onCheck} />);
     expect(screen.getByTestId("ai-ready")).toHaveTextContent("Signed in");
     expect(screen.getByText("blocked")).toBeInTheDocument();
-    fireEvent.change(screen.getByRole("combobox", { name: "Model" }), {
-      target: { value: "Sonnet" },
-    });
+    fireEvent.click(screen.getByRole("combobox", { name: "Model" }));
+    fireEvent.click(screen.getByRole("option", { name: "Sonnet" }));
     fireEvent.click(screen.getByRole("radio", { name: "Explain" }));
     fireEvent.click(screen.getByRole("button", { name: "Check again" }));
     expect(onChange.mock.calls.map((c) => c[0])).toEqual([
@@ -347,11 +372,9 @@ describe("sections", () => {
     // The detected values sit in a settings card like every other row: the card's
     // rule gives the list the same inner spacing as a setting row (16px each side).
     const kv = screen.getByText("https://github.com/o/r.git").closest("dl") as HTMLElement;
-    expect(kv.parentElement).toHaveClass("t-c-setgroup");
-    const rule = /\n\.t-c-setgroup > \.t-c-kv \{([^}]*)\}/.exec(cssC)?.[1] ?? "";
-    expect(rule).toMatch(/padding:\s*\d+px 16px/);
-    const row = /\n\.t-c-setrow \{([^}]*)\}/.exec(cssC)?.[1] ?? "";
-    expect(row).toMatch(/padding:\s*12px 16px/);
+    expect(kv.parentElement).toHaveClass("t-settings-group__card");
+    const rule = /\n\.t-settings-group__card > \.t-c-kv \{([^}]*)\}/.exec(cssC)?.[1] ?? "";
+    expect(rule).toMatch(/padding:\s*var\(--t-space-[a-z0-9]+\) var\(--t-space-md\)/);
     fireEvent.click(screen.getByRole("radio", { name: "GitLab" }));
     fireEvent.change(screen.getByRole("textbox", { name: "Prefix for proposal branches" }), {
       target: { value: "x/" },

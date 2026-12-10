@@ -215,7 +215,7 @@ describe("first contributions on the newcomer's overview", () => {
       .find((c) => c.textContent?.includes(BRIEF))!;
     expect(card).toHaveTextContent("tasks/recurring");
     expect(card).toHaveTextContent("they stay unchanged");
-    await userEvent.click(within(card).getByRole("button", { name: "Open promise" }));
+    await userEvent.click(within(card).getByRole("button", { name: "Open scenario" }));
     expect(where()).toBe(`/record/${REPEAT_ID}/-/rule-edit-keeps-history`);
   });
 
@@ -248,7 +248,7 @@ describe("the leadership report names defects and new features", () => {
     // The report keeps its plain words with the new sections in it.
     for (const id of ["overview-grid", "overview-role-tail"])
       expect(screen.getByTestId(id).textContent).not.toMatch(
-        /Record|Anchor|anchor|Drift|drift|scenario|proves|deviation/i,
+        /Record|Anchor|anchor|Drift|drift|proves|deviation/i,
       );
     // The defects follow the report's own body.
     expect(
@@ -643,7 +643,7 @@ describe("what the product rests on", () => {
     const rows = within(list).getAllByRole("listitem");
     expect(rows[0]).toHaveTextContent("1");
     expect(rows[0]).toHaveTextContent(
-      "lists/core · 4 dependencies from elsewhere (36%) · 1 record",
+      "lists/core · 4 dependencies from elsewhere (22%) · 1 record",
     );
     expect(list.compareDocumentPosition(screen.getByTestId("overview-new-built"))).toBe(
       Node.DOCUMENT_POSITION_FOLLOWING,
@@ -656,7 +656,7 @@ describe("what the product rests on", () => {
     const records = Object.fromEntries(
       Object.entries(RECORDS).map(([p, t]) => [
         p,
-        t.replace(/^ {2}depends_on:\n(?: {4}- .*\n)+/gm, ""),
+        t.replace(/^ {2}(?:depends_on|depended_on_by):\n(?: {4}- .*\n)+/gm, ""),
       ]),
     );
     const model = loadCorpus({ facetrc: FACETRC, index: INDEX, records, scan: SCAN });
@@ -745,7 +745,7 @@ lineage:
     expect(v.TOT.devs).toBe(1);
     await asRole(/Test & review/, model);
     const counts = screen.getByTestId("bench-counts");
-    expect(counts).toHaveTextContent(`${v.TOT.open}Promises without a test link`);
+    expect(counts).toHaveTextContent(`${v.TOT.open}Scenarios without a test`);
     expect(counts).toHaveTextContent(
       `${v.M.filter((f) => f.proven === 0).length}Records without any test`,
     );
@@ -868,7 +868,7 @@ lineage:
     const cat = find()!;
     await userEvent.click(within(cat).getAllByRole("button")[0]);
     const feature = within(cat).getByTestId("bench-feature");
-    expect(within(feature).getByTestId("bench-feature-state")).toHaveTextContent(/^no promise/);
+    expect(within(feature).getByTestId("bench-feature-state")).toHaveTextContent(/^no scenario/);
     expect(feature).not.toHaveTextContent(/no test|%|\/0/);
     await userEvent.click(within(feature).getAllByRole("button")[0]);
     expect(within(feature).getByTestId("bench-no-scenario")).toHaveTextContent(
@@ -879,7 +879,7 @@ lineage:
     await userEvent.click(within(gapNone).getByRole("button", { name: "Page 2" }));
     const none = within(gapNone).getAllByRole("listitem");
     expect(none.find((r) => r.textContent?.includes("nothing"))).toHaveTextContent(
-      "0 promises · 0 tests",
+      "0 scenarios · 0 tests",
     );
   });
 

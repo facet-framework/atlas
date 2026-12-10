@@ -11,7 +11,9 @@ import {
   SearchField,
   EmptyState,
   Menu,
+  MenuButton,
   Sheet,
+  Segment,
 } from "@facet-tools/ui";
 
 import type { TextKey } from "../text";
@@ -80,6 +82,20 @@ const SOURCE_KIND: Record<ChatSourceVM["kind"], TextKey | { fixed: string }> = {
   file: "ui.screens-plugins.chat-file",
   adr: "ui.screens-plugins.chat-decision",
 };
+
+/** A duration in whole seconds as the reader reads it: "42s", "1m 20s", "1h 5m". */
+export function useDuration() {
+  const { t } = useText();
+  return (seconds: number): string => {
+    const total = Math.max(0, Math.floor(seconds));
+    const h = Math.floor(total / 3600);
+    const m = Math.floor((total % 3600) / 60);
+    const s = total % 60;
+    if (h) return t("ui.screens-plugins.chat-h-h-m-m", { h, m });
+    if (m) return t("ui.screens-plugins.chat-m-m-s-s", { m, s });
+    return t("ui.screens-plugins.chat-s-s", { s });
+  };
+}
 
 function useSourceKind() {
   const { t } = useText();
@@ -285,6 +301,7 @@ export function ChatTurn({
   onSource,
 }: ChatTurnProps) {
   const { t, plural } = useText();
+  const duration = useDuration();
   const a = turn.answer;
   const live = a?.state === "streaming";
   const questionCopy = copied?.what === "question" ? copied : null;
@@ -335,9 +352,11 @@ export function ChatTurn({
               <div className="t-d-livebar" role="status" data-testid="answer-live">
                 <span className="t-d-trail__pulse" aria-hidden="true" />
                 <strong>{t("ui.screens-plugins.chat-atlas-answering")}</strong>
-                <span className="t-mono t-meta">
-                  {a.seconds ?? 0} {t("ui.screens-plugins.chat-s")}
-                </span>
+                {a.seconds !== undefined ? (
+                  <span className="t-mono t-meta" data-testid="answer-duration">
+                    {duration(a.seconds)}
+                  </span>
+                ) : null}
                 {now ? (
                   <span className="t-meta t-ellipsis">
                     · {now.label}
@@ -378,9 +397,11 @@ export function ChatTurn({
               <div className="t-d-banner" data-tone="neutral" role="status">
                 <Icon name="stop" size={16} />
                 <span>
-                  {t("ui.screens-plugins.chat-stopped-after-seconds-s", {
-                    seconds: a.seconds ?? "—",
-                  })}
+                  {a.seconds !== undefined
+                    ? t("ui.screens-plugins.chat-stopped-after-duration", {
+                        duration: duration(a.seconds),
+                      })
+                    : t("ui.screens-plugins.chat-stopped")}
                 </span>
                 <span className="t-spacer" />
                 <Button size="small" icon="refresh" onClick={onRetry}>
@@ -414,7 +435,7 @@ export function ChatTurn({
                   {a.model ? <span className="t-mono">{a.model}</span> : null}
                   {[
                     a.model ? "" : null,
-                    a.seconds != null ? `${a.seconds} s` : null,
+                    a.seconds !== undefined ? duration(a.seconds) : null,
                     plural("ui.screens-plugins.chat-count-sources", a.sources.length),
                     plural("ui.screens-plugins.chat-count-steps", a.steps.length),
                   ]
@@ -461,7 +482,8 @@ export type ComposerProps = {
   onStop?: () => void;
   onMode?: (m: string) => void;
   /** Opens or closes the model menu. */
-  onModel?: () => void;
+  /** Opens or closes the model menu: to `open` when given, otherwise the other way. */
+  onModel?: (open?: boolean) => void;
   /** A model chosen from the menu, by its index in `models`. */
   onPickModel?: (index: number) => void;
   onRemoveContext?: (key: string) => void;
@@ -497,7 +519,6 @@ export function Composer({
   onSlashClose = noop,
 }: ComposerProps) {
   const { t } = useText();
-  const modelKeys = useMenuTrigger(!!modelsOpen && !!models?.length, onModel);
   const offered: readonly ComposerMode[] = modes ?? [
     { key: "Ask", label: t(MODE_KEY.Ask), icon: "chat" },
   ];
@@ -595,55 +616,39 @@ export function Composer({
         onKeyDown={onKeyDown}
       />
       <div className="t-d-composer__bar">
-        <div className="t-d-modes" role="radiogroup" aria-label={t("ui.screens-plugins.chat-mode")}>
-          {offered.map((m) => (
-            <button
-              key={m.key}
-              type="button"
-              role="radio"
-              aria-checked={mode === m.key}
-              className="t-d-mode"
-              disabled={disabled}
-              onClick={() => onMode(m.key)}
-            >
-              <Icon name={m.icon ?? "chat"} size={12} />
-              {m.label}
-            </button>
-          ))}
-        </div>
-        <span className="t-d-model__wrap">
-          <button
-            type="button"
-            className="t-d-model"
-            onClick={modelKeys.onClick}
-            onKeyDown={modelKeys.onKeyDown}
-            disabled={disabled}
-            aria-label={t("ui.screens-plugins.chat-model-model", { model })}
-            aria-haspopup="menu"
-            aria-expanded={!!modelsOpen}
-          >
-            <span className="t-mono">{model}</span>
-            <Icon name="chevronDown" size={12} />
-          </button>
-          {modelsOpen && models?.length ? (
-            <Menu
-              label={t("ui.screens-plugins.chat-models")}
-              className="t-d-model__menu"
-              openFocus={modelKeys.focus}
-              groups={[
-                {
-                  items: models.map((m, i) => ({
-                    key: `${i}-${m}`,
-                    label: <span className="t-mono">{m}</span>,
-                    current: m === model,
-                    icon: m === model ? "check" : undefined,
-                    onSelect: () => onPickModel(i),
-                  })),
-                },
-              ]}
-            />
-          ) : null}
-        </span>
+        <Segment
+          label={t("ui.screens-plugins.chat-mode")}
+          value={mode}
+          onValueChange={onMode}
+          options={offered.map((m) => ({
+            value: m.key,
+            label: m.label,
+            icon: m.icon ?? "chat",
+            disabled,
+          }))}
+        />
+        <MenuButton
+          variant="quiet"
+          size="small"
+          disabled={disabled || !models?.length}
+          aria-label={t("ui.screens-plugins.chat-model-model", { model })}
+          menuLabel={t("ui.screens-plugins.chat-models")}
+          open={!!modelsOpen}
+          onOpenChange={(next: boolean) => onModel(next)}
+          groups={[
+            {
+              select: "single",
+              items: (models ?? []).map((m, i) => ({
+                key: `${i}-${m}`,
+                label: <span className="t-mono">{m}</span>,
+                checked: m === model,
+                onSelect: () => onPickModel(i),
+              })),
+            },
+          ]}
+        >
+          <span className="t-mono">{model}</span>
+        </MenuButton>
         <span className="t-spacer" />
         {compact || !enterSends ? null : (
           <span className="t-meta t-hide-mobile">
@@ -1212,14 +1217,15 @@ function SessionList({
     ) : null;
   return (
     <nav className="t-d-sessions" aria-label={t("ui.screens-plugins.chat-sessions")}>
-      <Button variant="primary" icon="plus" onClick={onNew}>
+      {/* Send is the page's one filled button; starting another conversation is secondary. */}
+      <Button icon="plus" onClick={onNew}>
         {t("ui.screens-plugins.chat-new-conversation")}
       </Button>
       <SearchField
         label={t("ui.screens-plugins.chat-search-sessions")}
         value={query}
         placeholder={t("ui.screens-plugins.chat-sessions-sessionlist")}
-        onChange={onQuery}
+        onValueChange={onQuery}
       />
       <div className="t-d-sessions__list">
         {group(t("ui.screens-plugins.chat-pinned"), pinned)}
@@ -1350,7 +1356,9 @@ export function ChatFull(props: ChatFullProps) {
           open={!!sessionsOpen}
           side="bottom"
           title={t("ui.screens-plugins.chat-sessions")}
-          onClose={onSessions}
+          onOpenChange={(open) => {
+            if (!open) onSessions?.();
+          }}
         >
           {list}
         </Sheet>

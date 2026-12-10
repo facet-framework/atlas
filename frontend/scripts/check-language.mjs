@@ -2265,7 +2265,6 @@ const wordPattern = new RegExp(
 const catalogues = new Map([
   ["frontend/src/component-text/de.ts", "de"],
   ["frontend/src/component-text/catalog/core.ts", "deCore"],
-  ["frontend/src/component-text/catalog/elements.ts", "deElements"],
 ]);
 
 export function outsideValues(file, source) {
@@ -2364,9 +2363,11 @@ export function licenseIdentifier(hit, source = "") {
   if (hit.file.startsWith("THIRD_PARTY_LICENSES/")) return true;
   if (hit.file.endsWith("pnpm-lock.yaml") && hit.text === String.fromCodePoint(102, 101, 115, 116))
     return true;
+  const line = source.split("\n")[hit.line - 1] ?? "";
   return (
     hit.text === String.fromCodePoint(77, 73, 84) &&
-    ["NOTICE", "THIRD_PARTY.json"].includes(hit.file)
+    (["NOTICE", "THIRD_PARTY.json"].includes(hit.file) ||
+      (hit.file.endsWith("package-lock.json") && /^\s*"license": "[^"]*",?$/.test(line)))
   );
 }
 
@@ -2383,7 +2384,10 @@ export function scanTracked(root = process.cwd()) {
     .filter((file) => file && !file.startsWith("docs/facets/schema/") && !ignored(file));
   return files.flatMap((file) => {
     try {
-      const source = readFileSync(resolve(root, file), "utf8");
+      const bytes = readFileSync(resolve(root, file));
+      // Binary files (vendored tarballs, fonts) carry no prose; git's own test.
+      if (bytes.subarray(0, 8000).includes(0)) return [];
+      const source = bytes.toString("utf8");
       return scan(file, source).filter((hit) => !licenseIdentifier(hit, source));
     } catch (error) {
       // A working-tree deletion may still be in the index before staging.

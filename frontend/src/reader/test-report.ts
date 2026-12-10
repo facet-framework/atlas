@@ -1,3 +1,4 @@
+import { workspaceAddress } from "@/workspace-address";
 /** What a `facet test --json` report says about the repository this reader
  * serves, for the reviewer's bench. */
 
@@ -34,7 +35,7 @@ export type TestReportReader = () => Promise<TestReport>;
 export const TEST_REPORT_PATH = "/api/test-report";
 
 export const readTestReport: TestReportReader = async () => {
-  const response = await fetch(TEST_REPORT_PATH);
+  const response = await fetch(workspaceAddress(TEST_REPORT_PATH));
   if (!response.ok) throw new Error((await response.text()).trim() || String(response.status));
   return (await response.json()) as TestReport;
 };

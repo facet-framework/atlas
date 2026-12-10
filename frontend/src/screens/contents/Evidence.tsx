@@ -14,8 +14,9 @@ import {
 } from "@facet-tools/ui";
 import { DriftMark } from "@/chrome";
 import { useText, type FacetText } from "../text";
+import { ScenarioName } from "../names";
 import type { TextKey } from "../text";
-import { DetailCard, originOf, type CardOrigin } from "./detail";
+import { DetailCard } from "./detail";
 import { KindFrame, MiniStat, PathRef, RecordRef, short } from "./frame";
 import { sharePercent } from "../../share";
 import type {
@@ -46,7 +47,8 @@ export type TestsPageProps = {
   expanded?: string[];
   mobile?: boolean;
   onView?: (v: TestsView) => void;
-  onKind?: (k: string) => void;
+  /** A test kind picked in the pyramid; null when the picked one is picked again. */
+  onKind?: (k: string | null) => void;
   onToggle?: (dir: string) => void;
   onSort?: (key: string) => void;
   onPage?: (p: number) => void;
@@ -102,8 +104,8 @@ export function TestsPage(p: TestsPageProps) {
           <div className="t-surface t-pad t-stack">
             <Pyramid
               label={t("ui.screens-contents.evidence-test-pyramid")}
-              selected={p.kind}
-              onPick={p.onKind}
+              value={p.kind}
+              onValueChange={p.onKind}
               layers={["E2E", "Integration", "Unit"].map((k) => {
                 const row = p.kinds.find((x) => x.kind === k);
                 return {
@@ -218,7 +220,7 @@ export function TestsPage(p: TestsPageProps) {
             rows={p.files}
             rowKey={(f) => f.path}
             sort={p.sort}
-            onSort={p.onSort}
+            onSortChange={(next) => p.onSort?.(next.key)}
             onRowClick={(f) => p.onOpenFile?.(f.path)}
             columns={[
               {
@@ -252,7 +254,7 @@ export function TestsPage(p: TestsPageProps) {
                 label: "Records",
                 hideOnMobile: true,
                 render: (f) => (
-                  <span className="t-meta t-wrap" title={f.records.join(", ")}>
+                  <span className="t-meta t-mono t-wrap" title={f.records.join(", ")}>
                     {f.records.slice(0, 2).map(short).join(", ")}
                     {f.records.length > 2 ? ` +${f.records.length - 2}` : ""}
                   </span>
@@ -264,7 +266,7 @@ export function TestsPage(p: TestsPageProps) {
             page={p.page}
             pageSize={p.pageSize}
             total={p.total}
-            onPage={p.onPage}
+            onPageChange={p.onPage}
             compact={p.mobile}
           />
         </div>
@@ -350,7 +352,7 @@ export function DeviationsPage({
               <div className="t-stack" style={{ gap: 6 }}>
                 <div className="t-row t-row--wrap">
                   <RecordRef id={d.recordId} onOpen={onOpenRecord} />
-                  <span className="t-meta">{d.scenarioId}</span>
+                  <ScenarioName record={d.recordId} id={d.scenarioId} className="t-meta" />
                 </div>
                 <p className="t-c-dev__then">
                   <span className="t-label">
@@ -411,6 +413,8 @@ export type DriftPageProps = {
    * figure is offset by the share of records with drift; without it, no mark. */
 
   recordTotal?: number;
+  /** `false`: no drift comparison was made; an empty list is not measured, not calm. */
+  measured?: boolean;
 };
 
 const D_VIEWS: (ViewDef<DriftView> & { label: TextKey })[] = [
@@ -435,26 +439,29 @@ export function DriftPage(p: DriftPageProps) {
   const records = [...new Set(p.items.map((i) => i.recordId))];
   const days = [...new Set(p.items.map((i) => i.changedAt.slice(0, 10)))].sort().reverse();
   const oldest = p.items.length ? Math.max(...p.items.map((i) => ageDays(p.now, i.changedAt))) : 0;
+  const unmeasured = p.state === "empty" && p.measured === false;
   return (
     <KindFrame
       groupId="Evidence"
       testId="drift-page"
       kindLabel={t("ui.screens-contents.evidence-drift")}
       group={t("ui.screens-contents.evidence-tests-findings")}
-      figure={p.state === "empty" ? number(0) : number(p.items.length)}
+      figure={unmeasured ? "—" : p.state === "empty" ? number(0) : number(p.items.length)}
       mark={
-        p.recordTotal ? (
+        p.recordTotal && !unmeasured ? (
           <DriftMark share={p.state === "empty" ? 0 : records.length / p.recordTotal} />
         ) : undefined
       }
-      tone={p.state === "empty" ? "ok" : "warn"}
+      tone={unmeasured ? undefined : p.state === "empty" ? "ok" : "warn"}
       sentence={
-        p.state === "empty"
-          ? t("ui.screens-contents.evidence-every-record-has-followed-its-code")
-          : plural(
-              "ui.screens-contents.evidence-count-files-changed-after-their-record",
-              p.items.length,
-            )
+        unmeasured
+          ? t("ui.screens-contents.evidence-drift-not-measured")
+          : p.state === "empty"
+            ? t("ui.screens-contents.evidence-every-record-has-followed-its-code")
+            : plural(
+                "ui.screens-contents.evidence-count-files-changed-after-their-record",
+                p.items.length,
+              )
       }
       lead={
         p.state === "empty"
@@ -487,8 +494,16 @@ export function DriftPage(p: DriftPageProps) {
       {p.state === "empty" ? (
         <EmptyState
           icon="check"
-          title={t("ui.screens-contents.evidence-no-drift")}
-          body={t("ui.screens-contents.evidence-since-last-comparison-every-record-follows")}
+          title={
+            unmeasured
+              ? t("ui.screens-contents.evidence-drift-not-measured")
+              : t("ui.screens-contents.evidence-no-drift")
+          }
+          body={
+            unmeasured
+              ? undefined
+              : t("ui.screens-contents.evidence-since-last-comparison-every-record-follows")
+          }
           action={
             <Button variant="primary" icon="refresh" onClick={p.onRecheck}>
               {t("ui.screens-contents.evidence-compare-again")}
@@ -574,10 +589,16 @@ export type FixedView = "timeline" | "domain";
 export type FixedPageProps = {
   view: FixedView;
   commits: FixCommit[];
+  /**
+   * Whether any record keeps a `defects` register. `false` means nobody
+   * looked: the page says "not measured" instead of showing zero.
+   */
+  measured?: boolean;
   domain?: string | null;
   mobile?: boolean;
   onView?: (v: FixedView) => void;
-  onDomain?: (d: string) => void;
+  /** An area picked in the chart; null when the picked one is picked again. */
+  onDomain?: (d: string | null) => void;
   onOpenRecord?: (id: string) => void;
   /** Copy text (the full commit hash) to the clipboard. */
   onCopy?: (text: string) => void;
@@ -600,7 +621,7 @@ function FixRow({
 }: {
   c: FixCommit;
   open: boolean;
-  onOpen: (origin?: CardOrigin) => void;
+  onOpen: () => void;
   onOpenRecord?: (id: string) => void;
   onCopy?: (text: string) => void;
 }) {
@@ -626,7 +647,7 @@ function FixRow({
           className="t-c-fix__open"
           aria-haspopup="dialog"
           aria-expanded={open || undefined}
-          onClick={(e) => onOpen(originOf(e.currentTarget))}
+          onClick={() => onOpen()}
         >
           {c.scope ? <span className="t-badge t-badge--plain">{c.scope}</span> : null}{" "}
           <span className="t-c-fix__subject t-wrap">{c.subject}</span>
@@ -648,14 +669,12 @@ function FixRow({
 /** What one fix commit says: hash, date, message, ticket, records and files, as far as reported. */
 function FixDetail({
   c,
-  origin,
   mobile,
   onClose,
   onOpenRecord,
   onCopy,
 }: {
   c: FixCommit;
-  origin?: CardOrigin;
   mobile?: boolean;
   onClose: () => void;
   onOpenRecord?: (id: string) => void;
@@ -670,11 +689,13 @@ function FixDetail({
   return (
     <DetailCard
       testId="fix-detail"
-      label={`${shortSha(c.sha)} · ${c.subject}`}
       eyebrow={c.scope ?? undefined}
       title={c.subject}
-      meta={`${shortSha(c.sha)} · ${c.date}`}
-      origin={origin}
+      meta={
+        <>
+          <span className="t-mono">{shortSha(c.sha)}</span> · {c.date}
+        </>
+      }
       mobile={mobile}
       onClose={onClose}
     >
@@ -730,6 +751,34 @@ function FixDetail({
 
 /** Fixed defects: bug-fix commits, attributed to records through their anchors. */
 export function FixedPage(p: FixedPageProps) {
+  const { t } = useText();
+  if (p.measured === false) {
+    const title = t("ui.screens-contents.evidence-bug-fixes-not-measured");
+    return (
+      <KindFrame
+        groupId="Evidence"
+        testId="fixed-page"
+        kindLabel={t("ui.screens-contents.evidence-fixed")}
+        group={t("ui.screens-contents.evidence-tests-findings")}
+        figure="—"
+        sentence={title}
+      >
+        <EmptyState
+          icon="checkUnderline"
+          title={title}
+          body={
+            <span data-testid="fixed-not-measured">
+              {t("ui.screens-contents.evidence-no-record-keeps-defects-register")}
+            </span>
+          }
+        />
+      </KindFrame>
+    );
+  }
+  return <MeasuredFixedPage {...p} />;
+}
+
+function MeasuredFixedPage(p: FixedPageProps) {
   const { t, number } = useText();
   const monthNames = t("ui.screens-contents.evidence-january-february-march-april-may-june").split(
     " ",
@@ -740,14 +789,14 @@ export function FixedPage(p: FixedPageProps) {
     .map((d) => ({ d, n: p.commits.filter((c) => c.domain === d).length }))
     .sort((a, b) => b.n - a.n);
   const active = p.domain ?? byDomain[0]?.d;
-  const [detail, setDetail] = useState<{ sha: string; origin?: CardOrigin } | null>(null);
+  const [detail, setDetail] = useState<{ sha: string } | null>(null);
   const shown = detail ? p.commits.find((c) => c.sha === detail.sha) : undefined;
   const row = (c: FixCommit) => (
     <FixRow
       key={c.sha}
       c={c}
       open={detail?.sha === c.sha}
-      onOpen={(origin) => setDetail({ sha: c.sha, origin })}
+      onOpen={() => setDetail({ sha: c.sha })}
       onOpenRecord={p.onOpenRecord}
       onCopy={p.onCopy}
     />
@@ -800,7 +849,8 @@ export function FixedPage(p: FixedPageProps) {
           <div className="t-surface t-pad">
             <BarChart
               label={t("ui.screens-contents.evidence-fixes-per-area")}
-              onPick={p.onDomain}
+              value={p.domain ?? null}
+              onValueChange={p.onDomain}
               bars={byDomain.map((b) => ({
                 key: b.d,
                 label: <span className="t-mono">{b.d}</span>,
@@ -830,7 +880,6 @@ export function FixedPage(p: FixedPageProps) {
       {shown ? (
         <FixDetail
           c={shown}
-          origin={detail?.origin}
           mobile={p.mobile}
           onClose={() => setDetail(null)}
           onOpenRecord={(id) => {

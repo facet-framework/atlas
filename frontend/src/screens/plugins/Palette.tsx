@@ -11,6 +11,8 @@ export type PaletteItem = {
   title: string;
   sub?: string;
   mono?: boolean;
+  /** The sub line is an identifier (an id, a path), set in mono. */
+  subMono?: boolean;
   hint?: string;
   badge?: string;
   /** One character drawn in the mark instead of the icon: the mark a plugin chose for its kind. */
@@ -111,7 +113,7 @@ export function CommandPalette({
             onChange={(e) => onQuery(e.target.value)}
           />
           {total != null && total > listed ? (
-            <span className="t-meta t-mono">
+            <span className="t-meta">
               {plural("ui.screens-plugins.palette-count-matches", total)}
             </span>
           ) : null}
@@ -190,7 +192,14 @@ export function CommandPalette({
                     <span className={it.mono ? "t-mono t-wrap" : "t-wrap"}>
                       <Highlight text={it.title} query={query} />
                     </span>
-                    {it.sub ? <span className="t-meta t-wrap">{it.sub}</span> : null}
+                    {it.sub ? (
+                      <span
+                        className={it.subMono ? "t-meta t-mono t-wrap" : "t-meta t-wrap"}
+                        data-testid="palette-sub"
+                      >
+                        {it.sub}
+                      </span>
+                    ) : null}
                   </span>
                   {it.badge ? <span className="t-badge t-badge--plain">{it.badge}</span> : null}
                   {it.hint ? <Kbd>{it.hint}</Kbd> : null}

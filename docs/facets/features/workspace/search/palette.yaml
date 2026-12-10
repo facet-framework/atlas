@@ -2,7 +2,7 @@ schema_version: '0.1'
 id: workspace/search/palette
 lifecycle: active
 intent:
-  summary: Search records, promises, files and commands from one palette.
+  summary: Search records, scenarios, files and commands from one palette.
 contract:
   scenarios:
     - id: palette

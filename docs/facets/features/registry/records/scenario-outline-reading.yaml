@@ -7,10 +7,11 @@ contract:
   scenarios:
     - id: scenario-outline-reading
       statement: |
-        Given a promise with an examples block
-        When the reader opens the promise
+        Given a scenario with an examples block
+        When the reader opens the scenario
         Then its steps show the first case's values in place of the declared placeholders
         And a placeholder no column declares stays text
+        And rows written as block sequences read like rows written in flow style
     - id: step-through-cases
       statement: |
         Given an outline with cases in two example blocks
@@ -20,7 +21,7 @@ contract:
     - id: unshown-column-value
       statement: |
         Given a case with a value for a column no step names
-        When the reader opens the promise
+        When the reader opens the scenario
         Then the value is named beside the case
     - id: open-cases-table
       statement: |
@@ -31,7 +32,7 @@ contract:
     - id: cases-in-the-lens
       statement: |
         Given the records lens holds a record with an outline
-        When the reader unfolds the outline's promise there
+        When the reader unfolds the outline's scenario there
         Then its steps show the first case's values, and the reader steps through the cases and opens their table as on the record page
     - id: inherit-example-columns
       statement: |
@@ -51,6 +52,12 @@ verification:
       proves:
         - step-through-cases
         - inherit-example-columns
+    - id: frontend/src/reader/record-declarations.spec.tsx::reads rows written as YAML block sequences like rows written in flow style
+      proves:
+        - scenario-outline-reading
+    - id: frontend/src/model/yaml.spec.ts::reads a sequence of sequences written in block style
+      proves:
+        - scenario-outline-reading
     - id: frontend/src/screens/records/record-extras.spec.tsx::fills each declared placeholder with the first case and leaves an undeclared one as text
       proves:
         - scenario-outline-reading

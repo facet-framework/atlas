@@ -162,7 +162,7 @@ describe("the developer's workbench", () => {
     expect(v.M.some((f) => f.id !== LWW_ID && f.scen.some((s) => s.state === "no"))).toBe(true);
     await asRole(/Developer/, model);
     const rows = within(
-      screen.getByRole("list", { name: "Promises without a test in drifted records" }),
+      screen.getByRole("list", { name: "Scenarios without a test in drifted records" }),
     ).getAllByRole("listitem");
     expect(rows).toHaveLength(1);
     expect(rows[0]).toHaveTextContent(`${LWW_ID} · version-retention`);
@@ -188,7 +188,7 @@ describe("the developer's workbench", () => {
     await asRole(/Developer/, model);
     expect(screen.getByText("No drift")).toBeInTheDocument();
     expect(screen.getByText("Every anchored file matches its record.")).toBeInTheDocument();
-    expect(screen.getByText("Every promise of these records has a test.")).toBeInTheDocument();
+    expect(screen.getByText("Every scenario of these records has a test.")).toBeInTheDocument();
     expect(screen.getByTestId("coverage-orphans")).toHaveTextContent(
       "No anchor points at a missing record.",
     );

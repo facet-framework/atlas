@@ -104,6 +104,10 @@ func (s *Server) source(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	rel := strings.TrimSpace(r.URL.Query().Get("path"))
+	if s.global {
+		writeJSON(w, s.readGlobalSource(rel))
+		return
+	}
 	if len(s.Products) > 0 {
 		product, path, _ := strings.Cut(rel, "/")
 		for _, member := range s.Products {
@@ -182,6 +186,54 @@ func (s *Server) readSource(rel string) sourceResponse {
 		out.State = sourceMissing
 		return out
 	}
+	return readSourceContent(out, rel, f)
+}
+
+func (s *Server) readGlobalSource(path string) sourceResponse {
+	out := sourceResponse{Path: path, State: sourceInvalid}
+	reg, rel := s.Registry, path
+	if len(s.Products) > 0 {
+		product, childPath, _ := strings.Cut(path, "/")
+		found := false
+		for _, member := range s.Products {
+			if member.Product == product {
+				reg, rel, found = member.Registry, childPath, true
+				break
+			}
+		}
+		if !found {
+			return out
+		}
+	}
+	if !validSourcePath(rel) {
+		return out
+	}
+	s.sources.mu.Lock()
+	anchored := s.sources.files[path]
+	s.sources.mu.Unlock()
+	if !anchored {
+		out.State = sourceNotAnchored
+		return out
+	}
+	root := s.globalRoots[reg.Root]
+	if root == nil {
+		out.State = sourceUnreadable
+		return out
+	}
+	file, err := openGlobalFile(root, filepath.FromSlash(rel))
+	if err != nil {
+		out.State = sourceOutside
+		return out
+	}
+	defer file.Close()
+	if info, err := file.Stat(); err != nil || !info.Mode().IsRegular() {
+		out.State = sourceMissing
+		return out
+	}
+	return readSourceContent(out, rel, file)
+}
+
+func readSourceContent(out sourceResponse, rel string, f io.Reader) sourceResponse {
 	// One byte past the limit, so "at the limit" and "above it" differ
 	// without a size check that could race.
 	data, err := io.ReadAll(io.LimitReader(f, maxSourceBytes+1))

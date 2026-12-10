@@ -1,3 +1,4 @@
+import { workspaceAddress } from "@/workspace-address";
 /** What the record's code section reads from the host: one anchored source file,
  * through `GET /api/source`, and the code zoom this browser keeps. */
 
@@ -23,7 +24,7 @@ export async function readSource(
   fetcher: typeof fetch = (...a) => fetch(...a),
 ): Promise<records.SourceFile> {
   try {
-    const res = await fetcher(`${SOURCE_PATH}?path=${encodeURIComponent(path)}`, {
+    const res = await fetcher(workspaceAddress(`${SOURCE_PATH}?path=${encodeURIComponent(path)}`), {
       headers: { Accept: "application/json" },
     });
     if (!res.ok) return { path, line, state: "error", reason: "network" };

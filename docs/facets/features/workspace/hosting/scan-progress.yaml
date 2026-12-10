@@ -10,8 +10,16 @@ contract:
         Given a registry being scanned
         When the scan reports its current stage
         Then the host streams a progress event to the reader
+    - id: browser-host-progress
+      statement: |
+        Given a browser extension preparing an Atlas snapshot
+        When it reports access checks, downloads, worker startup and scanner status
+        Then Atlas displays those stages in its own loading screen
+        And downloaded file counts are not presented as scanned file counts
 verification:
   unit_tests:
+    - id: frontend/src/reader/boot-run.spec.tsx
+      proves: [browser-host-progress]
     - id: backend/server/server_test.go::TestStreamEndsWithTheWholeCorpus
       proves:
         - scan-progress

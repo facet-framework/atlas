@@ -84,50 +84,61 @@ afterEach(async () => {
 /** Colour scheme -------------------------------------------------------------------- */
 
 describe("the colour scheme", () => {
+  const modeRadio = (name: string) =>
+    within(
+      screen.getByRole("radiogroup", { name: t("ui.screens-contents.settings-mode") }),
+    ).getByRole("radio", { name });
+
   it("follows the system while nobody chose, and the settings show what is drawn", () => {
     systemLight = false;
     mount("/settings/appearance");
     expect(shell()).toHaveAttribute("data-t-mode", "dark");
-    expect(screen.getByRole("radio", { name: "FACET · dark" })).toHaveAttribute(
-      "aria-checked",
-      "true",
-    );
-    expect(
-      screen.getByRole("switch", { name: t("ui.screens-contents.settings-follow-system") }),
-    ).toBeChecked();
+    expect(modeRadio("System")).toHaveAttribute("aria-checked", "true");
     act(() => schemeListeners.forEach((l) => l({ matches: true } as MediaQueryListEvent)));
     expect(shell()).toHaveAttribute("data-t-mode", "light");
   });
 
-  it("names the other scheme on the top-bar button, and pressing it asks for that scheme", async () => {
+  it("turns dark mode on with the top bar's switch, which then offers the way back to light", async () => {
     systemLight = true;
     mount("/contents");
     const head = document.querySelector<HTMLElement>(".t-shell__head")!;
-    const toDark = within(head).getByRole("button", { name: t("shell.theme.dark") });
-    await userEvent.click(toDark);
+    const dark = within(head).getByRole("switch", { name: "Dark mode" });
+    expect(dark).not.toBeChecked();
+    await userEvent.click(dark);
     expect(shell()).toHaveAttribute("data-t-mode", "dark");
-    expect(within(head).getByRole("button", { name: t("shell.theme.light") })).toBeInTheDocument();
-    expect(within(head).queryByRole("button", { name: t("shell.theme.dark") })).toBeNull();
+    expect(within(head).getByRole("switch", { name: "Dark mode" })).toBeChecked();
   });
 
-  it("keeps the palette when the version switches, and a version chosen against the system ends following", async () => {
-    window.localStorage.setItem(THEME_KEY, JSON.stringify({ theme: "paper", mode: "light" }));
+  it("a mode chosen against the system ends following", async () => {
+    window.localStorage.setItem(THEME_KEY, JSON.stringify({ theme: "facet", mode: "light" }));
     systemLight = true;
     mount("/settings/appearance");
-    expect(shell()).toHaveAttribute("data-t-theme", "paper");
     await userEvent.click(
-      within(document.querySelector<HTMLElement>(".t-shell__head")!).getByRole("button", {
-        name: t("shell.theme.dark"),
+      within(document.querySelector<HTMLElement>(".t-shell__head")!).getByRole("switch", {
+        name: "Dark mode",
       }),
     );
-    expect(shell()).toHaveAttribute("data-t-theme", "paper");
+    expect(shell()).toHaveAttribute("data-t-theme", "facet");
     expect(shell()).toHaveAttribute("data-t-mode", "dark");
-    expect(
-      screen.getByRole("switch", { name: t("ui.screens-contents.settings-follow-system") }),
-    ).not.toBeChecked();
+    expect(modeRadio(t("ui.screens-contents.settings-dark"))).toHaveAttribute(
+      "aria-checked",
+      "true",
+    );
     expect(JSON.parse(window.localStorage.getItem(THEME_KEY)!)).toEqual({
-      theme: "paper",
+      theme: "facet",
       mode: "dark",
+    });
+  });
+
+  it("draws a reader's stored Paper choice as FACET in the same mode", () => {
+    window.localStorage.setItem(THEME_KEY, JSON.stringify({ theme: "paper", mode: "light" }));
+    systemLight = false;
+    mount("/settings/appearance");
+    expect(shell()).toHaveAttribute("data-t-theme", "facet");
+    expect(shell()).toHaveAttribute("data-t-mode", "light");
+    expect(JSON.parse(window.localStorage.getItem(THEME_KEY)!)).toEqual({
+      theme: "facet",
+      mode: "light",
     });
   });
 
@@ -136,27 +147,21 @@ describe("the colour scheme", () => {
     systemLight = true;
     mount("/settings/appearance");
     expect(shell()).toHaveAttribute("data-t-mode", "dark");
-    await userEvent.click(
-      screen.getByRole("switch", { name: t("ui.screens-contents.settings-follow-system") }),
-    );
+    await userEvent.click(modeRadio("System"));
     expect(shell()).toHaveAttribute("data-t-mode", "light");
     expect(JSON.parse(window.localStorage.getItem(THEME_KEY)!)).toMatchObject({ system: true });
   });
 
-  it("offers four palette and mode combinations", async () => {
+  it("offers three modes and no other palette, in either language", async () => {
     mount("/settings/appearance");
-    const cards = within(screen.getByTestId("theme-palettes")).getAllByRole("radio");
-    expect(
-      cards.map((c) => c.getAttribute("aria-label") ?? c.textContent?.replace(/^\d+/, "")),
-    ).toEqual(["FACET · dark", "FACET · light", "Paper · dark", "Paper · light"]);
-    expect(screen.queryByText(/Miro|Atlassian|Slack|IntelliJ/)).toBeNull();
+    const modes = within(
+      screen.getByRole("radiogroup", { name: t("ui.screens-contents.settings-mode") }),
+    ).getAllByRole("radio");
+    expect(modes.map((c) => c.textContent)).toEqual(["System", "Dark", "Light"]);
+    expect(screen.queryByText(/Paper|Miro|Atlassian|Slack|IntelliJ/)).toBeNull();
     await switchTo("de");
-    expect(
-      screen.getByRole("radio", {
-        name: `${germanLabel("Paper")} · ${germanLabel("dark")}`,
-      }),
-    ).toBeInTheDocument();
-    expect(screen.queryByRole("radio", { name: "Paper · dark" })).not.toBeInTheDocument();
+    expect(screen.getByRole("radio", { name: germanLabel("Dark") })).toBeInTheDocument();
+    expect(screen.queryByRole("radio", { name: "Dark" })).not.toBeInTheDocument();
   });
 });
 
@@ -296,14 +301,14 @@ function readers(repo: () => Promise<never>): HostReaders {
 describe("the language follows into what is already drawn", () => {
   const en = uiT("en");
 
-  it("keeps the switch in the settings and out of the top bar, which carries the scheme button", () => {
+  it("keeps the switch in the settings and out of the top bar, which carries the scheme switch", () => {
     systemLight = true;
     mount("/");
     const head = document.querySelector<HTMLElement>(".t-shell__head")!;
-    const scheme = within(head).getByRole("button", { name: t("shell.theme.dark") });
-    // An icon: the name and its tooltip say the other scheme, no word stands in the bar.
+    const scheme = within(head).getByRole("switch", { name: "Dark mode" });
+    // An icon: the name and its tooltip name the switch, no word stands in the bar.
     expect(scheme.textContent?.trim()).toBe("");
-    expect(scheme).toHaveAttribute("title", t("shell.theme.dark"));
+    expect(scheme).toHaveAttribute("title", "Dark mode");
     expect(within(head).queryByRole("radiogroup")).toBeNull();
     expect(within(head).queryByRole("radio")).toBeNull();
     expect(
@@ -430,7 +435,7 @@ describe("settings pages", () => {
     const search = screen.getByRole("searchbox", {
       name: t("ui.screens-contents.settings-search-settings"),
     });
-    await userEvent.type(search, "density");
+    await userEvent.type(search, "motion");
     const nav = screen.getByRole("navigation", {
       name: t("ui.screens-contents.settings-settings"),
     });
@@ -443,7 +448,11 @@ describe("settings pages", () => {
       screen.getByRole("button", { name: t("ui.screens-contents.settings-clear-search") }),
     );
     expect(search).toHaveValue("");
-    expect(within(nav).getByText(t("ui.screens-contents.settings-language"))).toBeInTheDocument();
+    expect(
+      within(
+        screen.getByRole("navigation", { name: t("ui.screens-contents.settings-settings") }),
+      ).getByText(t("ui.screens-contents.settings-language")),
+    ).toBeInTheDocument();
   });
 
   it("says that the appearance applies to this browser", () => {
@@ -476,7 +485,7 @@ describe("the AI page", () => {
   it("draws the follow switch as its only switch and states the tools as the host holds them", async () => {
     mount("/settings/ai", aiReaders(SIGNED_IN));
     await waitFor(() => expect(screen.getByTestId("ai-ready")).toBeInTheDocument());
-    const switches = screen.getAllByRole("switch");
+    const switches = within(screen.getByRole("main")).getAllByRole("switch");
     expect(switches).toHaveLength(1);
     expect(within(screen.getByTestId("chat-follow")).getByRole("switch")).toBe(switches[0]);
     expect(screen.queryByRole("combobox")).toBeNull();
@@ -492,7 +501,7 @@ describe("the AI page", () => {
     mount("/settings/ai");
     expect(screen.queryByTestId("ai-ready")).toBeNull();
     expect(screen.queryByText(/@/)).toBeNull();
-    expect(screen.getAllByRole("switch")).toHaveLength(1);
+    expect(within(screen.getByRole("main")).getAllByRole("switch")).toHaveLength(1);
   });
 
   it("turns following the answer off and on again and stores each choice", async () => {

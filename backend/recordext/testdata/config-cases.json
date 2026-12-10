@@ -1,0 +1,65 @@
+[
+  {
+    "name": "no extensions anywhere",
+    "facetrc": "schema_version: '0.1'\n",
+    "registry": "",
+    "want": {},
+    "problems": 0
+  },
+  {
+    "name": "the project default",
+    "facetrc": "extensions:\n  knowledge: [knowledge]\n  media: [media, contract.scenarios.media]\n",
+    "registry": "",
+    "want": { "knowledge": ["knowledge"], "media": ["media", "contract.scenarios.media"] },
+    "problems": 0
+  },
+  {
+    "name": "a registry without its own key takes the project default",
+    "facetrc": "extensions:\n  knowledge: [knowledge]\nregistries:\n  web:\n    records: docs/web\n",
+    "registry": "web",
+    "want": { "knowledge": ["knowledge"] },
+    "problems": 0
+  },
+  {
+    "name": "a registry's own extensions replace the project default",
+    "facetrc": "extensions:\n  knowledge: [knowledge]\nregistries:\n  web:\n    records: docs/web\n    extensions:\n      notes: [knowledge]\n",
+    "registry": "web",
+    "want": { "notes": ["knowledge"] },
+    "problems": 0
+  },
+  {
+    "name": "a registry's null extensions mean none",
+    "facetrc": "extensions:\n  knowledge: [knowledge]\nregistries:\n  web:\n    records: docs/web\n    extensions:\n",
+    "registry": "web",
+    "want": {},
+    "problems": 0
+  },
+  {
+    "name": "a registry's empty extensions mean none",
+    "facetrc": "extensions:\n  knowledge: [knowledge]\nregistries:\n  web:\n    records: docs/web\n    extensions: {}\n",
+    "registry": "web",
+    "want": {},
+    "problems": 0
+  },
+  {
+    "name": "a scalar instead of a list is reported and the valid suffixes stay",
+    "facetrc": "extensions:\n  media: media\n  knowledge: [knowledge]\n",
+    "registry": "",
+    "want": { "knowledge": ["knowledge"] },
+    "problems": 1
+  },
+  {
+    "name": "extensions that are no mapping are reported and give none",
+    "facetrc": "extensions: [knowledge]\n",
+    "registry": "",
+    "want": {},
+    "problems": 1
+  },
+  {
+    "name": "a path in neither supported form is reported",
+    "facetrc": "extensions:\n  deep: [contract.scenarios.media.src]\n  knowledge: [knowledge]\n",
+    "registry": "",
+    "want": { "knowledge": ["knowledge"] },
+    "problems": 1
+  }
+]

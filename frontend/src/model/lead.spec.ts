@@ -61,7 +61,7 @@ describe("Unit tests for leadFor", () => {
 
   it("computes coverage from the model, not from a cached copy", () => {
     const coverage = Math.floor((model.scnProven / model.scnTotal) * 100);
-    expect(sentence("qa")).toMatch(new RegExp(`^${coverage}% of the promised behaviour`));
+    expect(sentence("qa")).toMatch(new RegExp(`^Tests cover ${coverage}% of scenarios`));
     expect(sentence("qa", "de")).toBe(
       germanText.t("core.lead.qa", {
         coverage: germanText.t("shell.percent", { value: coverage }),

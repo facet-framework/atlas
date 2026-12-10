@@ -15,6 +15,7 @@ import {
 import { RecordPlace, RecordsPlace } from "./pages/records";
 import { GlossaryPlace, HubPlace, KIND_KEYS, KindPlace } from "./pages/contents";
 import { SettingsPlace } from "./pages/settings";
+import { FileImpactPlace } from "./pages/file-impact";
 import { PluginAreaPlace, PluginTilePlace } from "./plugin-host";
 
 export type { PageContext } from "./context";
@@ -44,6 +45,7 @@ export function renderPage(route: Route, ctx: PageContext, extras: ShellExtras):
     case "contents":
       if (!route.kind) return <HubPlace ctx={ctx} />;
       if (route.kind === "glossary") return <GlossaryPlace ctx={ctx} />;
+      if (route.file) return <FileImpactPlace key={route.file} ctx={ctx} path={route.file} />;
       if (!KIND_KEYS.has(route.kind)) {
         const tile = ctx.plugins?.host.tiles.find(route.kind);
         if (tile) return <PluginTilePlace key={tile.id} ctx={ctx} tile={tile} />;

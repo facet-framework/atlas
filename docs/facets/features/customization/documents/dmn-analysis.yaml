@@ -3,8 +3,9 @@ id: customization/documents/dmn-analysis
 lifecycle: active
 intent:
   summary: |
-    The bundled DMN plugin presents decision tables and analyzes concrete rule
-    gaps, conflicts, and scenario candidates.
+    The bundled DMN plugin presents decision models and analyzes concrete rule
+    gaps, conflicts, and scenario candidates. It checks record references to
+    decisions and verifies completeness claims.
 contract:
   scenarios:
     - id: a-reader-inspects-a-table-and-its-candidates
@@ -13,12 +14,137 @@ contract:
         When a reader opens the model and requests candidates
         Then its decision table is rendered
         And concrete analysis candidates are shown
+    - id: the-first-model-and-decision-with-content-open-automatically
+      statement: |
+        Given the first listed DMN model has a decision without logic followed by a decision table
+        When a reader opens the DMN page without a model reference
+        Then the first model is selected
+        And the decision table is displayed
+    - id: an-unreadable-first-model-is-skipped-until-it-is-picked
+      statement: |
+        Given the first listed DMN file is not a readable DMN 1.2 to 1.5 model and the second is
+        When a reader opens the DMN page without a model reference
+        Then the second model is selected and shown without an error
+        And picking the first model shows its error
+    - id: only-tables-offer-scenario-candidates
+      statement: |
+        Given the selected decision is a literal expression
+        When the decision is displayed
+        Then no action to find scenario candidates is offered
+    - id: non-table-decisions-show-their-content
+      statement: |
+        Given a DMN model contains a literal expression, a relation, a decision without logic, a business knowledge model, and a decision service
+        When a reader opens each element
+        Then the literal expression is displayed as code text
+        And the other elements show their kind or absence of logic in a sentence
+    - id: decision-notes-appear-with-their-decision
+      statement: |
+        Given a literal expression decision has a description and an associated text annotation
+        When a reader selects that decision
+        Then both notes are visible with the expression
+    - id: inspection-messages-identify-the-source-line
+      statement: |
+        Given inspection reports a diagnostic for a literal expression decision
+        When a reader opens that decision
+        Then the page displays the diagnostic message with its code and source line
+    - id: model-directory-controls-which-files-are-read
+      statement: |
+        Given a project contains DMN files in rules and in a separate directory
+        When the DMN plugin lists and reads models
+        Then the configured dmn.directory supplies the models when set
+        And rules supplies the models when dmn.directory is absent
+    - id: candidate-analysis-uses-the-configured-model-reference
+      statement: |
+        Given a table in the configured DMN directory has linked structured scenarios
+        When a reader requests candidates for that table
+        Then scenarios referencing the model path under the configured directory are supplied to analysis
     - id: unsupported-analysis-stays-unmeasured
       statement: |
-        Given a model contains unsupported analysis input
+        Given a decision contains unsupported analysis input
+        When analysis is requested for that decision
+        Then the report identifies the decision as not analyzed
+        And each reason is available as a diagnostic with a code and a source line
+        And the report has no measured cells
+    - id: feel-names-identify-table-inputs
+      statement: |
+        Given a supported table uses FEEL input names with spaces or punctuation
+        When analysis produces candidate inputs
+        Then the candidate keys use the input names with only surrounding whitespace removed
+        And those keys can be used for evaluation
+    - id: qualified-inputs-accept-nested-values
+      statement: |
+        Given a supported table has qualified input names
+        When a case supplies their values through nested objects or flat keys
+        Then analysis records the rule covered by the case
+        And evaluation uses the flat key when both forms supply the same input
+    - id: table-shape-diagnostics-identify-the-problem
+      statement: |
+        Given a decision table with <problem>
+        When the decision is inspected or analyzed
+        Then the decision is classified as not analyzed with diagnostic <code>
+        And the diagnostic identifies the source element and line
+      examples:
+        - name: Table shape diagnostics
+          columns: [problem, code]
+          rows:
+            - ["no rules and otherwise valid columns", DMN-E019]
+            - ["no inputs or rules", DMN-E020]
+            - ["a blank or missing input expression", DMN-E021]
+            - ["no outputs", DMN-E022]
+            - ["more than 12 inputs or more than 1000 rules", DMN-E009]
+    - id: table-diagnostics-use-the-reader-language
+      statement: |
+        Given an analysis report includes a table shape or FEEL input name diagnostic
+        When the DMN plugin displays the report in English or German
+        Then it shows the diagnostic message in the selected language
+        And the code and source line are visible separately
+    - id: modeler-metadata-preserves-table-analysis
+      statement: |
+        Given a supported table in a DMN 1.2 through 1.5 model with diagram metadata
+        When the model is inspected
+        Then the table is available in the inspection
+        And the decision is classified as analyzed
+    - id: analysis-is-scoped-to-one-decision
+      statement: |
+        Given a model contains a supported table and a separate unsupported decision
+        When the model is inspected
+        Then the supported table is classified as analyzed
+        And the unsupported decision has its own diagnostics
+    - id: inspection-exposes-expression-and-notes
+      statement: |
+        Given a model contains a literal expression decision with a description
+        When the model is inspected
+        Then the inspection includes the expression text and description
+        And the decision has a diagnostic stating why the expression is not analyzed
+    - id: default-outputs-cover-unmatched-inputs
+      statement: |
+        Given a supported table provides a literal default output for inputs that match no rule
+        When the table is analyzed and evaluated for an unmatched input
+        Then analysis records no gap for that input
+        And evaluation returns the default without a matching rule
+    - id: camunda-integer-columns-use-whole-numbers
+      statement: |
+        Given a supported table uses integer or long without a matching item definition
+        When its input domain is analyzed
+        Then gaps and scenario candidates have whole-number witnesses
+        And a span between rules with no whole numbers produces no gap
+        And an uncovered whole number produces a gap
+    - id: camunda-double-uses-the-number-domain
+      statement: |
+        Given a supported table uses double without a matching item definition
+        When analysis finds a gap between 8 and 9
+        Then it reports the decimal witness 8.5
+    - id: camunda-date-stays-unsupported
+      statement: |
+        Given a table has a date input or output without a matching item definition
         When analysis is requested
-        Then the report identifies the model as not analyzed
-        And it gives a reason instead of measured cells
+        Then the decision is classified as not analyzed with diagnostic DMN-E014
+        And the diagnostic identifies the source element and line
+    - id: local-type-definitions-take-precedence
+      statement: |
+        Given a table references a local item definition named integer, long, double, string, boolean, or date
+        When a case is evaluated
+        Then the value is checked against the type and domain of the item definition
     - id: the-sidecar-recovers-after-a-tool-error
       statement: |
         Given an unknown tool call is followed by a valid inspection
@@ -32,26 +158,117 @@ contract:
         Then the page header is shown
         And no model picker is shown
         And the page shows the empty state
+    - id: open-the-decision-an-address-names
+      statement: |
+        Given the DMN page address names a model followed by /-/ and a decision id the model defines
+        When the reader opens that address
+        Then that model is selected
+        And that decision is displayed
+    - id: say-where-decisions-are-maintained
+      statement: |
+        Given the dmn section declares <declaration>
+        When the reader opens the DMN page
+        Then the page head shows <line>
+      examples:
+        - name: Maintenance lines
+          columns: [declaration, line]
+          rows:
+            - ["a tool and an https url", "Maintained in followed by the tool, linked to the url"]
+            - ["maintenance in the modeler without a tool", "Maintained in the modeler"]
+            - ["maintenance with the records", "Maintained with the records"]
+            - ["no section", "no maintenance line"]
+    - id: lint-requires-an-existing-decision
+      statement: |
+        Given a business rule names a missing or unreadable model or fails to identify a unique decision
+        When model lint checks the reference
+        Then it identifies the record, model and element with the code for the failure
+    - id: lint-requires-evidence-for-a-completeness-claim
+      statement: |
+        Given a record claims completeness for a decision that is unanalyzed, has a gap, or has a conflict
+        When model lint checks the claim
+        Then it reports DMN-L004 with the failed condition, record, model and decision
+    - id: lint-preserves-previous-diagram-metadata
+      statement: |
+        Given a registry-maintained DMN file retains elements whose HEAD metadata included diagram shapes, diagram edges, or extensions
+        When model lint checks a version that drops a shape or edge or changes extension content
+        Then it reports DMN-L005 once for each affected element
+        And it accepts equivalent extension XML and removal of an element with its metadata
+    - id: lint-recalls-the-previous-decision-name
+      statement: |
+        Given the project uses a configured DMN directory and a decision referenced by a record has been removed
+        When model lint checks the reference with Git history available
+        Then it reports the name from the merge base or falls back to the name from HEAD
 verification:
   unit_tests:
+    - id: plugins/dmn/sidecar/transport/lint_test.go::TestDMNLintReferencesAndClaims
+      proves: [lint-requires-an-existing-decision, lint-requires-evidence-for-a-completeness-claim]
+    - id: plugins/dmn/sidecar/transport/lint_test.go::TestDMNLintRegistryRoundtrip
+      proves: [lint-preserves-previous-diagram-metadata]
+    - id: plugins/dmn/src/plugin.spec.tsx::opens the first readable model and keeps an unreadable one's error for when it is picked
+      proves: [an-unreadable-first-model-is-skipped-until-it-is-picked, only-tables-offer-scenario-candidates]
     - id: plugins/dmn/src/plugin.spec.tsx::opens a model, renders its table and requests concrete candidates
-      proves: [a-reader-inspects-a-table-and-its-candidates]
+      proves: [a-reader-inspects-a-table-and-its-candidates, the-first-model-and-decision-with-content-open-automatically, candidate-analysis-uses-the-configured-model-reference]
+    - id: plugins/dmn/src/plugin.spec.tsx::shows expressions, named element kinds, notes and inspection diagnostics
+      proves: [non-table-decisions-show-their-content, decision-notes-appear-with-their-decision, inspection-messages-identify-the-source-line]
+    - id: backend/server/repo_read_ext_test.go::TestDMNReadDirectory
+      proves: [model-directory-controls-which-files-are-read]
     - id: plugins/dmn/sidecar/engine/analyze_test.go::TestUnsupportedNeverPasses
       proves: [unsupported-analysis-stays-unmeasured]
+    - id: plugins/dmn/sidecar/engine/analyze_test.go::TestFEELInputNames
+      proves: [feel-names-identify-table-inputs]
+    - id: plugins/dmn/sidecar/engine/analyze_test.go::TestQualifiedInputsInEvaluationAndCases
+      proves: [qualified-inputs-accept-nested-values]
+    - id: plugins/dmn/sidecar/engine/analyze_test.go::TestInputExpressionsStayUnsupported
+      proves: [unsupported-analysis-stays-unmeasured]
+    - id: plugins/dmn/sidecar/engine/analyze_test.go::TestTableShapeDiagnostics
+      proves: [table-shape-diagnostics-identify-the-problem]
+    - id: plugins/dmn/src/plugin.spec.tsx::localizes table diagnostics in English and German
+      proves: [table-diagnostics-use-the-reader-language]
+    - id: plugins/dmn/sidecar/engine/model_test.go::TestSupportedModelNamespacesAndDiagramMetadata
+      proves: [modeler-metadata-preserves-table-analysis]
+    - id: plugins/dmn/sidecar/engine/camunda_types_test.go::TestCamundaStyleMealDecision
+      proves: [modeler-metadata-preserves-table-analysis]
+    - id: plugins/dmn/sidecar/engine/model_test.go::TestDecisionIsolationAndSourceLines
+      proves: [analysis-is-scoped-to-one-decision]
+    - id: plugins/dmn/sidecar/engine/corpus_test.go::TestCorpusDecisions
+      proves: [analysis-is-scoped-to-one-decision]
+    - id: plugins/dmn/sidecar/engine/model_test.go::TestSimpleTypesAndDefaults
+      proves: [default-outputs-cover-unmatched-inputs]
+    - id: plugins/dmn/sidecar/engine/camunda_types_test.go::TestCamundaIntegerPartitions
+      proves: [camunda-integer-columns-use-whole-numbers]
+    - id: plugins/dmn/sidecar/engine/camunda_types_test.go::TestCamundaDoubleAndDate
+      proves: [camunda-double-uses-the-number-domain, camunda-date-stays-unsupported]
+    - id: plugins/dmn/sidecar/engine/camunda_types_test.go::TestCamundaTypeNamesRespectItemDefinitions
+      proves: [local-type-definitions-take-precedence]
+    - id: plugins/dmn/sidecar/transport/service_test.go::TestDecisionDiagnosticsJSON
+      proves: [unsupported-analysis-stays-unmeasured, inspection-exposes-expression-and-notes]
     - id: plugins/dmn/sidecar/transport/service_test.go::TestFramingRecoveryAndLimits
       proves: [the-sidecar-recovers-after-a-tool-error]
     - id: plugins/dmn/src/plugin.spec.tsx::renders the shared empty state when no models exist
       proves: [no-models-use-the-empty-state]
+    - id: plugins/dmn/src/plugin.spec.tsx::opens the model and the decision an address names
+      proves: [open-the-decision-an-address-names]
+    - id: plugins/dmn/src/plugin.spec.tsx::names the tool and links where it is kept
+      proves: [say-where-decisions-are-maintained]
+    - id: plugins/dmn/src/plugin.spec.tsx::says the modeler without a tool
+      proves: [say-where-decisions-are-maintained]
+    - id: plugins/dmn/src/plugin.spec.tsx::says the records keep the models, in German too
+      proves: [say-where-decisions-are-maintained]
+    - id: plugins/dmn/src/plugin.spec.tsx::says nothing when the project does not say
+      proves: [say-where-decisions-are-maintained]
+  integration_tests:
+    - id: backend/internal/models/lint_test.go::TestModelLintUsesGitBasesAndConfiguredDirectory
+      proves: [lint-recalls-the-previous-decision-name]
 knowledge:
   prerequisite_knowledge:
     question: What setup and concepts are required?
-    answer: Place a DMN model in the rules collection and use typed inputs for scenario analysis.
+    answer: Place DMN files in the directory set by dmn.directory in .facetrc.yaml, which defaults to rules. Use typed inputs for scenario analysis.
   not_for:
     question: What does this capability not establish?
     answer: It does not establish complete DMN conformance or prove that implementation tests passed.
   discoverability:
     question: Where can a reader use it?
-    answer: Open the bundled DMN plugin and select a model from its contributed area.
+    answer: Open DMN in Atlas. The page opens the first readable model and lets you switch models and decisions.
   common_pitfalls:
     question: What can lead to misleading coverage?
     answer: Unstructured scenario prose supplies no typed inputs, and a covered rule does not prove every input combination.

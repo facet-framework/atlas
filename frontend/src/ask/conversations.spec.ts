@@ -11,6 +11,7 @@ import {
   MAX_STEPS,
   restoreConversations,
   afterRun,
+  endTurn,
   newConversation,
   INTERRUPTED,
   type Conversation,
@@ -339,5 +340,37 @@ describe("The id keeps counting across the restart", () => {
   it("names zero where none is handed out", () => {
     // The counter then starts at one, as on the surface's first call.
     expect(highestId([])).toBe(0);
+  });
+});
+
+describe("an answer's duration", () => {
+  const turn = { q: "Q", steps: [], answer: "", cites: [], running: true, note: "" };
+
+  it("is fixed once, when the turn ends, and the start is dropped", () => {
+    const ended = endTurn({ ...turn, startedAt: 1_000 }, 81_000);
+    expect(ended.ms).toBe(80_000);
+    expect(ended).not.toHaveProperty("startedAt");
+    expect(endTurn(ended, 999_000).ms).toBe(80_000);
+  });
+
+  it("is never invented for a turn without a start", () => {
+    expect(endTurn(turn, 5_000)).not.toHaveProperty("ms");
+  });
+
+  it("survives a reload; a start, a negative value and a turn cut off by the reload do not", () => {
+    const [g] = restoreConversations([
+      storedValue({
+        turns: [
+          { ...turn, running: false, ms: 80_000, startedAt: 3 },
+          { ...turn, running: false, ms: -4 },
+          { ...turn, running: true, startedAt: 3, ms: 10 },
+        ],
+      }),
+    ]);
+    expect(g.turns[0].ms).toBe(80_000);
+    expect(g.turns[0]).not.toHaveProperty("startedAt");
+    expect(g.turns[1]).not.toHaveProperty("ms");
+    expect(g.turns[2]).not.toHaveProperty("ms");
+    expect(g.turns[2]).not.toHaveProperty("startedAt");
   });
 });

@@ -1,4 +1,13 @@
-import { Icon, Button, IconButton, Finding, Meter, Skeleton, Sparkline } from "@facet-tools/ui";
+import {
+  Badge,
+  Icon,
+  Button,
+  IconButton,
+  Finding,
+  Meter,
+  Skeleton,
+  Sparkline,
+} from "@facet-tools/ui";
 
 import { useText } from "../text";
 import type { TextKey } from "../text";
@@ -176,11 +185,7 @@ function TileHead({ kind: k }: { kind: PluginKindTile | ContentKind }) {
           <Icon name={k.icon} size={18} />
         </span>
         <span className="t-c-tile__label">{k.label}</span>
-        {k.finding ? (
-          <span className={`t-badge${k.tone && k.tone !== "neutral" ? ` t-badge--${k.tone}` : ""}`}>
-            {k.finding}
-          </span>
-        ) : null}
+        {k.finding ? <Badge tone={k.tone ?? "neutral"}>{k.finding}</Badge> : null}
       </span>
       <span
         className={k.tone === "bad" ? "t-c-tile__figure t-bad" : "t-c-tile__figure"}
@@ -195,7 +200,8 @@ function TileHead({ kind: k }: { kind: PluginKindTile | ContentKind }) {
         )}
         <small>{k.unit}</small>
       </span>
-      <span className="t-c-tile__desc">{k.desc}</span>
+      {/* An unmeasured figure says how to measure it; a measured one needs no line. */}
+      {k.count == null && k.desc ? <span className="t-c-small t-muted">{k.desc}</span> : null}
     </>
   );
 }

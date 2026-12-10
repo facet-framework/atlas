@@ -15,13 +15,39 @@
     },
     {
       "ecosystem": "npm",
+      "name": "@fontsource/ibm-plex-mono",
+      "version": "5.3.0",
+      "license": "OFL-1.1",
+      "role": "bundled-browser",
+      "license_files": [
+        {
+          "path": "THIRD_PARTY_LICENSES/npm/@fontsource%2Fibm-plex-mono@5.3.0/LICENSE",
+          "sha256": "23b0a9d0c6d3f140a0b77e483c5cfa6bba574325ef5cb189ed9f2fec4884533f"
+        }
+      ]
+    },
+    {
+      "ecosystem": "npm",
+      "name": "@fontsource/ibm-plex-sans",
+      "version": "5.3.0",
+      "license": "OFL-1.1",
+      "role": "bundled-browser",
+      "license_files": [
+        {
+          "path": "THIRD_PARTY_LICENSES/npm/@fontsource%2Fibm-plex-sans@5.3.0/LICENSE",
+          "sha256": "d0283623ef57e722fd0eb688a8041589670c608ab780cd3612d06ba6f153d3fd"
+        }
+      ]
+    },
+    {
+      "ecosystem": "npm",
       "name": "@joplin/turndown-plugin-gfm",
-      "version": "1.0.68",
+      "version": "1.0.71",
       "license": "MIT",
       "role": "bundled-browser",
       "license_files": [
         {
-          "path": "THIRD_PARTY_LICENSES/npm/@joplin%2Fturndown-plugin-gfm@1.0.68/LICENSE",
+          "path": "THIRD_PARTY_LICENSES/npm/@joplin%2Fturndown-plugin-gfm@1.0.71/LICENSE",
           "sha256": "a055e3a15db4b4cbb5af381230eba085603126d7d5d8c4dae45ee85b877a9729"
         }
       ]
@@ -42,12 +68,12 @@
     {
       "ecosystem": "npm",
       "name": "i18next",
-      "version": "26.7.2",
+      "version": "27.2.11",
       "license": "MIT",
       "role": "bundled-browser",
       "license_files": [
         {
-          "path": "THIRD_PARTY_LICENSES/npm/i18next@26.7.2/LICENSE",
+          "path": "THIRD_PARTY_LICENSES/npm/i18next@27.2.11/LICENSE",
           "sha256": "1cd0a2b02a6cc40ef8ee16310d13eeffdd7b5de4a562fd3ee7c921d8eb54f60a"
         }
       ]
@@ -107,12 +133,12 @@
     {
       "ecosystem": "npm",
       "name": "turndown",
-      "version": "7.2.4",
+      "version": "7.2.5",
       "license": "MIT",
       "role": "bundled-browser",
       "license_files": [
         {
-          "path": "THIRD_PARTY_LICENSES/npm/turndown@7.2.4/LICENSE",
+          "path": "THIRD_PARTY_LICENSES/npm/turndown@7.2.5/LICENSE",
           "sha256": "a055e3a15db4b4cbb5af381230eba085603126d7d5d8c4dae45ee85b877a9729"
         }
       ]
@@ -133,21 +159,34 @@
     {
       "ecosystem": "npm",
       "name": "@facet-tools/ui",
-      "version": "0.1.0-rc.3",
+      "version": "0.1.0-rc.4",
       "license": "Apache-2.0",
       "role": "bundled-browser",
       "license_files": [
         {
-          "path": "THIRD_PARTY_LICENSES/npm/@facet-tools%2Fui@0.1.0-rc.3/LICENSE",
+          "path": "THIRD_PARTY_LICENSES/npm/@facet-tools%2Fui@0.1.0-rc.4/LICENSE",
           "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30"
         },
         {
-          "path": "THIRD_PARTY_LICENSES/npm/@facet-tools%2Fui@0.1.0-rc.3/NOTICE",
-          "sha256": "0f32c32a199e6b51f57c4fc812bb9e3691bc89653fbd6f4d6a411420f5458d15"
+          "path": "THIRD_PARTY_LICENSES/npm/@facet-tools%2Fui@0.1.0-rc.4/NOTICE",
+          "sha256": "e8cc78ae3cb03ff7a604d0dc94af4b1086e522789bbb0cb57c8b950f48dd7fea"
         },
         {
-          "path": "THIRD_PARTY_LICENSES/npm/@facet-tools%2Fui@0.1.0-rc.3/THIRD_PARTY.md",
-          "sha256": "316054600f3eeea4a4e327236c2bce1e06c02d9bb369bfd91b204178559c0bf9"
+          "path": "THIRD_PARTY_LICENSES/npm/@facet-tools%2Fui@0.1.0-rc.4/THIRD_PARTY.md",
+          "sha256": "ff98e45b7bd34284c2ef611917fb819bf464001899c0e0382a18a905717dd2eb"
+        }
+      ]
+    },
+    {
+      "ecosystem": "npm",
+      "name": "@facet-tools/design-tokens",
+      "version": "0.1.0-rc.4",
+      "license": "Apache-2.0",
+      "role": "bundled-browser",
+      "license_files": [
+        {
+          "path": "THIRD_PARTY_LICENSES/npm/@facet-tools%2Fdesign-tokens@0.1.0-rc.4/LICENSE",
+          "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30"
         }
       ]
     },
@@ -206,12 +245,12 @@
     {
       "ecosystem": "Go",
       "name": "github.com/cucumber/messages/go/v33",
-      "version": "v33.0.2",
+      "version": "v33.0.4",
       "license": "MIT",
       "role": "compiled in the backend build",
       "license_files": [
         {
-          "path": "THIRD_PARTY_LICENSES/go/github.com%2Fcucumber%2Fmessages%2Fgo%2Fv33@v33.0.2/LICENSE",
+          "path": "THIRD_PARTY_LICENSES/go/github.com%2Fcucumber%2Fmessages%2Fgo%2Fv33@v33.0.4/LICENSE",
           "sha256": "9df17a49cfe72bb0d3137dceb1c252be34bc61ba276dd2801d31036d5f5a51ce"
         }
       ]
@@ -219,12 +258,12 @@
     {
       "ecosystem": "Go",
       "name": "github.com/dlclark/regexp2",
-      "version": "v1.11.0",
+      "version": "v1.12.0",
       "license": "MIT",
       "role": "compiled in the backend build",
       "license_files": [
         {
-          "path": "THIRD_PARTY_LICENSES/go/github.com%2Fdlclark%2Fregexp2@v1.11.0/LICENSE",
+          "path": "THIRD_PARTY_LICENSES/go/github.com%2Fdlclark%2Fregexp2@v1.12.0/LICENSE",
           "sha256": "9be5d04bb4d706914d5bf943710da4afeb42048f7c529902fb57c82762a991a9"
         }
       ]
@@ -245,12 +284,12 @@
     {
       "ecosystem": "Go",
       "name": "github.com/golang-jwt/jwt/v5",
-      "version": "v5.3.1",
+      "version": "v5.4.0",
       "license": "MIT",
       "role": "compiled in the backend build",
       "license_files": [
         {
-          "path": "THIRD_PARTY_LICENSES/go/github.com%2Fgolang-jwt%2Fjwt%2Fv5@v5.3.1/LICENSE",
+          "path": "THIRD_PARTY_LICENSES/go/github.com%2Fgolang-jwt%2Fjwt%2Fv5@v5.4.0/LICENSE",
           "sha256": "fe26ca41577b9b2b4448050a24b25e5753af66b5d5945d5d36094e7790bfcb2f"
         }
       ]
@@ -271,12 +310,12 @@
     {
       "ecosystem": "Go",
       "name": "github.com/modelcontextprotocol/go-sdk",
-      "version": "v1.8.0",
+      "version": "v1.9.0",
       "license": "Apache-2.0",
       "role": "compiled in the backend build",
       "license_files": [
         {
-          "path": "THIRD_PARTY_LICENSES/go/github.com%2Fmodelcontextprotocol%2Fgo-sdk@v1.8.0/LICENSE",
+          "path": "THIRD_PARTY_LICENSES/go/github.com%2Fmodelcontextprotocol%2Fgo-sdk@v1.9.0/LICENSE",
           "sha256": "af679003d933f045393a6a029f43da113f9ae364eac651d9ae268392985580f5"
         }
       ]
@@ -284,12 +323,12 @@
     {
       "ecosystem": "Go",
       "name": "github.com/santhosh-tekuri/jsonschema/v6",
-      "version": "v6.0.2",
+      "version": "v6.0.3",
       "license": "Apache-2.0",
       "role": "compiled in the backend build",
       "license_files": [
         {
-          "path": "THIRD_PARTY_LICENSES/go/github.com%2Fsanthosh-tekuri%2Fjsonschema%2Fv6@v6.0.2/LICENSE",
+          "path": "THIRD_PARTY_LICENSES/go/github.com%2Fsanthosh-tekuri%2Fjsonschema%2Fv6@v6.0.3/LICENSE",
           "sha256": "c8858a5a76440bbca484e134cf7df46385d090dd18b2c58e650f939258802e5b"
         }
       ]
@@ -470,16 +509,16 @@
     {
       "ecosystem": "Go",
       "name": "golang.org/x/mod",
-      "version": "v0.42.0",
+      "version": "v0.43.0",
       "license": "BSD-3-Clause",
       "role": "compiled in the backend build",
       "license_files": [
         {
-          "path": "THIRD_PARTY_LICENSES/go/golang.org%2Fx%2Fmod@v0.42.0/LICENSE",
+          "path": "THIRD_PARTY_LICENSES/go/golang.org%2Fx%2Fmod@v0.43.0/LICENSE",
           "sha256": "911f8f5782931320f5b8d1160a76365b83aea6447ee6c04fa6d5591467db9dad"
         },
         {
-          "path": "THIRD_PARTY_LICENSES/go/golang.org%2Fx%2Fmod@v0.42.0/PATENTS",
+          "path": "THIRD_PARTY_LICENSES/go/golang.org%2Fx%2Fmod@v0.43.0/PATENTS",
           "sha256": "96f408bfae65bf137fc2525d3ecb030271c50c1e90799f87abf8846d8dd505cc"
         }
       ]
@@ -526,16 +565,16 @@
     {
       "ecosystem": "Go",
       "name": "github.com/facet-framework/core",
-      "version": "v0.1.0-rc.6",
+      "version": "v0.1.0-rc.8",
       "license": "Apache-2.0",
       "role": "compiled in the backend build",
       "license_files": [
         {
-          "path": "THIRD_PARTY_LICENSES/go/github.com%2Ffacet-framework%2Fcore@v0.1.0-rc.6/NOTICE",
-          "sha256": "b0ef2c6d06db3dfe0467aae571247b1c58a521fb387b68a119002916da6eb493"
+          "path": "THIRD_PARTY_LICENSES/go/github.com%2Ffacet-framework%2Fcore@v0.1.0-rc.8/NOTICE",
+          "sha256": "e7b3de7e70619bfb8093b8ad4fb92879fbf6c116d324c76f4f4eb6c4f73fd3c1"
         },
         {
-          "path": "THIRD_PARTY_LICENSES/go/github.com%2Ffacet-framework%2Fcore@v0.1.0-rc.6/LICENSE",
+          "path": "THIRD_PARTY_LICENSES/go/github.com%2Ffacet-framework%2Fcore@v0.1.0-rc.8/LICENSE",
           "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30"
         }
       ]
@@ -590,19 +629,6 @@
       ]
     },
     {
-      "ecosystem": "Plugin",
-      "name": "DMN",
-      "version": "0.1.0-rc.2",
-      "license": "Apache-2.0",
-      "role": "bundled plugin and sidecar",
-      "license_files": [
-        {
-          "path": "THIRD_PARTY_LICENSES/plugins/dmn/LICENSE",
-          "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30"
-        }
-      ]
-    },
-    {
       "ecosystem": "Go",
       "name": "github.com/JohannesKaufmann/dom",
       "version": "v0.3.1",
@@ -644,13 +670,125 @@
     {
       "ecosystem": "Go",
       "name": "mvdan.cc/sh/v3",
-      "version": "v3.12.0",
+      "version": "v3.15.0",
       "license": "BSD-3-Clause",
       "role": "compiled in the backend build",
       "license_files": [
         {
-          "path": "THIRD_PARTY_LICENSES/go/mvdan.cc%2Fsh%2Fv3@v3.12.0/LICENSE",
+          "path": "THIRD_PARTY_LICENSES/go/mvdan.cc%2Fsh%2Fv3@v3.15.0/LICENSE",
           "sha256": "ce63850f77649f00d1394045e2794ffb09a5596beabac51c9548edd958845d7c"
+        }
+      ]
+    },
+    {
+      "ecosystem": "npm",
+      "name": "yaml",
+      "version": "2.9.0",
+      "license": "ISC",
+      "role": "bundled-browser-extension",
+      "license_files": [
+        {
+          "path": "THIRD_PARTY_LICENSES/npm/yaml@2.9.0/LICENSE",
+          "sha256": "5bba27375d93e9119f76c1015f7672cf9ad5f70952296e0842fb2243d6376869"
+        }
+      ]
+    },
+    {
+      "ecosystem": "npm",
+      "name": "esbuild",
+      "version": "0.28.2",
+      "license": "MIT",
+      "role": "browser-extension build tool",
+      "license_files": [
+        {
+          "path": "THIRD_PARTY_LICENSES/npm/esbuild@0.28.2/LICENSE",
+          "sha256": "b40ec5baec7bb34fa5b1c09521fa3cd52d5fad7adafed74932a2010d3612a681"
+        }
+      ]
+    },
+    {
+      "ecosystem": "npm",
+      "name": "@primer/css",
+      "version": "22.3.3",
+      "license": "MIT",
+      "role": "bundled-browser settings styles",
+      "license_files": [
+        {
+          "path": "THIRD_PARTY_LICENSES/npm/@primer%2Fcss@22.3.3/LICENSE",
+          "sha256": "e2719fc6fd67f6d25fea6cc263509bc517460a554248a8b87426e06e51ea4984"
+        }
+      ]
+    },
+    {
+      "ecosystem": "npm",
+      "name": "@primer/primitives",
+      "version": "11.10.0",
+      "license": "MIT",
+      "role": "bundled-browser Primer design tokens",
+      "license_files": [
+        {
+          "path": "THIRD_PARTY_LICENSES/npm/@primer%2Fprimitives@11.10.0/LICENSE",
+          "sha256": "e63582a78dddebe610b6cb59f0e7f5f761c1bb6a1c9551443beddc64fe525c3a"
+        }
+      ]
+    }
+  ],
+  "test_fixtures": [
+    {
+      "name": "camunda/camunda-modeler",
+      "version": "9d37286ef346cb96f1f1448367bbad5360f914d5",
+      "license": "MIT",
+      "role": "DMN test fixtures",
+      "license_files": [
+        {
+          "path": "THIRD_PARTY_LICENSES/test-fixtures/camunda-modeler/LICENSE",
+          "sha256": "b1bcf8ed1635b771ab1fe2569c76200bdc4a4130088811714ae32a23e5aaf7ba"
+        }
+      ],
+      "files": [
+        {
+          "path": "plugins/dmn/sidecar/engine/testdata/corpus/camunda-modeler/diagram.dmn",
+          "upstream_path": "client/test/bpmn-io-modelers/dmn/diagram.dmn",
+          "source_url": "https://github.com/camunda/camunda-modeler/blob/9d37286ef346cb96f1f1448367bbad5360f914d5/client/test/bpmn-io-modelers/dmn/diagram.dmn"
+        },
+        {
+          "path": "plugins/dmn/sidecar/engine/testdata/corpus/camunda-modeler/invoice.dmn",
+          "upstream_path": "test/e2e/fixtures/deploy/invoice.dmn",
+          "source_url": "https://github.com/camunda/camunda-modeler/blob/9d37286ef346cb96f1f1448367bbad5360f914d5/test/e2e/fixtures/deploy/invoice.dmn"
+        },
+        {
+          "path": "plugins/dmn/sidecar/engine/testdata/corpus/camunda-modeler/decision-table-rows.dmn",
+          "upstream_path": "test/e2e/fixtures/decision-table-rows.dmn",
+          "source_url": "https://github.com/camunda/camunda-modeler/blob/9d37286ef346cb96f1f1448367bbad5360f914d5/test/e2e/fixtures/decision-table-rows.dmn"
+        }
+      ]
+    },
+    {
+      "name": "dmn-tck/tck",
+      "version": "22f109c37cb55d5ac9bc84feaa1bb51b156f76ba",
+      "license": "Apache-2.0",
+      "role": "DMN test fixtures",
+      "license_files": [
+        {
+          "path": "plugins/dmn/sidecar/engine/testdata/corpus/tck/LICENSE-ASL-2.0.txt",
+          "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30"
+        }
+      ],
+      "files": [
+        {
+          "path": "plugins/dmn/sidecar/engine/testdata/corpus/tck/0017-tableTests.dmn",
+          "upstream_path": "TestCases/compliance-level-3/0017-tableTests/0017-tableTests.dmn",
+          "source_url": "https://github.com/dmn-tck/tck/blob/22f109c37cb55d5ac9bc84feaa1bb51b156f76ba/TestCases/compliance-level-3/0017-tableTests/0017-tableTests.dmn"
+        },
+        {
+          "path": "plugins/dmn/sidecar/engine/testdata/corpus/tck/0008-listGen.dmn",
+          "upstream_path": "TestCases/compliance-level-3/0008-listGen/0008-listGen.dmn",
+          "source_url": "https://github.com/dmn-tck/tck/blob/22f109c37cb55d5ac9bc84feaa1bb51b156f76ba/TestCases/compliance-level-3/0008-listGen/0008-listGen.dmn"
+        },
+        {
+          "path": "plugins/dmn/sidecar/engine/testdata/corpus/tck/0108-first-hitpolicy.dmn",
+          "upstream_path": "TestCases/compliance-level-2/0108-first-hitpolicy/0108-first-hitpolicy.dmn",
+          "source_url": "https://github.com/dmn-tck/tck/blob/22f109c37cb55d5ac9bc84feaa1bb51b156f76ba/TestCases/compliance-level-2/0108-first-hitpolicy/0108-first-hitpolicy.dmn"
         }
       ]
     }

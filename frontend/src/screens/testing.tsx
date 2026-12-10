@@ -4,7 +4,7 @@
  * every other spec alone. English is the default; German is asked for where a
  * spec proves the German rendering still holds. */
 
-import { render, type RenderOptions, type RenderResult } from "@testing-library/react";
+import { render, within, type RenderOptions, type RenderResult } from "@testing-library/react";
 import type { ReactElement, ReactNode } from "react";
 import { I18nextProvider } from "react-i18next";
 
@@ -47,4 +47,23 @@ export function renderInEnglish(
   options?: Omit<RenderOptions, "wrapper">,
 ): RenderResult {
   return render(ui, { ...options, wrapper: English });
+}
+
+/** Chooses an option of a facet-ui `Select` the way a reader does: a press on the
+ * combobox opens its list, a press on the option chooses it. The option is found
+ * by its label, since the designed list carries no option values. */
+export async function chooseOption(
+  user: { click: (element: Element) => Promise<void> },
+  combobox: HTMLElement,
+  label: string | RegExp,
+): Promise<void> {
+  await user.click(combobox);
+  const list = document.getElementById(combobox.getAttribute("aria-controls") ?? "");
+  if (!list) throw new Error("the combobox names no list in aria-controls");
+  await user.click(within(list).getByRole("option", { name: label }));
+}
+
+/** The label a facet-ui `Select` shows for its chosen option, as the reader sees it. */
+export function chosenLabel(combobox: HTMLElement): string {
+  return combobox.querySelector(".t-select__label")?.textContent ?? "";
 }

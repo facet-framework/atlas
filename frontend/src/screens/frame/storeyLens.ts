@@ -18,14 +18,14 @@ export function storeyLensOptions(t: FacetText["t"]) {
 }
 
 export const STOREY_COLOURS = [
-  "--t-storey-fixes-zero",
-  "--t-storey-fixes-low",
-  "--t-storey-fixes-medium",
-  "--t-storey-fixes-high",
-  "--t-storey-fixes-peak",
-  "--t-storey-deviations-none",
-  "--t-storey-deviations-present",
-  "--t-storey-unmeasured",
+  "--atlas-storey-fixes-zero",
+  "--atlas-storey-fixes-low",
+  "--atlas-storey-fixes-medium",
+  "--atlas-storey-fixes-high",
+  "--atlas-storey-fixes-peak",
+  "--atlas-storey-deviations-none",
+  "--atlas-storey-deviations-present",
+  "--atlas-storey-unmeasured",
 ] as const;
 
 export const UNMEASURED_COLOUR = STOREY_COLOURS.length - 1;
@@ -39,7 +39,12 @@ export function storeyCount(feature: FeatureView, lens: CountLens): number | nul
 // @facet: registry/coverage/product-city
 // @facet-role: related
 export function storeyColour(feature: FeatureView, lens: CountLens): number {
-  const count = storeyCount(feature, lens);
+  return countColour(storeyCount(feature, lens), lens);
+}
+
+/** The storey colour of a count in a lens: its band of `FIX_STEPS` for bug
+ * fixes, none or present for deviations, not measured without a count. */
+export function countColour(count: number | null, lens: CountLens): number {
   if (count == null) return UNMEASURED_COLOUR;
   if (lens === "deviations") return count > 0 ? 6 : 5;
   return FIX_STEPS.filter((min) => count >= min).length;
@@ -64,5 +69,5 @@ export function storeyTotalText(text: FacetText, lens: CountLens, count: number)
 
 export function storeyLabel(feature: FeatureView, lens: CountLens, text: FacetText): string {
   const count = storeyCount(feature, lens);
-  return `${feature.id}: ${count == null ? text.t(NOT_MEASURED) : storeyTotalText(text, lens, count)}`;
+  return `${feature.label ?? feature.id}: ${count == null ? text.t(NOT_MEASURED) : storeyTotalText(text, lens, count)}`;
 }

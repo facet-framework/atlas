@@ -214,6 +214,7 @@ function mapDiagram(doc: BpmnDocument, d: Diagram): MappedDiagram {
       markers: s.markers,
       collection: s.collection,
       labelBox: labelBox(s.label),
+      decision: s.decision,
     });
   });
   const edges = d.edges.map((e) => mapEdge(d.shapes, e));
@@ -305,11 +306,14 @@ const NO_DIAGRAM: views.ProcessDiagram = {
 };
 
 /** The gallery card of a file. The first diagram is the thumbnail. The sidecar
- * and the host give neither a modification time nor a link from a process to
- * records, so `updatedAt` is unmeasured and `records` is 0: the model has no
- * process-to-record relation to count. */
+ * and the host give no modification time, so `updatedAt` is unmeasured.
+ * `records` counts the distinct records that link an element drawn in this
+ * file; a link to an element the file does not draw is no link. */
 
-export function summarize(p: MappedProcess): views.ProcessSummary {
+export function summarize(
+  p: MappedProcess,
+  links: ElementLinks = {},
+): views.ProcessSummary {
   const first = p.diagrams[0];
   return {
     file: p.file,
@@ -318,10 +322,143 @@ export function summarize(p: MappedProcess): views.ProcessSummary {
     edges: p.diagrams.reduce((n, d) => n + d.metrics.flows, 0),
     lanes: p.diagrams.reduce((n, d) => n + d.metrics.lanes, 0),
     warnings: p.warnings.length,
-    // The model carries no link from a process to its records: unmeasured, not zero.
-    records: null,
+    records: linkedRecords(p, links).length,
     updatedAt: UNMEASURED,
     thumb: first?.diagram ?? NO_DIAGRAM,
+  };
+}
+
+/** Records and processes ------------------------------------------------------------------- */
+
+/** A record as the plugin reads it from the host's corpus. */
+export type ProcessRecord = {
+  id: string;
+  summary: string;
+  doc: Record<string, unknown>;
+};
+
+/** One `contract.processes[]` entry, seen from the element it names. */
+export type ProcessLink = {
+  record: string;
+  summary: string;
+  /** The entry's own id within the record. */
+  entry: string;
+  /** What the step has to hold, in the record's words; empty when it says nothing. */
+  states: string;
+};
+
+/** Links per element id of one process file. */
+export type ElementLinks = Record<string, ProcessLink[]>;
+
+/** Links per model path (as the record writes it: from the repository root), then per element. */
+export type ProcessIndex = Record<string, ElementLinks>;
+
+const isObject = (v: unknown): v is Record<string, unknown> =>
+  typeof v === "object" && v !== null && !Array.isArray(v);
+const text = (v: unknown) => (typeof v === "string" ? v.trim() : "");
+const normalPath = (p: string) => p.replace(/^\.\//, "").replace(/\/+$/, "");
+
+/** The reverse index from records to process elements: every
+ * `contract.processes[]` entry that names a model and an element, in record
+ * order. An entry missing either names no step and is left out. */
+
+// @facet: customization/documents/processes
+// @facet-role: related
+export function processIndex(records: ProcessRecord[]): ProcessIndex {
+  const index: ProcessIndex = {};
+  for (const rec of records) {
+    const contract = rec.doc.contract;
+    if (!isObject(contract) || !Array.isArray(contract.processes)) continue;
+    for (const entry of contract.processes as unknown[]) {
+      if (!isObject(entry)) continue;
+      const model = normalPath(text(entry.model));
+      const element = text(entry.element);
+      if (!model || !element) continue;
+      const byElement = (index[model] ??= {});
+      const links = (byElement[element] ??= []);
+      if (links.some((l) => l.record === rec.id && l.entry === text(entry.id)))
+        continue;
+      links.push({
+        record: rec.id,
+        summary: rec.summary,
+        entry: text(entry.id),
+        states: text(entry.states),
+      });
+    }
+  }
+  return index;
+}
+
+/** A listed file's path from the repository root: the listing's directory and
+ * the file's name in it. Without a directory the name already is that path. */
+export function modelPath(dir: string | undefined, file: string): string {
+  const d = normalPath(dir ?? "");
+  return d ? `${d}/${normalPath(file)}` : normalPath(file);
+}
+
+/** The links into one listed file. */
+export function linksFor(
+  index: ProcessIndex,
+  dir: string | undefined,
+  file: string,
+): ElementLinks {
+  return index[modelPath(dir, file)] ?? {};
+}
+
+/** The distinct records linking an element drawn in this file, in first-seen order. */
+export function linkedRecords(p: MappedProcess, links: ElementLinks): string[] {
+  const drawn = new Set(
+    p.diagrams.flatMap((d) => d.diagram.shapes.map((s) => s.id)),
+  );
+  const seen = new Set<string>();
+  for (const [element, list] of Object.entries(links)) {
+    if (!drawn.has(element)) continue;
+    for (const l of list) seen.add(l.record);
+  }
+  return [...seen];
+}
+
+/** Decisions ------------------------------------------------------------------------------- */
+
+/** Where each DMN decision id is defined: the model's path within the DMN listing. */
+export type DecisionIndex = Record<string, string>;
+
+/** The ids of the decisions a DMN model defines, read from its XML. A text
+ * that is not DMN defines none. The first model defining an id keeps it. */
+export function decisionIds(xml: string): string[] {
+  const doc = new globalThis.DOMParser().parseFromString(
+    xml,
+    "application/xml",
+  );
+  const root = doc.documentElement;
+  if (!root || root.localName !== "definitions") return [];
+  return Array.from(root.children)
+    .filter(
+      (n) => n.localName === "decision" && n.namespaceURI === root.namespaceURI,
+    )
+    .map((n) => n.getAttribute("id") ?? "")
+    .filter(Boolean);
+}
+
+/** Where a decision is maintained, as the model plugins are told. */
+export type Maintenance = {
+  maintained_by: "modeler" | "registry";
+  tool?: string;
+  url?: string;
+};
+
+/** The listing's maintenance answer, or `null` when it carries none it can use. */
+export function maintenanceOf(listed: unknown): Maintenance | null {
+  const m = isObject(listed) ? listed.maintenance : undefined;
+  if (!isObject(m)) return null;
+  if (m.maintained_by !== "modeler" && m.maintained_by !== "registry")
+    return null;
+  const tool = text(m.tool);
+  const url = text(m.url);
+  return {
+    maintained_by: m.maintained_by,
+    ...(tool ? { tool } : {}),
+    ...(/^https:\/\//.test(url) ? { url } : {}),
   };
 }
 

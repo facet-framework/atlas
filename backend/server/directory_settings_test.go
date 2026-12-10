@@ -181,6 +181,22 @@ func TestDirectorySettingsReportsAnAbsentKey(t *testing.T) {
 	}
 }
 
+func TestDMNDirectorySettings(t *testing.T) {
+	_, _, call := directorySettingsRepo(t, "dmn:\n  maintained_by: registry\n")
+	code, out := call(`{"kind":"dmn"}`)
+	if code != 200 || out["directory"] != "rules" || out["line"] != float64(0) || out["key"] != "dmn.directory" {
+		t.Fatalf("absent DMN directory: %d %v", code, out)
+	}
+	code, out = call(`{"kind":"dmn","directory":"models/decisions","mode":"checkout"}`)
+	if code != 200 || out["dirty"] != true {
+		t.Fatalf("update DMN directory: %d %v", code, out)
+	}
+	code, out = call(`{"kind":"dmn"}`)
+	if code != 200 || out["directory"] != "models/decisions" || out["line"] != float64(3) {
+		t.Fatalf("configured DMN directory: %d %v", code, out)
+	}
+}
+
 // The BPMN kind takes the worktree path too — TestDirectorySettings drives
 // worktree mode with kind adr only, and the kind decides the branch name and
 // the key that is written.

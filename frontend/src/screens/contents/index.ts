@@ -20,3 +20,4 @@ export * from "./Code";
 export * from "./Glossary";
 export * from "./Findings";
 export * from "./Settings";
+export * from "./FileImpact";

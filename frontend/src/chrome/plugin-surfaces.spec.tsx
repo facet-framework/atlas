@@ -11,7 +11,7 @@ const top = {
   canBack: false,
   canForward: false,
   roleName: "Developer",
-  theme: { label: "Dark", icon: "moon" as const },
+  mode: "light" as const,
 };
 
 describe("plugin surfaces", () => {

@@ -1,19 +1,22 @@
+import type { HostLoadStatus } from "../model/live";
+import { WorkspaceSwitcher, useWorkspaceControls } from "@/reader/global-workspaces";
 const ATLAS_NAME = "FACET Atlas";
-const PALETTE_SHORTCUT = "K";
-import { useRef, type ReactNode } from "react";
+const PALETTE_KEY = "K";
+/** Ctrl K, and Cmd K on a Mac, in the form of `aria-keyshortcuts`. */
+const PALETTE_SHORTCUT = "Control+K Meta+K";
+import { useLayoutEffect, useRef, type ReactNode, type RefObject } from "react";
 import { useText, type FacetText } from "../component-text/TextProvider";
 import {
   AppBar,
   Button,
   HistoryNav,
   HistoryMenu as UiHistoryMenu,
-  IconButton,
-  MenuFocusContext,
+  MenuButton,
   MobileTabBar as UiMobileTabBar,
   MoreSheet as UiMoreSheet,
   NavBar as UiNavBar,
-  useMenuKeyboard,
-  useMenuTrigger,
+  type AppBarModeSwitch,
+  type ColorMode,
   type IconName,
   type TabBarItem,
   type NavItem as UiNavItem,
@@ -88,7 +91,7 @@ export function Logo({ size = 20, drift, label, tone = "signal" }: LogoProps) {
         width={MARK.block}
         height={MARK.height}
         style={{
-          fill: resting ? "var(--t-faint)" : "var(--t-ink)",
+          fill: resting ? "var(--t-fg-faint)" : "var(--t-fg-default)",
           transform: `translateY(${top}px)`,
         }}
       />
@@ -98,7 +101,7 @@ export function Logo({ size = 20, drift, label, tone = "signal" }: LogoProps) {
         width={MARK.block}
         height={MARK.height}
         style={{
-          fill: resting ? "var(--t-faint)" : `var(--t-${tone})`,
+          fill: resting ? "var(--t-fg-faint)" : `var(--t-intent-${tone})`,
           transform: `translateY(${top + offset}px)`,
         }}
       />
@@ -164,7 +167,7 @@ export function HistoryMenu({ entries, filter = "", onFilter, onPick, onClear }:
       }))}
       scope={t("shell.history.scope")}
       filter={filter}
-      onFilter={onFilter}
+      onFilterChange={onFilter}
       onPick={onPick}
       onClear={onClear}
     />
@@ -192,15 +195,17 @@ export type TopBarProps = {
   history?: HistoryMenuProps;
   stats?: TopBarStats;
   roleName: string;
-  roleOpen?: boolean;
-  roleMenu?: ReactNode;
-  theme: { label: string; icon: IconName };
+  /** The reader roles the bar's role menu offers, with the current one checked. */
+  roles?: RoleOption[];
+  currentRole?: string;
+  /** The mode on screen; the bar's switch between dark and light shows and changes it. */
+  mode: ColorMode;
   onBack?: () => void;
   onForward?: () => void;
   onHistory?: () => void;
   onCommand?: () => void;
-  onRole?: () => void;
-  onTheme?: () => void;
+  onRole?: (key: string) => void;
+  onMode?: (mode: ColorMode) => void;
   onSettings?: () => void;
   /** A settings page the reader has not opened yet: the gear carries a dot. */
   settingsFresh?: boolean;
@@ -222,15 +227,15 @@ export function TopBar({
   history,
   stats,
   roleName,
-  roleOpen,
-  roleMenu,
-  theme,
+  roles,
+  currentRole,
+  mode,
   onBack,
   onForward,
   onHistory,
   onCommand,
   onRole,
-  onTheme,
+  onMode,
   onSettings,
   settingsFresh,
   onHome,
@@ -240,28 +245,35 @@ export function TopBar({
 }: TopBarProps) {
   const { t } = useText();
   const share = !stats ? undefined : stats.drift == null ? null : stats.driftShare;
-  const roleKeys = useMenuTrigger(!!roleOpen && !!roleMenu, onRole);
+  const workspaces = useWorkspaceControls();
   return (
     <AppBar
       compact={compact}
       onMenu={onMenu}
       lead={
-        <HistoryNav
-          canBack={canBack}
-          canForward={canForward}
-          onBack={onBack}
-          onForward={onForward}
-          compact={compact}
-          history={
-            onHistory || history
-              ? {
-                  open: !!historyOpen,
-                  onToggle: () => onHistory?.(),
-                  menu: history ? <HistoryMenu {...history} /> : null,
-                }
-              : undefined
-          }
-        />
+        // The wrapper has no box of its own; it names the record the buttons
+        // inside implement, for the FACET Inspect overlay.
+        <span
+          data-facet-ref="workspace/navigation/history#skip-filter-changes"
+          style={{ display: "contents" }}
+        >
+          <HistoryNav
+            canBack={canBack}
+            canForward={canForward}
+            onBack={onBack}
+            onForward={onForward}
+            compact={compact}
+            history={
+              onHistory || history
+                ? {
+                    open: !!historyOpen,
+                    onToggle: () => onHistory?.(),
+                    menu: history ? <HistoryMenu {...history} /> : null,
+                  }
+                : undefined
+            }
+          />
+        </span>
       }
       brand={
         <span
@@ -275,6 +287,7 @@ export function TopBar({
       }
       onHome={onHome}
       homeLabel={t("shell.top.home")}
+      title={workspaces ? <WorkspaceSwitcher /> : undefined}
       stats={
         stats
           ? [
@@ -300,12 +313,15 @@ export function TopBar({
       command={
         onCommand
           ? {
-              label: t(compact ? "shell.top.goTo" : "shell.top.command"),
+              label: t("shell.top.command"),
               onOpen: onCommand,
-              keys: [t("shell.top.ctrl"), PALETTE_SHORTCUT],
+              keys: [t("shell.top.ctrl"), PALETTE_KEY],
+              shortcut: PALETTE_SHORTCUT,
             }
           : undefined
       }
+      modeSwitch={onMode ? modeSwitch(mode, onMode) : undefined}
+      settings={onSettings ? { onOpen: onSettings, fresh: settingsFresh } : undefined}
       actions={
         <>
           {actions ? (
@@ -313,99 +329,52 @@ export function TopBar({
               {actions}
             </div>
           ) : null}
-          <div style={{ position: "relative" }}>
-            <Button
+          {roles?.length ? (
+            <MenuButton
               size="small"
+              variant="quiet"
               icon="person"
-              iconAfter="chevronDown"
-              aria-haspopup="menu"
-              aria-expanded={roleOpen}
-              onClick={roleKeys.onClick}
-              onKeyDown={roleKeys.onKeyDown}
+              align="end"
+              menuLabel={t("shell.role.label")}
+              data-facet-ref="registry/perspectives/reader-role#reader-role"
+              groups={[
+                {
+                  label: t("shell.role.who"),
+                  select: "single",
+                  items: roles.map((r) => ({
+                    key: r.key,
+                    label: r.name,
+                    sub: r.purpose,
+                    checked: r.key === currentRole,
+                    onSelect: () => onRole?.(r.key),
+                  })),
+                },
+              ]}
             >
               {roleName}
-            </Button>
-            {roleOpen ? (
-              <MenuFocusContext.Provider value={roleKeys.focus}>
-                {roleMenu}
-              </MenuFocusContext.Provider>
-            ) : null}
-          </div>
-          <IconButton icon={theme.icon} label={theme.label} onClick={onTheme} />
-          <SettingsDoor fresh={settingsFresh} onSettings={onSettings} />
+            </MenuButton>
+          ) : null}
         </>
       }
     />
   );
 }
 
-/** The gear, with a dot while a settings page waits unopened. */
-function SettingsDoor({ fresh, onSettings }: { fresh?: boolean; onSettings?: () => void }) {
-  const { t } = useText();
-  const button = (
-    <IconButton icon="settings" label={t("shell.top.settings")} onClick={onSettings} />
-  );
-  if (!fresh) return button;
-  return (
-    <span className="t-d-glow-anchor">
-      {button}
-      <span
-        className="t-d-glow"
-        role="img"
-        aria-label={t("shell.top.settingsNew")}
-        data-testid="settings-fresh"
-      />
-    </span>
-  );
+/** The bar's mode switch. It names the record it implements for the FACET
+ * Inspect overlay: the bar spreads these props onto the switch, though its
+ * type lists only the mode props. */
+function modeSwitch(mode: ColorMode, onMode: (mode: ColorMode) => void): AppBarModeSwitch {
+  const props = {
+    mode,
+    onModeChange: onMode,
+    "data-facet-ref": "customization/themes/theme-switch#toggle-to-dark",
+  };
+  return props;
 }
 
 /* Role menu ------------------------------------------------------------------ */
 
 export type RoleOption = { key: string; name: string; purpose: string };
-
-export function RoleMenu({
-  roles,
-  current,
-  onPick,
-}: {
-  roles: RoleOption[];
-  current: string;
-  onPick?: (key: string) => void;
-}) {
-  const { t } = useText();
-  const ref = useRef<HTMLDivElement>(null);
-  const onKeyDown = useMenuKeyboard(ref);
-  return (
-    <div
-      ref={ref}
-      className="t-popover t-float"
-      role="menu"
-      aria-label={t("shell.role.label")}
-      style={{ top: "calc(100% + 8px)", right: 0, width: 380 }}
-      tabIndex={-1}
-      onKeyDown={onKeyDown}
-    >
-      <div className="t-menu-label">{t("shell.role.who")}</div>
-      {roles.map((r) => (
-        <button
-          key={r.key}
-          type="button"
-          role="menuitemradio"
-          aria-checked={r.key === current}
-          className="t-menu-item"
-          onClick={() => onPick?.(r.key)}
-        >
-          <span className="t-stack" style={{ gap: 2 }}>
-            <span>{r.name}</span>
-            <span className="t-muted" style={{ fontSize: 12, lineHeight: 1.4 }}>
-              {r.purpose}
-            </span>
-          </span>
-        </button>
-      ))}
-    </div>
-  );
-}
 
 /* Navigation --------------------------------------------------------------------- */
 
@@ -451,7 +420,29 @@ export function MobileTabBar({
   onPick?: (key: string) => void;
 }) {
   const { t } = useText();
-  return <UiMobileTabBar label={t("shell.nav.label")} items={items} onPick={onPick} />;
+  const bar = useRef<HTMLElement>(null);
+  useTabBarHeight(bar);
+  return <UiMobileTabBar ref={bar} label={t("shell.nav.label")} items={items} onPick={onPick} />;
+}
+
+/** The tab bar's drawn height as `--atlas-tabbar-height` on the root, so what
+ * sits above the bar on a phone (toasts, footers, the full-height plugin
+ * views) keeps clear of it. facet-ui measures only the head of the shell. */
+function useTabBarHeight(bar: RefObject<HTMLElement | null>) {
+  useLayoutEffect(() => {
+    const el = bar.current;
+    const root = document.documentElement;
+    if (!el) return;
+    const write = () =>
+      root.style.setProperty("--atlas-tabbar-height", `${el.getBoundingClientRect().height}px`);
+    write();
+    const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(write);
+    observer?.observe(el);
+    return () => {
+      observer?.disconnect();
+      root.style.removeProperty("--atlas-tabbar-height");
+    };
+  }, [bar]);
 }
 
 /**
@@ -464,10 +455,10 @@ export function MoreSheet({
   roleName,
   roles,
   currentRole,
-  theme,
+  mode,
   onPick,
   onRole,
-  onTheme,
+  onMode,
   onSettings,
   settingsFresh,
   onClose,
@@ -480,10 +471,10 @@ export function MoreSheet({
   roleName: string;
   roles?: RoleOption[];
   currentRole?: string;
-  theme?: { label: string; icon: IconName };
+  mode?: ColorMode;
   onPick?: (key: string) => void;
   onRole?: (key: string) => void;
-  onTheme?: () => void;
+  onMode?: (mode: ColorMode) => void;
   onSettings?: () => void;
   /** A settings page the reader has not opened yet: the settings button carries a dot. */
   settingsFresh?: boolean;
@@ -497,7 +488,9 @@ export function MoreSheet({
       meta={t("shell.more.role", { name: roleName })}
       items={navItems(items, t("shell.nav.plugin"))}
       onPick={onPick}
-      onClose={onClose}
+      onOpenChange={(next) => {
+        if (!next) onClose?.();
+      }}
       choice={
         roles
           ? {
@@ -515,33 +508,8 @@ export function MoreSheet({
           </div>
         ) : undefined
       }
-      footer={
-        onSettings || onTheme ? (
-          <div className="t-row" style={{ width: "100%" }}>
-            {theme && onTheme ? (
-              <Button icon={theme.icon} onClick={onTheme}>
-                {theme.label}
-              </Button>
-            ) : null}
-            <span className="t-spacer" />
-            {onSettings ? (
-              <span className="t-d-glow-anchor">
-                <Button icon="settings" onClick={onSettings}>
-                  {t("shell.top.settings")}
-                </Button>
-                {settingsFresh ? (
-                  <span
-                    className="t-d-glow"
-                    role="img"
-                    aria-label={t("shell.top.settingsNew")}
-                    data-testid="more-settings-fresh"
-                  />
-                ) : null}
-              </span>
-            ) : null}
-          </div>
-        ) : undefined
-      }
+      modeSwitch={mode && onMode ? modeSwitch(mode, onMode) : undefined}
+      settings={onSettings ? { onOpen: onSettings, fresh: settingsFresh } : undefined}
     />
   );
 }
@@ -567,11 +535,11 @@ export type BootPhase = (typeof BOOT_PHASES)[number];
 export function LoadMark({ size = 158 }: { size?: number }) {
   const { t } = useText();
   const bars: [number, string, string][] = [
-    [0, "var(--t-ink)", "-2s"],
-    [34, "var(--t-signal)", "-1.8s"],
-    [68, "var(--t-faint)", "-1.6s"],
-    [102, "var(--t-faint)", "-1.4s"],
-    [136, "var(--t-faint)", "-1.2s"],
+    [0, "var(--t-fg-default)", "-2s"],
+    [34, "var(--t-intent-signal)", "-1.8s"],
+    [68, "var(--t-fg-faint)", "-1.6s"],
+    [102, "var(--t-fg-faint)", "-1.4s"],
+    [136, "var(--t-fg-faint)", "-1.2s"],
   ];
   return (
     <svg
@@ -589,6 +557,9 @@ export function LoadMark({ size = 158 }: { size?: number }) {
 }
 
 export type BootScreenProps = {
+  embedded?: boolean;
+  cacheSettingsUrl?: string;
+  transport?: HostLoadStatus;
   phase: BootPhase;
   file?: string;
   /** 0–100, or null while counting has no denominator yet. */
@@ -596,17 +567,32 @@ export type BootScreenProps = {
   counts: { records: number | null; files: number | null; anchors: number | null };
   /** "ready" plays the flight of the mark into the logo. */
   leaving?: boolean;
-  error?: { title: string; reason: string; onRetry?: () => void };
+  error?: { title: string; reason: string; onRetry?: () => void; actions?: ReactNode };
 };
 
-export function BootScreen({ phase, file, progress, counts, leaving, error }: BootScreenProps) {
+export function BootScreen({
+  embedded,
+  phase,
+  file,
+  progress,
+  counts,
+  leaving,
+  error,
+  transport,
+  cacheSettingsUrl,
+}: BootScreenProps) {
   const { t, number } = useText();
   const rank = BOOT_PHASES.indexOf(phase);
-  const label = rank >= 0 ? t(`shell.boot.phase.${phase}`) : phase;
+  const label = transport
+    ? t(`shell.boot.transport.${transport.phase}`)
+    : rank >= 0
+      ? t(`shell.boot.phase.${phase}`)
+      : phase;
   const show = (n: number | null) => (n == null ? "—" : number(n));
   return (
     <div
       className="t-boot"
+      data-embedded={embedded || undefined}
       data-leaving={leaving || undefined}
       aria-live="polite"
       data-testid="boot"
@@ -614,11 +600,12 @@ export function BootScreen({ phase, file, progress, counts, leaving, error }: Bo
       <div className="t-boot__in">
         <LoadMark />
         {error ? (
-          <div className="t-stack" style={{ gap: 8 }}>
+          <div className="t-stack" role="alert" style={{ gap: 8 }}>
             <p className="t-boot__phase t-bad">{error.title}</p>
             <p className="t-muted" style={{ margin: 0 }}>
               {error.reason}
             </p>
+            {error.actions}
             {error.onRetry ? (
               <div>
                 <Button icon="refresh" onClick={error.onRetry}>
@@ -631,17 +618,26 @@ export function BootScreen({ phase, file, progress, counts, leaving, error }: Bo
           <>
             <div className="t-stack" style={{ gap: 4 }}>
               <p className="t-boot__phase">{label}</p>
-              <p className="t-boot__file">{file || " "}</p>
+              <p className="t-boot__file">
+                {transport?.phase === "download" && transport.total > 0
+                  ? t("shell.boot.downloadCount", {
+                      done: number(transport.done),
+                      total: number(transport.total),
+                    })
+                  : file || " "}
+              </p>
             </div>
-            <ol className="t-boot__steps" aria-label={t("shell.boot.phases")}>
-              {BOOT_PHASES.map((k, i) => (
-                <li
-                  key={k}
-                  data-state={i < rank ? "done" : i === rank ? "now" : "next"}
-                  title={t(`shell.boot.phase.${k}`)}
-                />
-              ))}
-            </ol>
+            {!transport ? (
+              <ol className="t-boot__steps" aria-label={t("shell.boot.phases")}>
+                {BOOT_PHASES.map((k, i) => (
+                  <li
+                    key={k}
+                    data-state={i < rank ? "done" : i === rank ? "now" : "next"}
+                    title={t(`shell.boot.phase.${k}`)}
+                  />
+                ))}
+              </ol>
+            ) : null}
             <div
               className="t-meter t-meter--signal t-meter--thin"
               role="progressbar"
@@ -656,7 +652,7 @@ export function BootScreen({ phase, file, progress, counts, leaving, error }: Bo
             >
               <span
                 className="t-meter__value"
-                style={{ ["--t-value" as string]: (progress ?? 30) / 100 }}
+                style={{ ["--atlas-value" as string]: (progress ?? 30) / 100 }}
               />
             </div>
             <div className="t-boot__counts">
@@ -677,6 +673,14 @@ export function BootScreen({ phase, file, progress, counts, leaving, error }: Bo
                 </span>
               ) : null}
             </div>
+            {transport?.phase === "download" && cacheSettingsUrl ? (
+              <aside className="t-boot__cache">
+                <p>{t("shell.boot.cacheHint")}</p>
+                <a href={cacheSettingsUrl} target="_blank" rel="noopener noreferrer">
+                  {t("shell.boot.cacheSettings")}
+                </a>
+              </aside>
+            ) : null}
           </>
         )}
       </div>

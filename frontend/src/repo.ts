@@ -1,3 +1,4 @@
+import { workspaceAddress } from "@/workspace-address";
 import { tx } from "@/i18n";
 
 /** What the host found, before anything is offered. */
@@ -8,7 +9,13 @@ export type RepoState = {
   /** A present Git marker that the host could not read. */
   gitError?: string;
   repository: boolean;
+  /** The answer of the global reader, which reads no checkout: it says
+   * nothing about a repository. */
+  global?: boolean;
   name?: string;
+  /** The registry the reader serves: a declared registries key, "" for a
+   * single registry. Unlike `name` it never falls back to the directory. */
+  registry?: string;
   branch?: string;
   commit?: string;
   history?: {
@@ -43,7 +50,8 @@ export type RepoState = {
 /** Whether a repository in this state is written without git. */
 
 export function repoWithoutGit(host: RepoState | null): boolean {
-  if (!host || host.initialization || host.gitError) return false;
+  // The global reader's answer names no checkout, so it says nothing about Git.
+  if (!host || host.global || host.initialization || host.gitError) return false;
   return !host.repository || host.ignored === true;
 }
 
@@ -62,7 +70,7 @@ export type Fetcher = typeof fetch;
  * the core's own question. */
 
 export async function readRepoState(fetcher: Fetcher = fetch): Promise<RepoState> {
-  const response = await fetcher("/api/repo/state");
+  const response = await fetcher(workspaceAddress("/api/repo/state"));
   const text = await response.text();
   if (!response.ok) {
     throw new Error(

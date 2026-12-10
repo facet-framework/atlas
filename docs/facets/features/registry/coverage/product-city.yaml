@@ -12,28 +12,137 @@ contract:
         Then the product view offers navigation to the domains
     - id: responsive-label-layout
       statement: |
-        Given the product city is shown in a narrow or a wide canvas
-        When Atlas lays out its labels
-        Then every label shown stands whole inside the canvas; a name that
+        Given the product city names its capabilities on pins in a narrow or a wide canvas
+        When Atlas lays out the pins
+        Then every pin shown stands whole inside the canvas; a pin that
         would reach past its edge is left out rather than cut
-        And no label covers another label or the map's controls
-    - id: names-hang-from-the-foundation
+        And no pin covers another pin or the map's controls
+    - id: view-switch-stays-in-narrow-window
+      statement: |
+        Given the Product page in a window as narrow as a phone
+        When the reader looks for a view
+        Then every view option stands whole in the window and can be chosen
+    - id: the-city-opens-as-the-plan
+      statement: |
+        Given the product page shows the 3D city
+        When the reader opens it, or presses "Reset" or "Capabilities"
+        Then the city is seen from the plan's angle almost without
+        perspective, framed and centred, with flat plates, blocks and thin
+        lines, and every capability's building grey, its storeys' windows in
+        their scenarios' colours
+        And no seam or ground grid is drawn, and the page's own background
+        shows behind the plates
+        And from far a click chooses the area whose plate or buildings are
+        drawn under the pointer, and nothing on the empty page above them
+        And a chosen area's plate is washed and edged in the signal colour, at
+        every zoom
+        And "Areas", "Capabilities" and "Records" are fixed views like
+        "Reset": whatever the view was panned, turned or tilted to, and even
+        when the chip is already chosen, each centres the city at the home
+        turn, at its own distance and tilt; "Records" looks low from the side
+        onto the storeys and their windows, and "Areas" is reached even in a
+        product whose threshold lies beyond the farthest view; with reduced
+        motion the view jumps there, otherwise it flies and can be
+        interrupted
+    - id: one-building-per-capability
+      statement: |
+        Given a registry whose areas have capabilities with one or many records
+        When the reader opens the 3D city
+        Then each capability is exactly one building in the middle of its
+        block, and each of its records one storey of that building, so an
+        area of four capabilities has four buildings
+        And every storey is equally tall, and a capability with many records
+        stands slender rather than wide
+    - id: zooming-in-keeps-the-buildings
+      statement: |
+        Given the product city seen from its start view
+        When the reader zooms in, or tilts the view down towards the street
+        Then the view passes continuously into perspective, and every building
+        keeps its place, its footprint and its height at every zoom; nothing
+        moves, shrinks or regroups
+        And the seams between storeys and their windows fade in as the
+        perspective grows, and zooming out fades them again
+        And the passage follows the zoom and the tilt themselves, so the reader
+        can stop or reverse it at any point and nothing waits for it
+        And a click on a building chooses its capability, and at "Records",
+        close up, a click on a storey chooses its record
+    - id: storeys-are-grey-windows-carry-state
+      statement: |
+        Given the product city at "Capabilities" or nearer
+        When the reader looks at a capability's building
+        Then every storey's facade is the same neutral grey, in the light and
+        the dark theme, its left and right sides shaded as in the start view,
+        with quiet seams between storeys
+        And only the windows carry colour: with Test coverage each window its
+        scenario's state, with Bug fixes or Deviations every window of a
+        storey its record's lens colour; a storey without scenarios has no
+        window there, so its facade wears the lens colour instead
+        And a chosen record's storey stands out in the signal colour, and the
+        building under the pointer is marked
+        And a record with drift carries the drift dot, and a planned record a
+        dashed outline
+        And at "Records" several buildings stand whole in view
+        And zooming out to "Areas" turns the grey and the windows continuously
+        into each building's one colour
+        And one value decides both at every tilt and zoom: the windows show
+        exactly as far as the storeys' grey does, so no building shows its
+        storeys coloured without windows
+    - id: windows-share-the-storey
+      statement: |
+        Given a storey whose record has one, two, three or more scenarios
+        When the reader looks at it close up
+        Then it has one window per scenario on every side, and together they
+        span the side from margin to margin, the same gap between each: two
+        windows are each about half the side, three a third
+        And each window is coloured by its scenario's state: proven first,
+        then unbacked, then open
+    - id: city-needs-webgl
+      statement: |
+        Given a browser without WebGL, or one whose WebGL context is lost
+        When the reader opens the Product page, follows a link to the city or
+        has the city stored as the last view
+        Then the page shows the treemap in its place
+        And the view switch offers the city disabled, saying it needs WebGL
+        And once the browser gives a lost context back, the city can be
+        chosen again and a page that asked for it shows it
+    - id: names-stand-beside-the-blocks
       statement: |
         Given the product city with named areas and capabilities
-        When the reader pans, zooms or turns it
-        Then each name hangs below the lowest edge of its foundation as the
-        camera sees it and moves with it, never standing over a building
-        And a name is never moved aside for room; where it would cover
-        another name or the controls it is left out
-        And panning neither adds nor removes a name inside the picture
+        When the reader opens, zooms, turns or tilts it
+        Then each area's name stands below the front edge of its plate and each
+        capability's name below the front edge of its block, in the plan's
+        type, size and colours, and from the plan's angle exactly where the
+        plan sets them
+        And a capability's name breaks into lines where the plan breaks it,
+        and is never shortened
+        And every name runs along the edge that faces the camera and reads
+        from left to right, never upside down or mirrored
+    - id: buildings-cover-the-names
+      statement: |
+        Given the product city with a building standing in front of a name
+        When the reader opens, zooms, turns or tilts it
+        Then the building covers the name, or the part of it behind the
+        building, as paint on the ground would be covered, from the plan's
+        angle as close up
+        And only a name that can be seen can be pointed at, followed or
+        focused; it turns the signal colour under the pointer or in focus
+        And where a building stands in front of a name, the building takes
+        the click, the wheel and the drag, as anywhere else in the city
     - id: names-follow-the-zoom
       statement: |
         Given the product city opened whole
         When the reader zooms in step by step
-        Then the areas are named from the start, and a capability is named
-        once its foundation is about as wide on the screen as its name
-        And a capability whose foot stands behind a taller building is not
-        named, while the chosen area and capability are always named
+        Then the names grow with the city as in the plan, up to a limit, and a
+        name too small to read is left out until zooming in makes it readable
+        And from far only the areas are named
+        And panning neither adds nor removes a name inside the view
+    - id: open-from-a-name
+      statement: |
+        Given the product city with its names beside the blocks
+        When the reader clicks an area's name, or reaches it with Tab and presses Enter
+        Then the area opens, as from the plan
+        And a capability's name only names its block and takes neither the
+        pointer nor the keyboard's focus
     - id: the-city-opens-full-screen
       statement: |
         Given the product city
@@ -42,6 +151,9 @@ contract:
         Then the city with its names and controls fills the screen, through
         the browser's own full screen where it has one and over the window
         where it has none, and returns to its place in the page
+        And on the page and in full screen "Reset", the compass and the map's
+        controls stand in that order along the foot of the city on the right,
+        on one line
     - id: the-city-height-is-a-setting
       statement: |
         Given the reader chose a least height for the product city in the settings
@@ -51,9 +163,9 @@ contract:
       statement: |
         Given the reader chose a name style for the product city in the settings
         When the reader opens the product page
-        Then with "Pin on the roof" a building's name stands on a stem over the middle of its roof,
-        with "Map lettering" names have no box and a ring in the surface colour,
-        and with "Tag at the foundation" they hang from the foundation as before
+        Then with "Pin on the roof" a building's name stands on a stem over the middle of its roof
+        while the areas stay named beside their plates,
+        and with "Beside the block, as in the plan" every name stands beside its plate or block
     - id: names-wait-for-hover
       statement: |
         Given the reader chose names only on hover in the settings
@@ -63,7 +175,7 @@ contract:
       statement: |
         Given the product page shows the city or the treemap
         When the reader presses "Names only on hover" beside the view switch
-        Then the 3D city, the plan and the treemap show a name only while the pointer
+        Then the 3D city and the treemap show a name only while the pointer
         is on its place, the choice is kept as the settings' "Names only on hover",
         and pressing it again shows every name
     - id: selection-beside-the-page
@@ -77,13 +189,20 @@ contract:
       statement: |
         Given the Product page starts with Test coverage
         When the reader switches lenses and changes the view
-        Then the city and treemap offer the lens control and show the matching legend and record colours
+        Then the city and treemap offer the lens control, labelled "Colour
+        shows", and show the matching legend and record colours
         And the list hides the lens control
     - id: webgl-storey-legend
       statement: |
         Given the Product city renders in WebGL
-        When the reader changes the storey lens
-        Then the city shows the legend for that lens
+        When the reader changes the storey lens, or zooms between the levels
+        Then the city shows the legend for that lens and level: with Test
+        coverage at "Areas" the ramp of the buildings' colour from 0 to 100 %
+        with a test, planned, no scenarios and "Height = records"; at
+        "Capabilities" and "Records" the windows' states, planned,
+        deprecated, the drift dot and "Storey = feature, window = scenario";
+        with Bug fixes or Deviations the lens's bands at every level, and
+        the drift dot nearer than "Areas"
         And the accessible city list describes the count on each measured storey in a count lens
     - id: storey-lens-preference
       statement: |
@@ -95,13 +214,15 @@ contract:
       statement: |
         Given the theme defines eight storey colours
         When WebGL draws the city with the Bug fixes lens
-        Then the storey palette uniform receives all eight RGB colours in palette order
+        Then the storeys take all eight colours in palette order, in the city as in the treemap
     - id: count-lens-windows
       statement: |
         Given a city with records in each fix-count band and records with and without deviations
         When the reader chooses Bug fixes or Deviations
-        Then the storeys show the corresponding fix band or deviation colour and hide the scenario windows
-        And returning to Test coverage shows the scenario windows
+        Then every window of a storey shows its record's fix band or deviation
+        colour on the grey facade, and at "Areas" each building the colour of
+        its median storey
+        And returning to Test coverage colours the windows by their scenarios' states
     - id: count-lens-hatching
       statement: |
         Given the map contains a planned or deprecated record
@@ -154,12 +275,12 @@ contract:
         When the reader uses the time slider
         Then the current local day extends the creation dates only when a fix follows the last creation date and the local day is later
         And the record without a creation date appears at the last stop and is hidden at earlier stops
-    - id: count-lens-district-blocks
+    - id: count-lens-towers-from-far
       statement: |
         Given the 3D city shows the Bug fixes lens
         When the reader zooms out to Areas
-        Then the city draws district blocks and shows district labels
-        And the block takes the highest measured fix band in the district, or the unmeasured colour when every record is unmeasured
+        Then the city is seen as from the start, each building in the fix
+        band's colour of its median storey, and only the areas are named
         And pointing, clicking and pressing Enter at that zoom level target districts
     - id: count-lens-building-tooltip
       statement: |
@@ -182,31 +303,425 @@ contract:
         When Atlas reads the record
         Then it counts the deviation and reads fix counts, commit hashes and dates from the defect register
         And an absent register leaves the fix count unmeasured
+    - id: dark-theme-recolours-the-city
+      statement: |
+        Given the product city in any storey lens
+        When the reader switches the app to the dark theme, or back
+        Then the city takes the theme's colours, with dark plates and ground
+        and names that stay readable, and its green and orange, in the city,
+        its legend and its tooltips alike, are the theme's own made darker and
+        calmer
+        And it behaves exactly as in the light theme: the same view, zoom,
+        windows, names and choices
+    - id: towers-run-from-orange-to-green
+      statement: |
+        Given records with every share of their scenarios backed by a test
+        When the reader sees the city at "Areas" with Test coverage
+        Then a building whose median record has a test for all its scenarios
+        is fully green, one with none fully orange, and in between it moves
+        evenly from orange to green with that record's share that has a test;
+        an unbacked scenario counts as not tested
+        And the treemap gives a record the colour of its own share, in the
+        light and the dark theme, and the legend runs from 0 to 100 %
+    - id: wiring-under-the-street
+      statement: |
+        Given records whose dependencies (lineage.depends_on) reach a record of
+        another capability
+        When the reader presses "Wiring"
+        Then one cable per pair of such capabilities runs below street level from
+        the foundation of one building to the other, and the view tilts below the
+        street towards the wired buildings
+        And pointing at or choosing a building lights its cables, its tooltip
+        counts them, and the city list names the buildings it is wired to
+        And pressing "Wiring" again brings the view back over the street
+    - id: street-see-through-from-below
+      statement: |
+        Given the wiring is shown
+        When the camera looks at the street from below
+        Then the ground and the plates are drawn translucent so the cables and
+        the buildings' footprints show through them
+        And when the camera looks from above the same plates are drawn solid and
+        keep their depth, so no plate paints over the blocks and buildings on it
+    - id: wiring-without-cables
+      statement: |
+        Given no record depends on a record of another capability
+        When the reader presses "Wiring"
+        Then the view stays where it is and the map says no record depends on
+        another capability
+        And a view left below the street when the last cable goes, for example
+        on an earlier day of the time slider, comes back over the street
+    - id: areas-show-the-median-of-the-storeys
+      statement: |
+        Given the product city at "Areas", seen from beyond the view of the
+        whole product
+        When the reader looks at a capability's building
+        Then the whole building wears one colour, the colour its median storey
+        would wear: for test coverage the median of its records' shares with a
+        test, for bug fixes and deviations the median count; with an even
+        number of storeys the mean of the two middle ones, which for a count
+        rounds half up in both lenses alike (0 and 1 make one fix or one
+        deviation)
+        And a storey without a value (a planned record or one without
+        scenarios for test coverage, an unmeasured count for the other lenses)
+        does not count, unless more than half of the storeys have none: then
+        the building is drawn as not measured, or in the planning wash when
+        most of those are planned
+        And no seam, window, storey colour, drift dot or dashed outline of a
+        storey is drawn, and every building keeps its place, footprint and
+        height
+        And zooming in from "Areas" towards "Capabilities" brings the storeys'
+        colours, seams and windows back continuously, following the zoom
+        itself, and zooming out hides them again
+        And in a product so large that "Areas" lies beyond the farthest view,
+        that farthest view is "Areas", with no storey detail
+    - id: wheel-zooms-towards-the-pointer
+      statement: |
+        Given the product city
+        When the reader turns the wheel or pinches on the trackpad over a
+        point of it, zooming in or out
+        Then what is under the pointer, a building's roof or side or else the
+        ground of the city, stays under the pointer, with or without reduced
+        motion: the view's middle comes nearer to that point, or goes
+        farther from it, by the share the distance changes, or, where the
+        pointer looks steeply down, moves on the level to hold it
+        And each wheel step moves the view's middle by no more than five
+        times the distance it changes, and its height by no more than a
+        quarter of the distance; zooming out always moves out until the
+        farthest distance, and zooming in moves in until the nearest, or
+        stays where a building stands in the way
+        And where holding the point would take the view's middle below the
+        ground, the eye goes along the pointer's line to where the middle
+        meets the ground, if that step is short enough; else, and beyond the
+        city's edge or above what stands near it, the point drifts in the
+        view instead, and where the step would take the eye into a building,
+        it zooms about the middle of the view
+        And where the pointer meets nothing near, as over the sky above the
+        horizon, beside a building at the flattest tilt or over open ground
+        beyond the city, the city zooms about the middle of the view across,
+        at the pointer's height, at the depth of the view's middle and no
+        higher than the tallest building or tower near it, and every step of
+        one wheel gesture keeps that one point, so the view moves steadily
+        one way and never jumps, until the camera has passed the point or a
+        step could only zoom about the middle: then the next step takes what
+        is under the pointer anew
+        And the view never wanders away from the city: its middle stays on
+        the city's ground, at most a little beyond its edge, and never rises
+        above the tallest building or tower within the camera's distance of
+        it, at any turn, so at the flattest tilt the city stays in view, and
+        the zoom buttons and the keys zoom about the middle
+        And no step of a zoom, pan or turn makes the view's middle jump in
+        height: a target that stands high, as on a tall record, may stay that
+        high above lower buildings, and the clamp only refuses a rise
+        And no zoom, in or out, no pan and no turn takes the eye into a
+        building, in either mode: the nearest it comes is just in front of
+        the facade; zooming out past a building behind the eye goes on
+        beyond it rather than stopping, and an eye that stands inside one can
+        always leave it
+        And choosing a record or a scenario, and the fixed views of the
+        levels and the turn buttons, end with the eye outside every building:
+        nearer along the same line, or else a little steeper; only the end is
+        outside, the flight there may pass through a building on its way
+    - id: names-use-declared-labels
+      statement: |
+        Given a record declares a label
+        When the product city names the record's tower or speaks the place the reader chose
+        Then it uses the label instead of the record's last id segment or id
+        And a scenario that declares a label is named by it after its record
+        And a record without a label keeps its last id segment as its name
+    - id: product-width-has-three-steps
+      statement: |
+        Given the Product page on a screen at least 768 pixels wide
+        When the reader presses the width switch, below the city's full screen
+        button or beside the view's switches in every other view
+        Then the page steps from Standard, its own width, to Wide, nearly the
+        whole screen, to Max, the screen's edges with a small gutter, and back
+        to Standard, the city, the legend, the time slider, the area strip and
+        every other view with it
+        And the city and the treemap grow in height with the width: at Wide
+        the city and the time slider fill the window under the bars, at Max
+        the city alone, with the strip below; never below the city's least
+        height
+        And each press brings the stage up under the bars, smoothly or at once
+        with reduced motion, so at Max the whole city is in view without
+        scrolling; a page opened with a stored step does not move
+        And the switch is named after the step it goes to, says the step the
+        page is on without a pressed state, and the choice holds after a
+        reload
+        And in the city's full screen the switch is not shown
+        And on a narrower screen the page is as wide as the screen and the
+        switch is hidden
 verification:
   unit_tests:
-    - id: frontend/src/screens/frame/city3d.spec.tsx::keeps labels apart from each other and the controls at narrow and wide sizes
+    - id: frontend/src/reader/record-labels.spec.tsx::names a labelled record's tower by its label and the others by their last id segment
+      proves: [names-use-declared-labels]
+    - id: frontend/src/reader/record-labels.spec.tsx::names an unlabelled record by its id where the city spoke its id
+      proves: [names-use-declared-labels]
+    - id: frontend/src/screens/frame/city3d.spec.tsx::takes the middle value of an odd count and the mean of the two middle ones of an even count
+      proves:
+        - areas-show-the-median-of-the-storeys
+    - id: frontend/src/screens/frame/city3d.spec.tsx::colours an all-tested building fully in the good colour
+      proves:
+        - areas-show-the-median-of-the-storeys
+    - id: frontend/src/screens/frame/city3d.spec.tsx::colours a mixed building by the median of its storeys' tested shares
+      proves:
+        - areas-show-the-median-of-the-storeys
+    - id: frontend/src/screens/frame/city3d.spec.tsx::calls a building not measured only when most of its storeys are
+      proves:
+        - areas-show-the-median-of-the-storeys
+    - id: frontend/src/screens/frame/city3d.spec.tsx::takes the median count in the bug-fix and deviation lenses
+      proves:
+        - areas-show-the-median-of-the-storeys
+    - id: frontend/src/screens/frame/city3d.spec.tsx::gives every face of a building the same one colour, and nothing else one
+      proves:
+        - areas-show-the-median-of-the-storeys
+    - id: frontend/src/screens/frame/city3d.spec.tsx::blends the storeys' detail out across the threshold of Areas, without a step
+      proves:
+        - areas-show-the-median-of-the-storeys
+    - id: frontend/src/screens/frame/city3d.spec.tsx::hides seams, windows and storey colours at Areas and shows them at Records
+      proves:
+        - areas-show-the-median-of-the-storeys
+    - id: frontend/src/screens/frame/city3d.spec.tsx::holds the building under the pointer, zooming in and out
+      proves:
+        - wheel-zooms-towards-the-pointer
+    - id: frontend/src/screens/frame/city3d.spec.tsx::holds the ground between buildings, through the plan's lens as it gives way
+      proves:
+        - wheel-zooms-towards-the-pointer
+    - id: frontend/src/screens/frame/city3d.spec.tsx::keeps the building under the pointer on a wheel step, %s
+      proves:
+        - wheel-zooms-towards-the-pointer
+    - id: frontend/src/screens/frame/city3d.spec.tsx::zooms about the point at the target's depth above the horizon, and keeps the target near the city
+      proves:
+        - wheel-zooms-towards-the-pointer
+    - id: frontend/src/screens/frame/city3d.spec.tsx::never lets the target jump in height on a pan or a zoom step, in %s mode
+      proves:
+        - wheel-zooms-towards-the-pointer
+    - id: frontend/src/screens/frame/city3d.spec.tsx::ends a wheel gesture the camera passed, or whose step only dollied, and caps the target's climb
+      proves:
+        - wheel-zooms-towards-the-pointer
+    - id: frontend/src/screens/frame/city3d.spec.tsx::keeps every wheel step bounded and the eye outside, on random walks through the city, in %s mode
+      proves:
+        - wheel-zooms-towards-the-pointer
+    - id: frontend/src/screens/frame/city3d.spec.tsx::zooming out never backs the eye into a building or a tower behind it, in %s mode
+      proves:
+        - wheel-zooms-towards-the-pointer
+    - id: frontend/src/screens/frame/city3d.spec.tsx::never pans or turns the eye into a building or a tower, in %s mode
+      proves:
+        - wheel-zooms-towards-the-pointer
+    - id: frontend/src/screens/frame/city3d.spec.tsx::sees a place from a little steeper where no nearer view along the line is clear
+      proves:
+        - wheel-zooms-towards-the-pointer
+    - id: frontend/src/screens/frame/city3d.spec.tsx::turns by a drag that may not take the eye into a building
+      proves:
+        - wheel-zooms-towards-the-pointer
+    - id: frontend/src/screens/frame/city3d.spec.tsx::flies to what Enter chooses from the turn the view has
+      proves:
+        - wheel-zooms-towards-the-pointer
+    - id: frontend/src/screens/frame/city3d.spec.tsx::keeps pins clear of the foot row as wide as the page measures it
       proves:
         - responsive-label-layout
-    - id: frontend/src/screens/frame/city3d.spec.tsx::never stands two names on each other
+    - id: frontend/src/screens/frame/city3d.spec.tsx::flies to a record's storey from outside every building, and zooms on from there
+      proves:
+        - wheel-zooms-towards-the-pointer
+    - id: frontend/src/screens/frame/city3d.spec.tsx::ends every fly to a record or a scenario outside every building, at any turn, in %s mode
+      proves:
+        - wheel-zooms-towards-the-pointer
+    - id: "frontend/src/screens/frame/city3d.spec.tsx::lets the eye out of a building it stands in: zooming out, panning and turning move, in %s mode"
+      proves:
+        - wheel-zooms-towards-the-pointer
+    - id: frontend/src/screens/frame/city3d.spec.tsx::never takes the eye into a building or a tower, zooming in on facades at any tilt, in %s mode
+      proves:
+        - wheel-zooms-towards-the-pointer
+    - id: frontend/src/screens/frame/city3d.spec.tsx::keeps the city in view when zooming at the lowest tilt with the pointer above the horizon, at any turn, in %s mode
+      proves:
+        - wheel-zooms-towards-the-pointer
+    - id: frontend/src/screens/frame/city3d.spec.tsx::zooms steadily beside the tallest %s at the flattest tilt, into empty air
+      proves:
+        - wheel-zooms-towards-the-pointer
+    - id: frontend/src/screens/frame/city3d.spec.tsx::zooms steadily at a level tilt with the pointer above the horizon
+      proves:
+        - wheel-zooms-towards-the-pointer
+    - id: frontend/src/screens/frame/city3d.spec.tsx::holds one anchor through a gesture over a tower's edge, where the hit flickers
+      proves:
+        - wheel-zooms-towards-the-pointer
+    - id: 'frontend/src/screens/frame/city3d.spec.tsx::zooms about the pointer: the ground under the cursor stays under it'
+      proves:
+        - wheel-zooms-towards-the-pointer
+    - id: frontend/src/screens/frame/city3d.spec.tsx::puts the width switch below the city's full screen button, and beside the view's switches elsewhere
+      proves:
+        - product-width-has-three-steps
+    - id: frontend/src/screens/frame/city3d.spec.tsx::lets one detail value decide windows and building colour together, at every tilt and zoom
+      proves:
+        - storeys-are-grey-windows-carry-state
+        - areas-show-the-median-of-the-storeys
+    - id: frontend/src/screens/frame/city3d.spec.tsx::gives every storey a neutral grey facade in the %s theme
+      proves:
+        - storeys-are-grey-windows-carry-state
+    - id: frontend/src/screens/frame/city3d.spec.tsx::draws the facade grey at Capabilities and Records, the windows in their states or lens colours
+      proves:
+        - storeys-are-grey-windows-carry-state
+        - count-lens-windows
+    - id: frontend/src/screens/frame/city3d.spec.tsx::encodes the scenario states of a storey's windows in Test coverage
+      proves:
+        - storeys-are-grey-windows-carry-state
+    - id: frontend/src/screens/frame/city3d.spec.tsx::gives a count-lens storey without scenarios its lens colour on the facade
+      proves:
+        - storeys-are-grey-windows-carry-state
+    - id: frontend/src/screens/frame/city3d.spec.tsx::stays within the eight vertex attributes WebGL 1 promises
+      proves:
+        - storeys-are-grey-windows-carry-state
+    - id: frontend/src/screens/frame/city3d.spec.tsx::reaches Areas in a product whose threshold lies beyond the farthest view
+      proves:
+        - areas-show-the-median-of-the-storeys
+    - id: frontend/src/screens/frame/city3d.spec.tsx::reports the lens colour for the windows the probe sees in a count lens
+      proves:
+        - storeys-are-grey-windows-carry-state
+    - id: frontend/src/screens/frame/city3d.spec.tsx::takes each level chip to a fixed view centred like Reset, from a panned and turned view, %s
+      proves:
+        - the-city-opens-as-the-plan
+    - id: frontend/src/screens/frame/city3d.spec.tsx::flies to Areas in a product with one capability of 300 records, no farther than the view may go
+      proves:
+        - the-city-opens-as-the-plan
+        - areas-show-the-median-of-the-storeys
+    - id: frontend/src/screens/frame/city3d.spec.tsx::does not scroll when the page is gone before the frame, nor for a step the page did not take
+      proves:
+        - product-width-has-three-steps
+    - id: frontend/src/screens/frame/city3d.spec.tsx::brings the stage under the bars when the reader steps the width, %s, and never on load
+      proves:
+        - product-width-has-three-steps
+    - id: frontend/src/reader/preferences.spec.tsx::steps the page through Standard, Wide and Max and keeps the step across a reload
+      proves:
+        - product-width-has-three-steps
+    - id: frontend/src/screens/frame/dependency-matrix.spec.tsx::keeps every view option whole in a phone-wide window
+      proves:
+        - view-switch-stays-in-narrow-window
+    - id: frontend/src/screens/frame/wiring3d.spec.ts::lays one cable per pair of capabilities whose records depend on each other
+      proves:
+        - wiring-under-the-street
+    - id: frontend/src/screens/frame/wiring3d.spec.ts::runs every cable below street level, from under one foundation to under the other
+      proves:
+        - wiring-under-the-street
+    - id: frontend/src/screens/frame/wiring3d.spec.ts::draws a footprint under every building, a foundation under a wired one and a tube per cable
+      proves:
+        - wiring-under-the-street
+        - street-see-through-from-below
+    - id: frontend/src/screens/frame/wiring3d.spec.ts::makes the street see-through from below and keeps it solid from above
+      proves:
+        - street-see-through-from-below
+    - id: frontend/src/screens/frame/wiring3d.spec.ts::tilts below the street towards the wired buildings, and nowhere without a cable
+      proves:
+        - wiring-under-the-street
+        - wiring-without-cables
+    - id: frontend/src/screens/frame/city3d.spec.tsx::shows the wiring from below, lights a building's cables, and comes back over the street
+      proves:
+        - wiring-under-the-street
+        - street-see-through-from-below
+    - id: frontend/src/screens/frame/city3d.spec.tsx::brings a view left below the street back over it when the last cable goes
+      proves:
+        - wiring-without-cables
+    - id: frontend/src/screens/frame/city3d.spec.tsx::says so instead of tilting into an empty underground when no record depends on another capability
+      proves:
+        - wiring-without-cables
+    - id: frontend/src/screens/frame/city3d.spec.tsx::puts Reset left of the compass and the map's controls, at the foot on the right
+      proves:
+        - the-city-opens-full-screen
+    - id: frontend/src/screens/frame/city3d.spec.tsx::stands a pin over the middle of its roof, never on another pin, the controls or past the canvas
       proves:
         - responsive-label-layout
-    - id: frontend/src/screens/frame/city3d.spec.tsx::leaves a name out rather than cut it at the edge of the canvas
+        - name-style-is-a-setting
+    - id: frontend/src/screens/frame/city3d.spec.tsx::keeps the same pins while the camera pans, pins more as it comes closer, and always the chosen one
       proves:
         - responsive-label-layout
-    - id: frontend/src/screens/frame/city3d.spec.tsx::hangs each name from the lowest point of its foundation
+    - id: frontend/src/screens/frame/city3d.spec.tsx::leaves out a pin whose roof stands behind a taller building, but never the chosen one
       proves:
-        - names-hang-from-the-foundation
-    - id: frontend/src/screens/frame/city3d.spec.tsx::keeps the same names while the camera pans, and names more as it comes closer
+        - responsive-label-layout
+    - id: frontend/src/screens/frame/names3d.spec.ts::writes along the side that faces the camera, from left to right, never upside down
       proves:
-        - names-hang-from-the-foundation
+        - names-stand-beside-the-blocks
+    - id: frontend/src/screens/frame/names3d.spec.ts::stands every name where the plan stands it, in the plan's size, from the home view
+      proves:
+        - names-stand-beside-the-blocks
+    - id: frontend/src/screens/frame/names3d.spec.ts::lays every name on the ground, so its depth is the ground's wherever it is drawn
+      proves:
+        - buildings-cover-the-names
+    - id: frontend/src/screens/frame/names3d.spec.ts::tests a name only against the towers whose place on the screen meets it
+      proves:
+        - buildings-cover-the-names
+    - id: frontend/src/screens/frame/names3d.spec.ts::finds an area's name under the pointer, but not where a building stands in front of it
+      proves:
+        - buildings-cover-the-names
+        - open-from-a-name
+    - id: frontend/src/screens/frame/city3d.spec.tsx::lets a building in front of an area's name take its clicks, wheel and drags
+      proves:
+        - buildings-cover-the-names
+        - open-from-a-name
+    - id: frontend/src/screens/frame/city3d.spec.tsx::picks a district from far where it is drawn, its plate and its buildings
+      proves:
+        - the-city-opens-as-the-plan
+    - id: frontend/src/screens/frame/names3d.spec.ts::counts a name as seen unless towers stand in front of all of it
+      proves:
+        - buildings-cover-the-names
+    - id: frontend/src/screens/frame/names3d.spec.ts::grows with the zoom up to a limit, and leaves out names too small to read
+      proves:
         - names-follow-the-zoom
-    - id: frontend/src/screens/frame/city3d.spec.tsx::names the districts of the whole city, its buildings as zooming in makes room, and the chosen ones always
+    - id: frontend/src/screens/frame/names3d.spec.ts::neither adds nor removes a name inside the view when the camera pans
       proves:
         - names-follow-the-zoom
-    - id: frontend/src/screens/frame/city3d.spec.tsx::leaves out a building whose foot stands behind a taller one
+    - id: frontend/src/screens/frame/names3d.spec.ts::names only the places it is asked to, and no capability where pins name them
       proves:
+        - names-wait-for-hover
+        - name-style-is-a-setting
+    - id: frontend/src/screens/frame/city3d.spec.tsx::names areas and capabilities beside their plates, whole, as the plan names them
+      proves:
+        - names-stand-beside-the-blocks
+        - open-from-a-name
         - names-follow-the-zoom
-    - id: frontend/src/reader/product-city.spec.tsx::names the areas of the whole city, and the capabilities once zooming in makes room
+    - id: frontend/src/screens/frame/city3d.spec.tsx::stands one building per capability, however many records it has
+      proves:
+        - one-building-per-capability
+    - id: frontend/src/screens/frame/city3d.spec.tsx::builds the city once, twenty-five floats per vertex, every record a storey of its building
+      proves:
+        - the-city-opens-as-the-plan
+        - one-building-per-capability
+        - storeys-are-grey-windows-carry-state
+    - id: frontend/src/screens/frame/city3d.spec.tsx::keeps every building in place and as tall at the start, one step in and close up
+      proves:
+        - zooming-in-keeps-the-buildings
+    - id: frontend/src/screens/frame/city3d.spec.tsx::shares a storey's side among its %i windows, from margin to margin
+      proves:
+        - windows-share-the-storey
+    - id: frontend/src/screens/frame/city3d.spec.tsx::lays a storey's windows across the side that faces the camera, in their states' order
+      proves:
+        - windows-share-the-storey
+    - id: frontend/src/screens/frame/frame.spec.tsx::disables the city without WebGL and shows the treemap in its place
+      proves:
+        - city-needs-webgl
+    - id: frontend/src/screens/frame/city3d.spec.tsx::leaves the city for the treemap on the product page once WebGL is lost
+      proves:
+        - city-needs-webgl
+    - id: frontend/src/screens/frame/city3d.spec.tsx::brings the city back on the product page when the browser restores WebGL
+      proves:
+        - city-needs-webgl
+    - id: frontend/src/reader/product-city.spec.tsx::opens the treemap in place of the city when the browser has no WebGL
+      proves:
+        - city-needs-webgl
+    - id: frontend/src/screens/frame/city3d.spec.tsx::colours a record's storey by its share with a test
+      proves:
+        - towers-run-from-orange-to-green
+        - the-city-opens-as-the-plan
+    - id: frontend/src/screens/frame/city3d.spec.tsx::shows the plan from home and blends into the city as it zooms in or tilts down
+      proves:
+        - the-city-opens-as-the-plan
+        - zooming-in-keeps-the-buildings
+    - id: frontend/src/screens/frame/city3d.spec.tsx::frames the home view as the plan frames itself, centred and with the plan's margin
+      proves:
+        - the-city-opens-as-the-plan
+    - id: frontend/src/screens/frame/city3d.spec.tsx::picks by ray the district from far, then the building, then close up the storey
+      proves:
+        - zooming-in-keeps-the-buildings
+    - id: frontend/src/screens/frame/city3d.spec.tsx::chooses a capability by its building, then close up a record by its storey; a drag only turns
+      proves:
+        - zooming-in-keeps-the-buildings
+    - id: frontend/src/reader/product-city.spec.tsx::names every area of the whole city, as the plan does, and capabilities close up
       proves:
         - names-follow-the-zoom
     - id: frontend/src/screens/frame/city3d.spec.tsx::opens the city in the browser's full screen, and leaves it again
@@ -215,16 +730,13 @@ verification:
     - id: frontend/src/screens/frame/city3d.spec.tsx::covers the window where the browser has no full screen, until Escape
       proves:
         - the-city-opens-full-screen
-    - id: frontend/src/screens/frame/city3d.spec.tsx::stands a pin's name over the middle of its roof, above the foot, and never on another pin
-      proves:
-        - name-style-is-a-setting
     - id: frontend/src/reader/preferences.spec.tsx::hides the names of the city and the treemap until hover from the view itself, and keeps it
       proves:
         - names-on-hover-from-the-view
     - id: frontend/src/screens/frame/city3d.spec.tsx::names only the building under the pointer and the chosen one when names wait for hover
       proves:
         - names-wait-for-hover
-    - id: frontend/src/screens/frame/frame.spec.tsx::stands the selection in a column of its own beside the city, the time and the area strip
+    - id: frontend/src/screens/frame/frame.spec.tsx::stands the selection in a column of its own beside the map, the time and the area strip
       proves:
         - selection-beside-the-page
     - id: frontend/src/reader/preferences.spec.tsx::gives the city the chosen least height, name style and names on hover only, on the product page
@@ -235,22 +747,49 @@ verification:
     - id: frontend/src/screens/frame/storeyLens.spec.tsx::offers storey lenses on both maps and updates the legend and cell colours
       proves:
         - switch-storey-lens
+    - id: frontend/src/screens/frame/city3d.spec.tsx::shows the legend of the level the reader is at, in %s
+      proves:
+        - webgl-storey-legend
+    - id: frontend/src/screens/frame/city3d.spec.tsx::draws the legend's ramp and swatches from the tokens the city's colours come from
+      proves:
+        - webgl-storey-legend
+        - towers-run-from-orange-to-green
+    - id: frontend/src/screens/frame/city3d.spec.tsx::flies when motion is allowed, and the flight can be interrupted
+      proves:
+        - the-city-opens-as-the-plan
     - id: frontend/src/screens/frame/city3d.spec.tsx::shows the active storey legend in WebGL and describes measured floors
       proves:
         - webgl-storey-legend
     - id: frontend/src/reader/preferences.spec.tsx::shares the saved storey lens between Appearance and Product
       proves:
         - storey-lens-preference
-    - id: frontend/src/screens/frame/city3d.spec.tsx::uploads all eight theme storey colours to the WebGL uniform in palette order
+        - switch-storey-lens
+    - id: frontend/src/screens/frame/city3d.spec.tsx::reads all eight theme storey colours in palette order, for the storeys' tints
       proves:
         - count-lens-storeys
-    - id: frontend/src/screens/frame/city3d.spec.tsx::encodes fix and deviation colours on storeys and retains windows for test coverage
+    - id: frontend/src/screens/frame/city3d.spec.tsx::only recolours the city when the theme changes, and behaves the same
+      proves:
+        - dark-theme-recolours-the-city
+    - id: frontend/src/screens/frame/cityColour.spec.ts::makes the good and warning colours darker and calmer in the dark theme only
+      proves:
+        - dark-theme-recolours-the-city
+    - id: frontend/src/screens/frame/cityColour.spec.ts::runs from orange with no scenario tested to green with all of them
+      proves:
+        - towers-run-from-orange-to-green
+    - id: frontend/src/screens/frame/cityColour.spec.ts::gives the legend's CSS colours the same constants for the dark theme
+      proves:
+        - towers-run-from-orange-to-green
+        - dark-theme-recolours-the-city
+    - id: frontend/src/screens/frame/cityColour.spec.ts::converts to OKLCH and back without changing a colour
+      proves:
+        - towers-run-from-orange-to-green
+    - id: frontend/src/screens/frame/city3d.spec.tsx::encodes fix and deviation colours on storeys, and every window of a storey wears its colour
       proves:
         - count-lens-windows
         - count-lens-hatching
-    - id: frontend/src/screens/frame/city3d.spec.tsx::draws and picks district blocks at far zoom in the Bug fixes lens
+    - id: frontend/src/screens/frame/city3d.spec.tsx::draws the storeys in the Bug fixes colours, and picks districts from far
       proves:
-        - count-lens-district-blocks
+        - count-lens-towers-from-far
         - count-lens-building-tooltip
     - id: frontend/src/screens/frame/storeyLens.spec.tsx::counts a shared fix once in the ranking and shows both record ids and row counts
       proves:

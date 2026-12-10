@@ -2,6 +2,11 @@
 
 Describe the change and the relevant checks performed.
 
+## Screenshots
+
+For a user interface change: the affected view before and after. Remove this
+section if nothing visible changes.
+
 ## Rights checks
 
 - [ ] I have the right to submit this contribution, including any required employer authorization.

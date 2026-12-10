@@ -5,6 +5,7 @@ import type { ReactNode } from "react";
 import { Badge, Button, Chip, Sheet, Icon } from "@facet-tools/ui";
 
 import { useText } from "../text";
+import { RecordName } from "../names";
 import { dateText, roleLabel } from "./model";
 import { CodeView, cx } from "./parts";
 
@@ -80,7 +81,9 @@ export function AnchorSheet(p: AnchorSheetProps) {
       width={620}
       title={`${p.path.split("/").pop()}:${p.line}`}
       meta={p.path}
-      onClose={p.onClose}
+      onOpenChange={(open) => {
+        if (!open) p.onClose?.();
+      }}
       footer={
         <>
           <Button icon="copy" variant="quiet" onClick={p.onCopy}>
@@ -133,10 +136,10 @@ export function AnchorSheet(p: AnchorSheetProps) {
                 <span className="t-mono t-meta">:{a.line}</span>
                 <button
                   type="button"
-                  className="t-b-link t-mono t-wrap"
+                  className="t-b-link t-wrap"
                   onClick={() => p.onOpenRecord?.(a.recordId)}
                 >
-                  {a.recordId}
+                  <RecordName id={a.recordId} />
                 </button>
                 <span className="t-meta">{roleLabel(a.role, t)}</span>
               </li>
@@ -189,7 +192,9 @@ export function RuleSheet(p: RuleSheetProps) {
       side={p.mobile ? "bottom" : "right"}
       title={p.title}
       meta={p.id}
-      onClose={p.onClose}
+      onOpenChange={(open) => {
+        if (!open) p.onClose?.();
+      }}
     >
       <div className="t-stack t-b-sheet" style={{ gap: 18 }} data-testid="rule-sheet">
         <blockquote className="t-b-quote">{p.states}</blockquote>
@@ -279,7 +284,9 @@ export function ConfigSheet(p: ConfigSheetProps) {
       side={p.mobile ? "bottom" : "right"}
       title={p.configKey}
       meta={p.file}
-      onClose={p.onClose}
+      onOpenChange={(open) => {
+        if (!open) p.onClose?.();
+      }}
       footer={
         <Button icon="copy" onClick={p.onCopy}>
           {t("ui.screens-records.recordsheets-copy-entry")}
@@ -401,7 +408,9 @@ export function TermSheet(p: TermSheetProps) {
       side={p.mobile ? "bottom" : "right"}
       title={p.term}
       meta={t("ui.screens-records.recordsheets-category-glossary", { category: p.category })}
-      onClose={p.onClose}
+      onOpenChange={(open) => {
+        if (!open) p.onClose?.();
+      }}
       footer={
         <Button icon="edit" onClick={p.onPropose}>
           {t("ui.screens-records.recordsheets-propose-change")}

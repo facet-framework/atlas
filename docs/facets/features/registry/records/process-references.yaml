@@ -1,0 +1,47 @@
+schema_version: '0.1'
+id: registry/records/process-references
+lifecycle: active
+intent:
+  summary: Read the process steps a record describes and open each one in its process.
+contract:
+  scenarios:
+    - id: list-described-steps
+      statement: |
+        Given a record whose contract.processes names a BPMN model and an element
+        When the reader opens the record page
+        Then the rules section lists the entry with its id, what it states, its model and its element
+        And an entry naming no element is not listed
+    - id: open-the-described-step
+      statement: |
+        Given a record lists a process step
+        When the reader selects the step
+        Then Atlas opens the processes view on that model with the element selected
+    - id: open-a-scenario-of-the-step
+      statement: |
+        Given a process entry names a scenario the record declares and one it does not
+        When the reader opens the declared scenario from the entry
+        Then Atlas moves to that scenario within the same record
+        And the undeclared scenario is shown without a link
+    - id: no-steps-no-list
+      statement: |
+        Given a record that describes no process step
+        When the reader opens the record page
+        Then no process list is shown
+verification:
+  unit_tests:
+    - id: frontend/src/reader/record-declarations.spec.tsx::lists each step the record describes with what it holds, and leaves out an entry naming no element
+      proves:
+        - list-described-steps
+    - id: frontend/src/reader/record-declarations.spec.tsx::opens the process on the step, with the step selected
+      proves:
+        - open-the-described-step
+    - id: frontend/src/reader/record-declarations.spec.tsx::opens a declared scenario of the step and shows an undeclared one without a link
+      proves:
+        - open-a-scenario-of-the-step
+    - id: frontend/src/reader/record-declarations.spec.tsx::shows nothing for a record that describes no step
+      proves:
+        - no-steps-no-list
+lineage:
+  owner:
+    team: atlas
+  created_at: '2026-11-29'

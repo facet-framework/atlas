@@ -1,10 +1,14 @@
 /** The Atlas model in the shape the Atlas pages of groups A and B take. */
 
 import type { AtlasModel, FacetRecord, YamlValue } from "@/model";
+import { defectsMeasured } from "@/model";
 import type { frame, records } from "@/screens";
+import { compareNames, type Names } from "@/screens/names";
 import { openKnowledge, short, type DerivedModel } from "@/derive";
 import type { T } from "./text";
 import { sharePercent } from "../share";
+import { driftMeasured } from "./derive-roles";
+import { recordText } from "@/model/record-extensions";
 
 export type FeatureView = frame.FeatureView;
 export type DomainView = frame.DomainView;
@@ -26,6 +30,18 @@ export function lifecycleOf(rec: Pick<FacetRecord, "lifecycle" | "activeAnywhere
   return rec.activeAnywhere ? ("active" as const) : ("planned" as const);
 }
 
+// @facet: registry/records/record-reading
+// @facet-role: related
+/** Declared labels of every record and scenario in the model, by id: what a
+ * screen shows where an id-only view model names one. */
+export function declaredNames(model: AtlasModel): Names {
+  return {
+    record: (id) => model.byId[id]?.declaredLabel ?? undefined,
+    scenario: (record, id) =>
+      model.byId[record]?.scenarios.find((s) => s.id === id)?.label ?? undefined,
+  };
+}
+
 /** The records the surface lists: features first, then assumptions. */
 export function listedRecords(model: AtlasModel): FacetRecord[] {
   return [...model.features, ...model.assumptions];
@@ -43,6 +59,8 @@ export function featureView(
   return {
     id: rec.id,
     slug: short(rec.id),
+    title: rec.label,
+    ...(rec.declaredLabel ? { label: rec.declaredLabel } : {}),
     domain: rec.domain,
     capability: rec.capability,
     summary: rec.summary,
@@ -50,6 +68,7 @@ export function featureView(
     lifecycle: lifecycleOf(rec),
     owner: rec.team || null,
     createdAt: rec.createdAt || null,
+    dependsOn: rec.dependsOn,
     // A feature's claims leave declared defects out (see `derive`).
     scenarios: f ? f.claims : rec.total,
     proven: f ? f.proven : rec.proven,
@@ -74,7 +93,29 @@ export function featureView(
           .filter((s) => s.state !== "dev")
           .map((s) => (s.state === "ok" ? "proven" : s.state === "un" ? "unbacked" : "open"))
       : rec.scenarios.map((s) => (s.proven ? "proven" : "open")),
+    scenarioIds: f
+      ? f.scen.filter((s) => s.state !== "dev").map((s) => s.id)
+      : rec.scenarios.map((s) => s.id),
+    // The declared names of the record's scenarios, only when one of them has one.
+    ...(rec.scenarios.some((s) => s.label)
+      ? {
+          scenarioLabels: Object.fromEntries(
+            rec.scenarios.flatMap((s) => (s.label ? [[s.id, s.label]] : [])),
+          ),
+        }
+      : {}),
+    // Distinct test files per contract scenario, for the reach view's net;
+    // a declared deviation is not a claim and counts as no scenario here.
+    scenarioTestFiles: rec.scenarios.filter((s) => !s.deviation).map((s) => testFilesOf(s.tests)),
   };
+}
+
+// @facet: registry/coverage/product-reach
+// @facet-role: related
+/** Distinct test files among a scenario's tests. A test id names its file
+ * before `::`; an id without `::` is the file itself. */
+export function testFilesOf(tests: { id: string }[]): number {
+  return new Set(tests.map((t) => t.id.split("::")[0].trim()).filter(Boolean)).size;
 }
 
 export function featureViews(model: AtlasModel, derived: DerivedModel): FeatureView[] {
@@ -94,6 +135,7 @@ export function domainViews(model: AtlasModel): DomainView[] {
     purpose: d.purpose,
     cls: d.classification ?? "",
     team: d.ownerTeam,
+    declared: true,
     capabilities: d.capabilities.map((c) => ({
       id: c.name,
       title: c.title || c.name,
@@ -105,7 +147,15 @@ export function domainViews(model: AtlasModel): DomainView[] {
     if (!rec.domain) continue;
     let d = out.find((x) => x.id === rec.domain);
     if (!d) {
-      d = { id: rec.domain, title: rec.domain, purpose: "", cls: "", team: "", capabilities: [] };
+      d = {
+        id: rec.domain,
+        title: rec.domain,
+        purpose: "",
+        cls: "",
+        team: "",
+        declared: false,
+        capabilities: [],
+      };
       out.push(d);
     }
     if (rec.capability && !d.capabilities.some((c) => c.id === rec.capability))
@@ -133,12 +183,12 @@ export function driftViews(model: AtlasModel): frame.DriftView[] {
 }
 
 /** The share of records with drift (0–1) the FACET mark is offset by, or
- * `null` when the host sent no drift comparison — not measured, which the
+ * `null` when no drift comparison was made — not measured, which the
  * mark draws in its resting colours and never as level blocks. */
 
 export function driftShareOf(model: AtlasModel, records: number): number | null {
-  if (model.scan.drift === undefined || records <= 0) return null;
-  return Math.min(1, new Set(model.scan.drift.map((d) => d.id)).size / records);
+  if (!driftMeasured(model) || records <= 0) return null;
+  return Math.min(1, new Set((model.scan.drift ?? []).map((d) => d.id)).size / records);
 }
 
 export function calibrationViews(model: AtlasModel): frame.CalibrationView[] {
@@ -333,7 +383,7 @@ export function overviewModel(
     features,
     drift,
     // The host sent no drift comparison: not measured, which is not "no drift".
-    driftMeasured: model.scan.drift !== undefined,
+    driftMeasured: driftMeasured(model),
     calibration: calibrationViews(model),
     tests: testMix(listedRecords(model)),
     trend: trendOf(features),
@@ -385,12 +435,15 @@ export function roleSurfaces(
           reason: s.deviation?.reason ?? "",
         })),
     ),
-    fixes: derived.allFixes.map(({ f, x }) => ({
-      record: f.id,
-      subject: fixTitle(x.subject ?? ""),
-      date: x.date,
-      full: x.subject ?? "",
-    })),
+    // No record keeps a register: "not measured", not an empty history.
+    fixes: !defectsMeasured(derived.model)
+      ? null
+      : derived.allFixes.map(({ f, x }) => ({
+          record: f.id,
+          subject: fixTitle(x.subject ?? ""),
+          date: x.date,
+          full: x.subject ?? "",
+        })),
     reach: derived.M.map((f) => ({
       record: f.id,
       team: f.team || null,
@@ -647,6 +700,7 @@ export function recordRows(features: FeatureView[]): RecordRow[] {
   return features.map((f) => ({
     id: f.id,
     slug: f.slug,
+    ...(f.label ? { label: f.label } : {}),
     domain: f.domain,
     capability: f.capability,
     kind: f.type,
@@ -660,6 +714,7 @@ export function recordRows(features: FeatureView[]): RecordRow[] {
     knowledgeOpen: f.knowledgeMeasured ? f.knowledgeOpen : null,
     // The model carries no commit history; a change date would be invented.
     changedAt: null,
+    confirmed: f.ownerConfirmed,
   }));
 }
 
@@ -668,6 +723,7 @@ export type RecordFilters = {
   lifecycle?: records.Lifecycle;
   drift?: boolean;
   unowned?: boolean;
+  missingTests?: boolean;
   kind?: records.RecordKind;
 };
 
@@ -709,16 +765,21 @@ export function filtersFromSearch(search: string): RecordFilters {
   return out;
 }
 
+// @facet: registry/records/record-browser
+// @facet-role: related
 export function searchRows(rows: RecordRow[], query: string): RecordRow[] {
   const q = query.trim().toLowerCase();
   if (!q) return rows;
   return rows.filter(
     (r) =>
       r.id.toLowerCase().includes(q) ||
+      (r.label ?? "").toLowerCase().includes(q) ||
       r.summary.toLowerCase().includes(q) ||
       (r.owner ?? "").toLowerCase().includes(q),
   );
 }
+
+const hasMissingTests = (row: RecordRow) => row.proven < row.scenarios;
 
 export function applyFilters(rows: RecordRow[], f: RecordFilters): RecordRow[] {
   return rows.filter(
@@ -727,6 +788,7 @@ export function applyFilters(rows: RecordRow[], f: RecordFilters): RecordRow[] {
       (!f.lifecycle || r.lifecycle === f.lifecycle) &&
       (!f.drift || r.drift > 0) &&
       (!f.unowned || !r.owner) &&
+      (!f.missingTests || hasMissingTests(r)) &&
       (!f.kind || r.kind === f.kind),
   );
 }
@@ -762,6 +824,12 @@ export function facetsFor(rows: RecordRow[], f: RecordFilters, t: T) {
       active: !!f.drift,
     },
     {
+      key: "missingTests",
+      label: t("ui.reader.derive-reader-missing-tests"),
+      count: count(hasMissingTests),
+      active: !!f.missingTests,
+    },
+    {
       key: "unowned",
       label: t("ui.reader.derive-reader-without-team"),
       count: count((r) => !r.owner),
@@ -792,6 +860,8 @@ export function toggleFacet(f: RecordFilters, key: string): RecordFilters {
       return { ...f, drift: !f.drift };
     case "unowned":
       return { ...f, unowned: !f.unowned };
+    case "missingTests":
+      return { ...f, missingTests: !f.missingTests };
     case "kind":
       return { ...f, kind: f.kind === v ? undefined : (v as records.RecordKind) };
     case "domain":
@@ -824,6 +894,9 @@ export function filterChips(f: RecordFilters, t: T): { key: string; label: strin
       : []),
     ...(f.drift ? [{ key: "drift", label: t("ui.reader.derive-reader-drift") }] : []),
     ...(f.unowned ? [{ key: "unowned", label: t("ui.reader.derive-reader-without-team") }] : []),
+    ...(f.missingTests
+      ? [{ key: "missingTests", label: t("ui.reader.derive-reader-missing-tests") }]
+      : []),
     ...(f.kind
       ? [
           {
@@ -860,15 +933,21 @@ export function sortRows(
   rows: RecordRow[],
   key: keyof RecordRow,
   dir: "asc" | "desc",
+  locale?: string,
 ): RecordRow[] {
-  const s = [...rows].sort((a, b) => {
-    const x = a[key] ?? "";
-    const y = b[key] ?? "";
-    return typeof x === "number" && typeof y === "number"
-      ? x - y
-      : String(x).localeCompare(String(y));
+  // The record column shows a declared label where there is one, and sorts by what it shows.
+  const value = (r: RecordRow) => (key === "slug" ? (r.label ?? r.slug) : r[key]);
+  const sign = dir === "asc" ? 1 : -1;
+  return [...rows].sort((a, b) => {
+    const x = value(a) ?? "";
+    const y = value(b) ?? "";
+    const r =
+      typeof x === "number" && typeof y === "number"
+        ? x - y
+        : compareNames(String(x), String(y), locale);
+    // Equal values keep the id order in both directions.
+    return r !== 0 ? sign * r : a.id < b.id ? -1 : a.id > b.id ? 1 : 0;
   });
-  return dir === "asc" ? s : s.reverse();
 }
 
 export function fieldGroups(rows: RecordRow[], matched: Set<string>): records.FieldGroup[] {
@@ -880,10 +959,12 @@ export function fieldGroups(rows: RecordRow[], matched: Set<string>): records.Fi
     groups.get(key)!.tiles.push({
       id: r.id,
       slug: r.slug,
+      ...(r.label ? { label: r.label } : {}),
       lifecycle: r.lifecycle,
       scenarios: r.scenarios,
       proven: r.proven,
       drift: r.drift,
+      confirmed: r.confirmed,
       match: matched.has(r.id),
     });
   }
@@ -923,9 +1004,9 @@ export function distributionsFor(rows: RecordRow[], f: RecordFilters, t: T) {
     return [...m.entries()].sort((a, b) => b[1] - a[1]);
   };
   const tone: Record<string, string> = {
-    active: "var(--t-ok)",
-    planned: "var(--t-plan)",
-    deprecated: "var(--t-warn)",
+    active: "var(--t-intent-ok)",
+    planned: "var(--t-intent-plan)",
+    deprecated: "var(--t-intent-warn)",
   };
   return [
     {
@@ -950,14 +1031,18 @@ export function distributionsFor(rows: RecordRow[], f: RecordFilters, t: T) {
   ];
 }
 
-/** The lens's hits, best first: a match in the record's own name before one in
- * its id, an id before a summary or team, then by id. */
+/** The lens's hits, best first: a match in the record's own name (its label or
+ * last id segment) before one in its id, an id before a summary or team, then by id. */
 
 export function lensHits(hits: RecordRow[], query: string, limit = 5): RecordRow[] {
   const q = query.trim().toLowerCase();
   if (!q) return [];
   const score = (r: RecordRow) =>
-    r.slug.toLowerCase().includes(q) ? 0 : r.id.toLowerCase().includes(q) ? 1 : 2;
+    r.slug.toLowerCase().includes(q) || (r.label ?? "").toLowerCase().includes(q)
+      ? 0
+      : r.id.toLowerCase().includes(q)
+        ? 1
+        : 2;
   return [...hits].sort((a, b) => score(a) - score(b) || a.id.localeCompare(b.id)).slice(0, limit);
 }
 
@@ -985,10 +1070,11 @@ export function recordsProps(
   q: RecordsQuery,
   t: T,
   neighbours?: (id: string) => number,
+  locale?: string,
 ) {
   const filtered = applyFilters(all, q.filters);
   const hits = searchRows(filtered, q.query);
-  const sorted = sortRows(hits, q.sort.key, q.sort.dir);
+  const sorted = sortRows(hits, q.sort.key, q.sort.dir, locale);
   const pages = Math.max(1, Math.ceil(sorted.length / q.pageSize));
   const page = Math.min(Math.max(1, q.page), pages);
   const state: records.RecordsPageProps["state"] = !all.length
@@ -1016,7 +1102,11 @@ export function recordsProps(
     suggestions: hits.length
       ? undefined
       : all
-          .map((r) => ({ r, d: distance(q.query.toLowerCase(), r.slug.toLowerCase()) }))
+          .map((r) => {
+            const wanted = q.query.toLowerCase();
+            const d = distance(wanted, r.slug.toLowerCase());
+            return { r, d: r.label ? Math.min(d, distance(wanted, r.label.toLowerCase())) : d };
+          })
           .sort((a, b) => a.d - b.d)
           .slice(0, 5)
           .map((x) => x.r),
@@ -1077,7 +1167,10 @@ export function recordOf(
   if (!rec) return null;
   const link = (x: string) => {
     const t = model.byId[x];
-    return t ? { id: x, lifecycle: lifecycleOf(t) } : { id: x, missing: true };
+    if (!t) return { id: x, missing: true };
+    return t.declaredLabel
+      ? { id: x, label: t.declaredLabel, lifecycle: lifecycleOf(t) }
+      : { id: x, lifecycle: lifecycleOf(t) };
   };
   // Only the slots the record's block declares: a count over the schema's five
   // would be a statement about FACET, not about this record.
@@ -1097,6 +1190,7 @@ export function recordOf(
   const log = commitViews(model, history)?.filter((commit) => commit.record === rec.id) ?? null;
   return {
     id: rec.id,
+    ...(rec.declaredLabel ? { label: rec.declaredLabel } : {}),
     kind: rec.kind === "assumption" ? "assumption" : "feature",
     domain: rec.domain,
     capability: rec.capability,
@@ -1109,10 +1203,15 @@ export function recordOf(
     provenCount: rec.proven,
     scenarios: rec.scenarios.map((s) => ({
       id: s.id,
+      ...(s.label ? { label: s.label } : {}),
       steps: stepsOf(s),
       proven: s.proven,
       audience: s.audience,
       tests: s.tests.map((t) => ({ kind: testKindLabel(t.kind), ...splitTest(t.id) })),
+      unbacked:
+        s.backing.state === "unbacked"
+          ? { reason: s.backing.reason || null, unblockedBy: s.backing.unblockedBy || null }
+          : null,
     })),
     testCount: rec.tests.length,
     testKinds,
@@ -1134,16 +1233,19 @@ export function recordOf(
         : historyState?.shallow === true || historyState?.historyTruncated === true,
     dependsOn: rec.dependsOn.map(link),
     dependents: rec.dependedOnBy.map(link),
+    usedBy: rec.kind === "assumption" ? rec.referencedBy.map(link) : undefined,
     variants: [],
     drift: (model.driftIds[rec.id] ?? []).map((d) => ({ path: d.path, changedAt: d.changedAt })),
     // The host sent no drift comparison: the record's mark shows "not measured".
-    driftMeasured: model.scan.drift !== undefined,
+    driftMeasured: driftMeasured(model),
     observed,
     rules: referencesOf(model, rec.relatedPolicies),
     assumptions: referencesOf(model, rec.relatedAssumptions),
     dataShapes: referencesOf(model, rec.relatedEntities),
     tickets: [],
-    yaml: rec.raw,
+    sourcePath: rec.path,
+    extensionPaths: rec.extensions.length > 0 ? rec.extensions.map((e) => e.path) : undefined,
+    yaml: recordText(rec.path, rec.raw, rec.extensions),
     json: JSON.stringify(rec.doc, null, 2),
   };
 }
@@ -1165,9 +1267,10 @@ export function referencesOf(model: AtlasModel, ids: readonly string[]): records
 type Sibling = NonNullable<records.RecordDetailsPageProps["siblings"]>["domains"][number];
 
 /** One caret entry: a sibling with the scenario counts of everything under it. */
-function sibling(id: string, rows: FeatureView[]): Sibling {
+function sibling(id: string, rows: FeatureView[], label?: string): Sibling {
   return {
     id,
+    ...(label ? { label } : {}),
     records: rows.length,
     scenarios: rows.reduce((a, f) => a + f.scenarios, 0),
     proven: rows.reduce((a, f) => a + f.proven, 0),
@@ -1199,6 +1302,6 @@ export function siblingsOf(
     ),
     records: features
       .filter((f) => f.domain === rec.domain && f.capability === rec.capability)
-      .map((f) => sibling(f.slug, [f])),
+      .map((f) => sibling(f.slug, [f], f.label)),
   };
 }

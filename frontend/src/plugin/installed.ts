@@ -1,3 +1,4 @@
+import { workspaceAddress } from "@/workspace-address";
 /** The reader's own half of loading an INSTALLED plugin: fetching what
  * `/api/plugins` found under `$XDG_DATA_HOME/facet/plugins/`, and turning
  * each entry that is fit to run into a call to `PluginHost.load` — the exact
@@ -49,7 +50,7 @@ export async function fetchInstalledPlugins(
 ): Promise<InstalledPluginListing[]> {
   let res: Response;
   try {
-    res = await fetcher("/api/plugins");
+    res = await fetcher(workspaceAddress("/api/plugins"));
   } catch {
     return [];
   }
@@ -74,7 +75,7 @@ export async function fetchPluginCapabilities(
 ): Promise<PluginCapabilities> {
   let res: Response;
   try {
-    res = await fetcher("/api/plugin/session", {
+    res = await fetcher(workspaceAddress("/api/plugin/session"), {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ plugins: [...new Set(plugins)] }),
@@ -122,7 +123,7 @@ export async function resolveInstalledPlugins(
       continue;
     }
     try {
-      const mod = await importer(p.entry);
+      const mod = await importer(workspaceAddress(p.entry));
       if (typeof mod.default !== "function") {
         states.push({
           status: "import-failed",

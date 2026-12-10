@@ -1,0 +1,301 @@
+schema_version: '0.1'
+id: registry/coverage/city-modes
+lifecycle: active
+intent:
+  summary: >-
+    Let the reader choose what the product city builds: a building per
+    capability with a storey per record and a window per scenario, or a tower
+    per record with a storey per scenario, coloured by its share with a test.
+contract:
+  scenarios:
+    - id: switch-between-buildings-and-towers
+      statement: |
+        Given the product city in WebGL
+        When the reader chooses "Buildings" or "Towers" in the segment at the
+        top left of the city, by pointer or with the arrow keys
+        Then the city builds that mode, the camera, names, wiring, level
+        chips and width switch stay as they were
+        And a screen reader hears what each mode builds, not only on hover
+        And each mode's tooltip says what it builds: "One building per
+        capability, a storey per record, a window per scenario" or "One
+        tower per record, a storey per scenario"
+        And the choice holds after a reload
+    - id: towers-stand-one-per-record
+      statement: |
+        Given the product city in Towers mode
+        When the reader looks at a capability's block
+        Then every record of the capability stands as its own slim tower,
+        in a grid on the block as close as the plan's records, every tower
+        in a cell of the same size whatever the count, so the cells stay
+        while the time slider moves, one storey per scenario and one storey
+        for a record without scenarios
+        And a tower has no windows and wears one colour: with Test coverage
+        its share of scenarios with a test from orange to green, the planning
+        wash for a planned record, faint without scenarios; with Bug fixes or
+        Deviations its lens band
+        And nearer than "Areas" a tower carries the same marks as a storey in
+        Buildings mode: a planned record dashed and hatched, a deprecated one
+        hatched, and a record with drift the drift dot on its top storey
+        And only the tower under the pointer lights, at "Records" only its
+        storey under the pointer; a chosen record does not wash its
+        capability, and an area is washed only in a count lens
+    - id: towers-keep-their-colour-at-every-level
+      statement: |
+        Given the product city in Towers mode
+        When the reader moves between "Areas", "Capabilities" and "Records"
+        Then each tower keeps its own colour; at "Areas" no median is taken,
+        because a tower is one record
+        And the level chips keep their fixed views, "Records" looking low from
+        the side onto the towers
+    - id: towers-choose-their-record
+      statement: |
+        Given the product city in Towers mode
+        When the reader clicks a tower at "Capabilities"
+        Then its record is chosen, and Enter chooses the record of the tower
+        in the middle, or nearest it, as a click would
+        And at "Areas" a click chooses the area, as in Buildings mode
+        And the wheel zooms about the tower or the ground under the pointer,
+        never the gaps between towers, and a capability's pin stands on its
+        tallest tower
+        And the wheel, a pinch and the zoom buttons come near enough that one
+        storey takes an eighth of the view's height, and never take the view
+        into a tower
+    - id: a-storey-is-a-scenario
+      statement: |
+        Given the product city in Towers mode at "Records"
+        When the reader points at or clicks a storey of a tower
+        Then the storeys stand for the record's scenarios in the record's
+        order, the first at the bottom; a record without scenarios has one
+        storey that is no scenario, and a click on it chooses the record
+        And the overlay names the scenario's id under the record's, with that
+        scenario's state, at every level where the pointer rests on a storey;
+        at "Capabilities" it names the storey's scenario while a click there
+        chooses the record
+        And a click, or Enter on the storey in the middle of the view, chooses
+        the scenario: its storey alone takes the signal tint, the rest of the
+        tower keeps its colour, and a screen reader hears the record and the
+        scenario
+        And the selection beside the city shows the scenario as the record
+        page does, its statement, examples, state with the reason when it is
+        unbacked, and the tests that prove it, with its record's id and a way
+        back to the record
+        And the chosen scenario is let go when the mode changes, or when the
+        time slider goes back to before its record existed
+    - id: towers-name-their-records
+      statement: |
+        Given the product city in Towers mode
+        When the reader looks at "Records", or at "Capabilities" where the
+        names are large enough to read
+        Then each tower's record name lies on the ground below the tower's
+        front edge, starting at its left corner: the ink of each of its lines
+        begins flush with the foundation's corner, and the name stays put on
+        the ground as the view turns; turned until another side faces the
+        reader, it moves to that side's left corner, as an area's or a
+        capability's name moves to its place's facing side
+        And it is at most as large as a capability's name, on one line or
+        broken at a space into two, drawn as much smaller as the tower's cell
+        asks for, and a building in front covers it
+        And a name that would have to shrink below 35 % of its size, or would
+        overlap another name, is left out; at "Capabilities" a name too small
+        to read at its fitted size is left out too, at "Records" every name
+        that fits is drawn
+        And the tower under the pointer and the chosen tower are always
+        named while any of the name's first line is on the screen, however
+        small, at full size on one line or two, even where the name fits its
+        cell only shrunk or reaches beyond it: a neighbour's record name, an
+        area's or a capability's name that it would overlap gives way to it
+        there, and of the two, the hovered tower's name wins where they meet,
+        whichever tower comes first
+        And at "Areas" and in Buildings mode no record is named
+        And a record's name takes no pointer and no keyboard focus: the tower
+        is what a click or Enter chooses
+    - id: towers-legend
+      statement: |
+        Given the product city in Towers mode with Test coverage
+        When the reader looks at the legend
+        Then it shows the ramp from 0 to 100 % with a test, no scenarios and
+        "Height = scenarios"; at "Areas" planned as the wash alone, nearer the
+        planned and the deprecated hatching and the drift dot
+        And with Bug fixes or Deviations, in either mode, the count colour
+        takes the place of the planned and the deprecated marks: the city
+        draws no hatching and no dashes, and the legend names none
+    - id: unknown-mode-falls-back-to-buildings
+      statement: |
+        Given a stored city mode that is no mode Atlas knows, or a browser
+        without WebGL
+        When the reader opens the product city
+        Then the city opens in Buildings mode, and without WebGL no mode
+        switch is offered, because there is no city
+verification:
+  unit_tests:
+    - id: frontend/src/reader/preferences.spec.tsx::switches the city between Buildings and Towers, by keyboard too, and keeps the mode across a reload
+      proves:
+        - switch-between-buildings-and-towers
+        - unknown-mode-falls-back-to-buildings
+    - id: frontend/src/screens/frame/city3d.spec.tsx::stands one tower per record on its capability's block, a storey per scenario
+      proves:
+        - towers-stand-one-per-record
+    - id: frontend/src/screens/frame/city3d.spec.tsx::packs many towers in a grid that stays on the block
+      proves:
+        - towers-stand-one-per-record
+    - id: frontend/src/screens/frame/city3d.spec.tsx::builds a tower's storeys without windows, each in the tower's one colour by its tested share
+      proves:
+        - towers-stand-one-per-record
+        - towers-keep-their-colour-at-every-level
+    - id: frontend/src/screens/frame/city3d.spec.tsx::keeps each tower's colour at Areas, Capabilities and Records, and chooses a record nearer than Areas
+      proves:
+        - towers-keep-their-colour-at-every-level
+        - towers-choose-their-record
+    - id: frontend/src/screens/frame/city3d.spec.tsx::keeps the fixed views of the level chips in %s mode
+      proves:
+        - towers-keep-their-colour-at-every-level
+    - id: "frontend/src/screens/frame/city3d.spec.tsx::shows the towers' legend: the share ramp, planned, no scenarios, drift nearer than Areas, and the height"
+      proves:
+        - towers-legend
+    - id: frontend/src/screens/frame/city3d.spec.tsx::offers no mode switch without a handler, and none without WebGL
+      proves:
+        - unknown-mode-falls-back-to-buildings
+    - id: frontend/src/screens/frame/city3d.spec.tsx::pins a capability on its tallest tower and zooms about towers or the ground, never the gaps
+      proves:
+        - towers-choose-their-record
+    - id: frontend/src/reader/product-city.spec.tsx::lets the chosen scenario go when the mode changes or its record is not there yet
+      proves:
+        - a-storey-is-a-scenario
+    - id: frontend/src/screens/records/records.spec.tsx::marks an unbacked scenario with the data it is missing and what will back it
+      proves:
+        - a-storey-is-a-scenario
+    - id: "frontend/src/screens/frame/city3d.spec.tsx::names the towers at Records, always the hovered and the chosen one, none from Areas, none in Buildings mode"
+      proves:
+        - towers-name-their-records
+    - id: "frontend/src/screens/frame/names3d.spec.ts::names a tower with its record's name under its front edge, or its id's last segment"
+      proves:
+        - towers-name-their-records
+    - id: "frontend/src/screens/frame/names3d.spec.ts::fits a name to its tower's cell, breaking or shrinking it, and leaves out one that cannot fit"
+      proves:
+        - towers-name-their-records
+    - id: "frontend/src/screens/frame/names3d.spec.ts::draws a featured tower's name at full size where it would fit only shrunk"
+      proves:
+        - towers-name-their-records
+    - id: "frontend/src/screens/frame/names3d.spec.ts::lets the hovered tower's name win over the chosen one's, whichever stands first"
+      proves:
+        - towers-name-their-records
+    - id: "frontend/src/screens/frame/names3d.spec.ts::names a featured tower even where its name is too small to read at Capabilities"
+      proves:
+        - towers-name-their-records
+    - id: "frontend/src/screens/frame/names3d.spec.ts::keeps a featured name while any of it is on the screen, its start already off the left edge"
+      proves:
+        - towers-name-their-records
+    - id: "frontend/src/screens/frame/names3d.spec.ts::passes over no tower whose name reaches into the view from beyond its edges, close up"
+      proves:
+        - towers-name-their-records
+    - id: "frontend/src/screens/frame/city3d.spec.tsx::asks for every fitted record's name at Records, and only readable ones at Capabilities"
+      proves:
+        - towers-name-their-records
+    - id: "frontend/src/screens/frame/city3d.spec.tsx::starts a record's lines with their ink flush at the block's start, an area's at its pen"
+      proves:
+        - towers-name-their-records
+    - id: "frontend/src/screens/frame/names3d.spec.ts::starts a record's name at the left corner of its tower's foundation, shrunk or at full size"
+      proves:
+        - towers-name-their-records
+    - id: "frontend/src/screens/frame/names3d.spec.ts::keeps a record's name on its tower's corner as the view turns all the way round"
+      proves:
+        - towers-name-their-records
+    - id: frontend/src/screens/frame/names3d.spec.ts::lets no two names overlap in a dense capability, from every side
+      proves:
+        - towers-name-their-records
+    - id: "frontend/src/screens/frame/names3d.spec.ts::leaves a record's name out where it is too small to read, as from far"
+      proves:
+        - towers-name-their-records
+    - id: frontend/src/screens/frame/names3d.spec.ts::draws a record's name as large as a capability's
+      proves:
+        - towers-name-their-records
+    - id: frontend/src/screens/frame/names3d.spec.ts::shrinks a name to fit its cell down to 35 % of its size, and leaves out one that would need less
+      proves:
+        - towers-name-their-records
+    - id: "frontend/src/screens/frame/names3d.spec.ts::packs the towers as close as the plan's records, one cell for any count"
+      proves:
+        - towers-stand-one-per-record
+    - id: frontend/src/screens/frame/city3d.spec.tsx::keeps the towers' cells while the time slider moves
+      proves:
+        - towers-stand-one-per-record
+    - id: "frontend/src/screens/frame/names3d.spec.ts::draws a record's name at Records only where it fits its tower's cell"
+      proves:
+        - towers-name-their-records
+    - id: frontend/src/screens/frame/names3d.spec.ts::always names the hovered and the chosen tower, at full size, over the names beside it
+      proves:
+        - towers-name-their-records
+    - id: frontend/src/screens/frame/names3d.spec.ts::passes over only towers whose names the view would not show
+      proves:
+        - towers-name-their-records
+    - id: frontend/src/screens/frame/names3d.spec.ts::keeps a tower's name while its start is on the screen, panned to the right edge
+      proves:
+        - towers-name-their-records
+    - id: "frontend/src/screens/frame/names3d.spec.ts::neither adds nor removes a record's name inside the view when the camera pans"
+      proves:
+        - towers-name-their-records
+    - id: "frontend/src/screens/frame/city3d.spec.tsx::gives a new measure after the page's fonts arrive, so names are fitted again"
+      proves:
+        - towers-name-their-records
+    - id: "frontend/src/screens/frame/names3d.spec.ts::lays a record's name on the ground, under the towers in front, and leaves the pointer to the city"
+      proves:
+        - towers-name-their-records
+    - id: frontend/src/screens/frame/city3d.spec.tsx::goes to a tower's own place when its record is chosen
+      proves:
+        - towers-choose-their-record
+    - id: frontend/src/screens/frame/city3d.spec.tsx::chooses with Enter the record of the tower nearest the middle, as a click does
+      proves:
+        - towers-choose-their-record
+    - id: frontend/src/screens/frame/city3d.spec.tsx::lights only the tower under the pointer, and washes an area only in a count lens
+      proves:
+        - towers-stand-one-per-record
+    - id: frontend/src/screens/frame/city3d.spec.tsx::keeps the camera, the level, the wiring and the width when the mode changes
+      proves:
+        - switch-between-buildings-and-towers
+    - id: frontend/src/screens/frame/city3d.spec.tsx::describes each mode to a screen reader, not only on hover
+      proves:
+        - switch-between-buildings-and-towers
+    - id: frontend/src/screens/frame/city3d.spec.tsx::keeps pins off the mode switch, and off the levels where they sit below it
+      proves:
+        - switch-between-buildings-and-towers
+    - id: frontend/src/screens/frame/city3d.spec.tsx::lets the camera come near enough in Towers mode that one storey takes an eighth of the view
+      proves:
+        - towers-choose-their-record
+    - id: frontend/src/screens/frame/city3d.spec.tsx::never takes the eye into a tower, zooming towards a target behind it
+      proves:
+        - towers-choose-their-record
+    - id: frontend/src/screens/frame/city3d.spec.tsx::keeps the storey under the pointer under it at the nearest zoom
+      proves:
+        - towers-choose-their-record
+    - id: frontend/src/screens/frame/city3d.spec.tsx::draws and names no hatching in a count lens, in place of which the count colour stands
+      proves:
+        - towers-legend
+    - id: frontend/src/screens/frame/city3d.spec.tsx::maps a tower's storeys to the record's scenarios bottom to top, and a record without scenarios to none
+      proves:
+        - a-storey-is-a-scenario
+    - id: frontend/src/screens/frame/city3d.spec.tsx::chooses the scenario of the storey clicked at Records, and the tower's record at Capabilities
+      proves:
+        - a-storey-is-a-scenario
+        - towers-choose-their-record
+    - id: frontend/src/screens/frame/city3d.spec.tsx::chooses with Enter at Records what a click in the middle of the view chooses
+      proves:
+        - a-storey-is-a-scenario
+    - id: frontend/src/screens/frame/city3d.spec.tsx::names the storey's scenario under its record in the overlay, with the scenario's own state
+      proves:
+        - a-storey-is-a-scenario
+    - id: frontend/src/screens/frame/city3d.spec.tsx::lights only the storey under the pointer at Records and marks only the chosen scenario's storey
+      proves:
+        - a-storey-is-a-scenario
+        - towers-stand-one-per-record
+    - id: frontend/src/screens/frame/city3d.spec.tsx::shows the scenario %s with its statement, its state and its record
+      proves:
+        - a-storey-is-a-scenario
+    - id: frontend/src/screens/frame/city3d.spec.tsx::shows the record, not the scenario, in Buildings mode or without the scenario
+      proves:
+        - a-storey-is-a-scenario
+    - id: frontend/src/reader/product-city.spec.tsx::shows a tower's storey as its scenario beside the city, from the record the registry holds
+      proves:
+        - a-storey-is-a-scenario
+lineage:
+  owner:
+    team: atlas
+  created_at: '2026-12-05'

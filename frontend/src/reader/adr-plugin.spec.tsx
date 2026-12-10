@@ -61,7 +61,7 @@ async function mount(path: string) {
 }
 
 function palette() {
-  fireEvent.keyDown(window, { key: "k", ctrlKey: true });
+  fireEvent.keyDown(document, { key: "k", ctrlKey: true });
   return screen.getByRole("dialog");
 }
 const typeIn = (dialog: HTMLElement, value: string) =>
@@ -106,7 +106,9 @@ describe("the decisions plugin in the reader", () => {
     expect(
       within(nav).getByRole("button", { name: new RegExp(tt("shell.nav.item.adr")) }),
     ).toBeInTheDocument();
-    const group = screen.getByTestId("settings-plugin-sections");
+    const group = within(screen.getByRole("navigation", { name: "Settings" })).getByRole("list", {
+      name: "Plugins",
+    });
     await userEvent.click(
       within(group).getByRole("button", { name: new RegExp(t("ui.adr-src.entry-decisions")) }),
     );
@@ -118,7 +120,11 @@ describe("the decisions plugin in the reader", () => {
   it("words the settings page it registered at load in the language switched to, and back", async () => {
     host(ONE);
     await mount("/settings");
-    const group = () => screen.getByTestId("settings-plugin-sections");
+    const group = () =>
+      // The settings navigation is named in the active language; its Plugins group is not.
+      within(document.querySelector<HTMLElement>(".t-settings-nav")!).getByRole("list", {
+        name: "Plugins",
+      });
     const page = (name: string) =>
       within(group()).queryByRole("button", { name: new RegExp(name) });
     const english = t("ui.adr-src.entry-decisions");

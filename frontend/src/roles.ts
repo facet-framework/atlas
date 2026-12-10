@@ -133,9 +133,12 @@ export const CORE_ROLES: Record<CoreRoleKey, DerivedRole> = {
         observation: tx(
           f.obs ? "ui.root.roles-observation-populated" : "ui.root.roles-observation-empty",
         ),
-        fixes: f.fixes.length
-          ? tx("ui.root.roles-count-entries-defects-fixes", { count: f.fixes.length })
-          : tx("ui.root.roles-defects-fixes-empty"),
+        // No register is "not measured", never an empty one.
+        fixes: !f.rec.defects.present
+          ? tx("ui.root.roles-defects-not-measured")
+          : f.fixes.length
+            ? tx("ui.root.roles-count-entries-defects-fixes", { count: f.fixes.length })
+            : tx("ui.root.roles-defects-fixes-empty"),
       }),
     get asks() {
       return [

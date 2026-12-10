@@ -1,0 +1,15 @@
+//go:build js && wasm
+
+package filelock
+
+import (
+	"context"
+	"errors"
+	"os"
+)
+
+// Browser scans do not run test processes or acquire process locks.
+func Acquire(context.Context, *os.File) error {
+	return errors.New("file locking is unavailable in WebAssembly")
+}
+func Release(*os.File) {}

@@ -1,13 +1,6 @@
 import type { ReactNode } from "react";
 import { AppShell } from "@facet-tools/ui";
-import {
-  MobileTabBar,
-  NavBar,
-  RoleMenu,
-  TopBar,
-  type HistoryEntry,
-  type TopBarStats,
-} from "@/chrome";
+import { MobileTabBar, NavBar, TopBar, type HistoryEntry, type TopBarStats } from "@/chrome";
 import { useText } from "./text";
 import { HISTORY, useNav, useRoles } from "../fixtures/shell";
 import { TOP_STATS } from "../fixtures/summary";
@@ -25,9 +18,8 @@ export type ScreenProps = {
   history?: HistoryEntry[];
   canBack?: boolean;
   canForward?: boolean;
-  roleOpen?: boolean;
   role?: string;
-  theme?: { theme: "facet" | "paper"; mode: "dark" | "light" };
+  theme?: { theme: "facet"; mode: "dark" | "light" };
   /** Top bar figures; defaults to the shared summary, `null` hides them. */
   stats?: TopBarStats | null;
   /** Badges on the area bar by key; `null` removes the default ones (unmeasured states). */
@@ -55,7 +47,6 @@ export function Screen({
   history = HISTORY,
   canBack = true,
   canForward = false,
-  roleOpen,
   role = "dev",
   theme,
   stats = TOP_STATS,
@@ -79,13 +70,9 @@ export function Screen({
           history={{ entries: history }}
           stats={stats ?? undefined}
           roleName={roleName}
-          roleOpen={roleOpen}
-          roleMenu={<RoleMenu roles={roles} current={role} />}
-          theme={
-            theme?.mode === "light"
-              ? { label: t("ui.screens.screen-spec-support-dark"), icon: "moon" }
-              : { label: t("ui.screens.screen-spec-support-light"), icon: "sun" }
-          }
+          roles={roles}
+          currentRole={role}
+          mode={theme?.mode ?? "dark"}
         />
       }
       nav={

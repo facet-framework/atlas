@@ -9,7 +9,9 @@ import (
 	"log"
 	"net/http"
 	"os"
+	"sort"
 	"strings"
+	"time"
 
 	"github.com/facet-framework/core/registry"
 )
@@ -60,6 +62,14 @@ type testReportResponse struct {
 	Passed     *int   `json:"passed,omitempty"`
 	Failed     *int   `json:"failed,omitempty"`
 	Unmeasured *int   `json:"unmeasured,omitempty"`
+	// The combined state of every test file, the runner that owns it and the
+	// time the report file was written. They are present whenever the report
+	// names the commit and tree it measured, also when that is stale: a reader
+	// shows an old result as old, and only State says whether it is current.
+	Files       map[string]string `json:"files,omitempty"`
+	FileRunners map[string]string `json:"fileRunners,omitempty"`
+	Runners     []string          `json:"runners,omitempty"`
+	MeasuredAt  string            `json:"measuredAt,omitempty"`
 }
 
 // reportError carries a fixed reason code beside the raw error.
@@ -232,22 +242,75 @@ func (s *Server) testReportState() testReportResponse {
 		log.Printf("test report: cannot read HEAD of %s: %v", s.Registry.Root, err)
 		return testReportResponse{State: testReportNoGit, ReportHead: entry.Head}
 	}
+	judged := testReportResponse{ReportHead: entry.Head, Head: head}
+	judged.Files, judged.FileRunners, judged.Runners = reportFiles(*entry)
+	if info, err := os.Stat(s.TestReport); err == nil {
+		judged.MeasuredAt = info.ModTime().UTC().Format(time.RFC3339)
+	}
 	switch {
 	case entry.Head != head:
-		return testReportResponse{State: testReportStale, ReportHead: entry.Head, Head: head}
+		judged.State = testReportStale
+		return judged
 	case *entry.Dirty:
-		return testReportResponse{State: testReportDirty, ReportHead: entry.Head, Head: head}
+		judged.State = testReportDirty
+		return judged
 	case dirty:
-		return testReportResponse{State: testReportTreeChanged, ReportHead: entry.Head, Head: head}
+		judged.State = testReportTreeChanged
+		return judged
 	}
 	counts := entry.FileCounts()
 	if !counts.Measured() {
-		return testReportResponse{State: testReportUnmeasured, ReportHead: entry.Head, Head: head}
+		judged.State = testReportUnmeasured
+		return judged
 	}
-	return testReportResponse{
-		State: testReportFresh, ReportHead: entry.Head, Head: head,
-		Passed: &counts.Passed, Failed: &counts.Failed, Unmeasured: &counts.Unmeasured,
+	judged.State = testReportFresh
+	judged.Passed, judged.Failed, judged.Unmeasured = &counts.Passed, &counts.Failed, &counts.Unmeasured
+	return judged
+}
+
+// reportFiles combines each discovered test file's results across runners
+// with the rule FileCounts applies: failed wins over unmeasured, which wins
+// over passed, and a file of an unmeasured runner, or one no result names, is
+// unmeasured. It also names the runner that discovered each file.
+func reportFiles(entry facet.TestExecution) (map[string]string, map[string]string, []string) {
+	rank := map[string]int{"passed": 0, "unmeasured": 1, "failed": 2}
+	normal := func(state string) string {
+		if state != "passed" && state != "failed" {
+			return "unmeasured"
+		}
+		return state
 	}
+	files, owners := map[string]string{}, map[string]string{}
+	var runners []string
+	for _, d := range entry.Discovery.Runners {
+		runners = append(runners, d.Name)
+		results := map[string]string{}
+		for _, run := range entry.Runners {
+			if run.Name != d.Name {
+				continue
+			}
+			for file, state := range run.Results {
+				state = normal(state)
+				if prev, ok := results[file]; !ok || rank[state] > rank[prev] {
+					results[file] = state
+				}
+			}
+		}
+		for _, file := range d.Files {
+			state := "unmeasured"
+			if d.Measured {
+				state = normal(results[file])
+			}
+			if prev, ok := files[file]; !ok || rank[state] > rank[prev] {
+				files[file] = state
+			}
+			if _, ok := owners[file]; !ok {
+				owners[file] = d.Name
+			}
+		}
+	}
+	sort.Strings(runners)
+	return files, owners, runners
 }
 
 // testReport answers with the judged report. Atlas reads a report; it does not

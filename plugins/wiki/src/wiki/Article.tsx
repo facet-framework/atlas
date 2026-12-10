@@ -206,7 +206,11 @@ export function Article({
                   className="t-d-recordlink"
                   onClick={() => onOpenRecord(f.id)}
                 >
-                  <span className="t-mono t-wrap">{f.id}</span>
+                  <span
+                    className={f.rec.declaredLabel ? "t-wrap" : "t-mono t-wrap"}
+                  >
+                    {f.rec.declaredLabel ?? f.id}
+                  </span>
                   <span className="t-row" style={{ gap: 6 }}>
                     <Badge plain>
                       <span data-testid="wiki-record-mark">

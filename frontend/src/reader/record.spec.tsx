@@ -96,15 +96,15 @@ describe("code zoom (#872)", () => {
     await userEvent.click(screen.getByRole("button", { name: "Larger code" }));
     await userEvent.click(screen.getByRole("button", { name: "Larger code" }));
     const pre = () => screen.getByRole("region", { name: "Record as YAML" }).querySelector("pre");
-    expect(pre()).toHaveStyle({ fontSize: "calc(var(--t-fs-12) * 1.25)" });
+    expect(pre()).toHaveStyle({ fontSize: "calc(var(--t-text-meta-size) * 1.25)" });
     expect(window.localStorage.getItem(CODE_ZOOM_KEY)).toBe("125");
     first.unmount();
 
     mount(`/record/${ID}`);
     await userEvent.click(screen.getByRole("button", { name: "View record" }));
-    expect(pre()).toHaveStyle({ fontSize: "calc(var(--t-fs-12) * 1.25)" });
+    expect(pre()).toHaveStyle({ fontSize: "calc(var(--t-text-meta-size) * 1.25)" });
     await userEvent.click(screen.getByRole("button", { name: /^Reset code size/ }));
-    expect(pre()).toHaveStyle({ fontSize: "calc(var(--t-fs-12) * 1)" });
+    expect(pre()).toHaveStyle({ fontSize: "calc(var(--t-text-meta-size) * 1)" });
     expect(loadCodeZoom()).toBe(100);
   });
 });

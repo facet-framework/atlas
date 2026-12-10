@@ -41,5 +41,5 @@ func buildCorpus(t *testing.T, reg facet.Registry) *Corpus {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return corpus
+	return corpus.Corpus
 }

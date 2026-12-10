@@ -15,6 +15,12 @@ contract:
         Given the corpus includes an anchor with no matching record
         When the reader opens the developer coverage view
         Then the orphan entry shows its file, line and claimed record identifier
+    - id: show-missing-line-totals
+      statement: |
+        Given the scan reports line counts per unanchored file without aggregate line counts
+        When the reader opens the Developer Overview
+        Then the file summary reports that the total line count is unavailable
+        And each listed file shows its line count
 lineage:
   owner:
     team: atlas
@@ -25,5 +31,7 @@ verification:
         its file, line and the id it claims
       proves:
         - identify-an-unresolved-anchor
-
-
+    - id: frontend/src/reader/anchor-coverage.spec.tsx::reports unavailable line totals alongside
+        individual file line counts
+      proves:
+        - show-missing-line-totals

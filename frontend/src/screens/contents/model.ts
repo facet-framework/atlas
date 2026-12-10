@@ -59,6 +59,8 @@ export type PromiseItem = {
   key: string;
   recordId: string;
   scenarioId: string;
+  /** Declared labels of the record and the scenario, for search; absent without any. */
+  labels?: string;
   text: string;
   state: PromiseState;
   tests: { name: string; kind: string }[];
@@ -67,7 +69,8 @@ export type PromiseItem = {
 export type PromiseRecord = {
   id: string;
   domain: string;
-  cells: { scenarioId: string; state: PromiseState }[];
+  /** `confirmed`: the owner confirmed the scenario, drawn as a check. */
+  cells: { scenarioId: string; state: PromiseState; confirmed?: boolean }[];
 };
 
 /** Knowledge --------------------------------------------------------------- */
@@ -308,7 +311,14 @@ export type TermProposalErrors = Partial<Record<keyof TermProposal, string>>;
 /** Settings ---------------------------------------------------------------- */
 
 export type SettingsSectionKey =
-  "appearance" | "language" | "history" | "ai" | "git-provider" | "plugins" | "genui";
+  | "appearance"
+  | "language"
+  | "history"
+  | "ai"
+  | "git-provider"
+  | "plugins"
+  | "genui"
+  | "workspaces";
 
 export type PluginRow = {
   id: string;

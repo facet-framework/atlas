@@ -114,7 +114,7 @@ func TestBuildHonoursGitignoreForUntrackedBuildOutput(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !isScanned(before, "build/bundle.js") {
+	if !isScanned(before.Corpus, "build/bundle.js") {
 		t.Fatal("fixture build output must be scanned before the ignore rule")
 	}
 	if len(before.Scan.Anchors["tasks/create/quick-add"]) != 2 {
@@ -130,10 +130,10 @@ func TestBuildHonoursGitignoreForUntrackedBuildOutput(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if isScanned(after, "build/bundle.js") {
+	if isScanned(after.Corpus, "build/bundle.js") {
 		t.Fatal(".gitignore build output is still listed as scanned")
 	}
-	if !isScanned(after, "src/quick_add.ts") {
+	if !isScanned(after.Corpus, "src/quick_add.ts") {
 		t.Fatal("the real source must remain scanned")
 	}
 	anchors := after.Scan.Anchors["tasks/create/quick-add"]

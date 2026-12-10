@@ -2,10 +2,11 @@ import { useHeightVar } from "@facet-tools/ui";
 /** The frame every content kind stands in: path, finding, view switch, body and
  * an optional side panel. Pure — the view is a prop, switching is a callback. */
 
-import { createContext, useContext, useRef, type ReactNode } from "react";
+import { createContext, Fragment, useContext, useRef, type ReactNode } from "react";
 import { Breadcrumbs, Segment, Finding, Icon } from "@facet-tools/ui";
 
 import { useText } from "../text";
+import { useNames } from "../names";
 import type { ContentGroup, Tone, ViewDef } from "./model";
 
 /** Where a kind page's crumbs lead, for every kind page below it: the container
@@ -100,6 +101,8 @@ export type KindFrameProps<V extends string> = {
   stats?: ReactNode;
   children: ReactNode;
   testId?: string;
+  /** A crumb between the group and this page, for a page inside a kind. */
+  parent?: { label: string; onClick?: () => void };
 };
 
 export function KindFrame<V extends string>({
@@ -121,6 +124,7 @@ export function KindFrame<V extends string>({
   stats,
   children,
   testId,
+  parent,
 }: KindFrameProps<V>) {
   const { t } = useText();
   // The container's crumb handler, unless the page is given its own.
@@ -131,7 +135,7 @@ export function KindFrame<V extends string>({
   const page = useRef<HTMLDivElement>(null);
   const bar = useRef<HTMLDivElement>(null);
   const hasBar = Boolean((views && view) || toolbar);
-  useHeightVar("--t-c-bar-h", bar, page, hasBar);
+  useHeightVar("--atlas-contents-bar-height", bar, page, hasBar);
   return (
     <div className="t-page t-c-kind" data-testid={testId} ref={page}>
       <Breadcrumbs
@@ -142,6 +146,7 @@ export function KindFrame<V extends string>({
             onClick: () => crumb?.("contents"),
           },
           { key: "group", label: group, onClick: () => crumb?.(groupId ?? group) },
+          ...(parent ? [{ key: "parent", label: parent.label, onClick: parent.onClick }] : []),
           { key: "kind", label: kindLabel },
         ]}
       />
@@ -163,7 +168,7 @@ export function KindFrame<V extends string>({
             label={t("ui.screens-contents.frame-view")}
             value={view}
             options={views.map((v) => ({ value: v.value, label: v.label, icon: v.icon }))}
-            onChange={onView}
+            onValueChange={onView}
           />
           {toolbar ? <div className="t-c-kind__tools">{toolbar}</div> : null}
         </div>
@@ -231,8 +236,16 @@ export function MiniStat({
 
 /** A record id as a link-like button; the domain part is quiet, the slug carries. */
 export function RecordRef({ id, onOpen }: { id: string; onOpen?: (id: string) => void }) {
+  const label = useNames().record(id);
   const parts = id.split("/");
   const slug = parts.pop();
+  // A declared label names the record on its own; the tooltip keeps the id.
+  if (label)
+    return (
+      <button type="button" className="t-c-ref" data-named onClick={() => onOpen?.(id)} title={id}>
+        <span>{label}</span>
+      </button>
+    );
   return (
     <button type="button" className="t-c-ref" onClick={() => onOpen?.(id)} title={id}>
       <span className="t-muted">{parts.join("/")}/</span>
@@ -241,15 +254,56 @@ export function RecordRef({ id, onOpen }: { id: string; onOpen?: (id: string) =>
   );
 }
 
-export function PathRef({ path, line }: { path: string; line?: number }) {
+export type FileLocationLink = { href: string; navigate: () => void };
+
+export function PathRef({
+  path,
+  line,
+  link,
+  wrapAtSeparators,
+}: {
+  path: string;
+  line?: number;
+  link?: FileLocationLink;
+  wrapAtSeparators?: boolean;
+}) {
   const parts = path.split("/");
   const file = parts.pop();
-  return (
+  const ref = (
     <span className="t-c-path t-mono" title={line ? `${path}:${line}` : path}>
       <Icon name="file" size={12} />
-      <span className="t-muted t-wrap">{parts.length ? `${parts.join("/")}/` : ""}</span>
-      <span>{file}</span>
+      {wrapAtSeparators ? (
+        <span className="t-c-path__segments">
+          {parts.map((part, index) => (
+            <Fragment key={index}>
+              <span className="t-muted">{part}/</span>
+              <wbr />
+            </Fragment>
+          ))}
+          <span>{file}</span>
+        </span>
+      ) : (
+        <>
+          <span className="t-muted t-wrap">{parts.length ? `${parts.join("/")}/` : ""}</span>
+          <span>{file}</span>
+        </>
+      )}
       {line ? <span className="t-muted">:{line}</span> : null}
     </span>
+  );
+  if (!link) return ref;
+  return (
+    <a
+      className="t-c-ref t-c-path-link"
+      href={link.href}
+      onClick={(event) => {
+        if (event.button || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey)
+          return;
+        event.preventDefault();
+        link.navigate();
+      }}
+    >
+      {ref}
+    </a>
   );
 }

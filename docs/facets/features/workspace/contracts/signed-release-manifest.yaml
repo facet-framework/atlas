@@ -78,8 +78,6 @@ knowledge:
     question: How can I tell verification succeeded?
     answer: The verify command exits with status zero.
 lineage:
-  related_policies:
-    - policy/workspace/public-release
   owner:
     team: atlas
   created_at: '2026-11-25'

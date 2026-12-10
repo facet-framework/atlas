@@ -877,10 +877,10 @@ export const contentKindsFor = (t: FacetText["t"]): ContentKind[] => [
   },
   {
     key: "calibration",
-    label: t("ui.screens-contents.data-spec-support-calibration"),
+    label: t("ui.screens-contents.data-spec-support-registry-comparison"),
     group: "Registry",
     icon: "barChart",
-    desc: t("ui.screens-contents.data-spec-support-whether-registry-follows-its-calibration"),
+    desc: t("ui.screens-contents.data-spec-support-compare-metrics-such-scenarios-per-record"),
     count: calibration.length,
     unit: t("ui.screens-contents.data-spec-support-measures"),
     finding: t("ui.screens-contents.data-spec-support-count-outliers", { count: outliers.length }),

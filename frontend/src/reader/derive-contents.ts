@@ -1,6 +1,8 @@
 /** The Atlas model in the shape the facet-ui contents pages (group C) take. */
 
-import type { AtlasModel, FacetRecord } from "@/model";
+import { scenarioConfirmed, type ConfirmedIndex } from "./confirmed";
+import { defectsMeasured, governedFeatureIds, type AtlasModel, type FacetRecord } from "@/model";
+import { driftMeasured } from "@/model/drift";
 import type { TextKey, FacetText } from "@/screens/text";
 import { records, type contents } from "@/screens";
 import { categoryOf, openKnowledge, short, type DerivedModel } from "@/derive";
@@ -33,6 +35,9 @@ export function promiseItems(derived: DerivedModel): PromiseItem[] {
       key: `${f.id}#${s.id}`,
       recordId: f.id,
       scenarioId: s.id,
+      ...(f.rec.declaredLabel || s.raw.label
+        ? { labels: [f.rec.declaredLabel, s.raw.label].filter(Boolean).join(" ") }
+        : {}),
       text: scenarioText(s.raw),
       state: STATE_OF[s.state],
       tests: s.raw.tests.map((t) => ({ name: t.id, kind: t.kind })),
@@ -40,12 +45,22 @@ export function promiseItems(derived: DerivedModel): PromiseItem[] {
   );
 }
 
-export function promiseRecords(derived: DerivedModel): contents.PromiseRecord[] {
+export function promiseRecords(
+  derived: DerivedModel,
+  matchingKeys?: ReadonlySet<string>,
+  confirmed?: ConfirmedIndex,
+): contents.PromiseRecord[] {
   return derived.M.map((f) => ({
     id: f.id,
     domain: f.rec.domain,
-    cells: f.scen.map((s) => ({ scenarioId: s.id, state: STATE_OF[s.state] })),
-  }));
+    cells: f.scen
+      .filter((s) => !matchingKeys || matchingKeys.has(`${f.id}#${s.id}`))
+      .map((s) => ({
+        scenarioId: s.id,
+        state: STATE_OF[s.state],
+        confirmed: confirmed ? scenarioConfirmed(confirmed, f.id, s.id) : undefined,
+      })),
+  })).filter((r) => !matchingKeys || r.cells.length > 0);
 }
 
 export function promiseTotals(items: PromiseItem[], records: number) {
@@ -58,15 +73,18 @@ export function promiseTotals(items: PromiseItem[], records: number) {
   };
 }
 
-export type PromiseFilter = { state?: contents.PromiseState; domain?: string };
+export type PromiseFilter = { states?: contents.PromiseState[]; domains?: string[] };
 
 export function filterPromises(items: PromiseItem[], q: string, f: PromiseFilter) {
   const query = q.trim().toLowerCase();
   return items.filter(
     (i) =>
-      (!f.state || i.state === f.state) &&
-      (!f.domain || i.recordId.startsWith(f.domain + "/")) &&
-      (!query || i.recordId.toLowerCase().includes(query) || i.text.toLowerCase().includes(query)),
+      (!f.states?.length || f.states.includes(i.state)) &&
+      (!f.domains?.length || f.domains.includes(i.recordId.split("/")[0])) &&
+      (!query ||
+        i.recordId.toLowerCase().includes(query) ||
+        (i.labels ?? "").toLowerCase().includes(query) ||
+        i.text.toLowerCase().includes(query)),
   );
 }
 
@@ -82,13 +100,13 @@ export function promiseFacets(items: PromiseItem[], f: PromiseFilter, t: T) {
       key: `state:${s}`,
       label,
       count: items.filter((i) => i.state === s).length,
-      active: f.state === s,
+      active: f.states?.includes(s) ?? false,
     })),
     ...domains.map((d) => ({
       key: `domain:${d}`,
       label: d,
       count: items.filter((i) => i.recordId.startsWith(d + "/")).length,
-      active: f.domain === d,
+      active: f.domains?.includes(d) ?? false,
     })),
   ];
 }
@@ -568,7 +586,13 @@ export function rules(model: AtlasModel): contents.RuleItem[] {
       title: p.label || short(p.id),
       statement: statements[0] || p.summary,
       strength,
-      appliesTo: p.referencedBy,
+      appliesTo: [
+        ...new Set([
+          ...p.referencedBy,
+          ...governedFeatureIds(p),
+          ...model.features.filter((f) => f.relatedPolicies.includes(p.id)).map((f) => f.id),
+        ]),
+      ],
       source: p.path,
       // Nothing in the reader checks a rule against its records: not checked, never "kept".
       violations: null,
@@ -678,8 +702,10 @@ export function contentFacts(model: AtlasModel, derived: DerivedModel) {
     tests: files.reduce((a, f) => a + f.tests, 0),
     testFiles: files.length,
     deviations: deviations(model).length,
-    drift: (model.scan.drift ?? []).length,
-    fixes: fixCommits(model).length,
+    // No comparison was made: nobody counted, so no figure and never a zero.
+    drift: driftMeasured(model) ? (model.scan.drift ?? []).length : null,
+    // No record keeps a register: nobody counted, so no figure and never a zero.
+    fixes: defectsMeasured(model) ? fixCommits(model).length : null,
     anchors: anchors.length,
     files: model.scan.files ?? null,
     anchoredFiles: new Set(anchors.map((a) => a.path)).size,
@@ -810,10 +836,10 @@ export function contentKinds(f: Facts, t: T, tt: UiT): contents.ContentKind[] {
     },
     {
       key: "calibration",
-      label: tt("ui.reader.derive-contents-calibration"),
+      label: tt("ui.reader.derive-contents-registry-comparison"),
       group: "Registry",
       icon: "barChart",
-      desc: tt("ui.reader.derive-contents-whether-registry-follows-its-calibration-bands"),
+      desc: tt("ui.reader.derive-contents-compare-metrics-such-scenarios-per-record"),
       count: f.calibration,
       unit: tt("ui.reader.derive-contents-measures"),
       finding: f.calibration == null ? t("ui.reader.derive-contents-not-measured") : undefined,
@@ -856,7 +882,8 @@ export function contentKinds(f: Facts, t: T, tt: UiT): contents.ContentKind[] {
       desc: tt("ui.reader.derive-contents-code-changed-without-its-record-following"),
       count: f.drift,
       unit: tt("ui.reader.derive-contents-files"),
-      tone: f.drift ? "warn" : "ok",
+      finding: f.drift == null ? t("ui.reader.derive-contents-not-measured") : undefined,
+      tone: f.drift == null ? undefined : f.drift ? "warn" : "ok",
       views: [
         view(tt, "record", "ui.reader.derive-contents-record"),
         view(tt, "timeline", "ui.reader.derive-contents-timeline"),
@@ -870,6 +897,7 @@ export function contentKinds(f: Facts, t: T, tt: UiT): contents.ContentKind[] {
       desc: tt("ui.reader.derive-contents-bug-fix-commits-attributed-records-through"),
       count: f.fixes,
       unit: tt("ui.reader.derive-contents-fixes"),
+      finding: f.fixes == null ? t("ui.reader.derive-contents-not-measured") : undefined,
       views: [
         view(tt, "timeline", "ui.reader.derive-contents-timeline-views"),
         view(tt, "domain", "ui.reader.derive-contents-area"),
@@ -974,7 +1002,7 @@ export function contentKinds(f: Facts, t: T, tt: UiT): contents.ContentKind[] {
 export function hubHeadline(model: AtlasModel, f: Facts, kinds: number, tt: UiT) {
   return {
     records: model.features.length,
-    open: f.pt.open + f.kn.totals.open + f.drift,
+    open: f.pt.open + f.kn.totals.open + (f.drift ?? 0),
     sentence: tt("ui.reader.derive-contents-kinds-kinds-content-across-records-records", {
       kinds,
       records: model.features.length,

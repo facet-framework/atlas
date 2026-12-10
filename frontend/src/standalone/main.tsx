@@ -3,8 +3,10 @@
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import AtlasLive from "@/reader/AtlasLive";
+import { StandaloneWorkspaces } from "@/reader/global-workspaces";
 // @facet: workspace/controls/stylesheet-integrity
 // @facet-role: primary
+import "@/app/fonts.css";
 import "@/app/globals.css";
 // The FACET design system (ADR 0007): it sets nothing on `:root` but `--t-`
 // variables and prefixes every class with `t-`.
@@ -23,6 +25,8 @@ if (!mount) {
 
 createRoot(mount).render(
   <StrictMode>
-    <AtlasLive url={mount.dataset.stream || "/api/corpus"} />
+    <StandaloneWorkspaces>
+      <AtlasLive reviewEnabled url={mount.dataset.stream || "/api/corpus"} />
+    </StandaloneWorkspaces>
   </StrictMode>,
 );

@@ -21,6 +21,7 @@ import { commandsFor, Palette, paletteGroups, resolvePick } from "./palette";
 import { atlasT, uiT } from "./testing";
 import { targetPath } from "./pages/frame";
 import { adrCounts, adrItem } from "../../../plugins/adr/src/entry";
+import { repoWithoutGit } from "@/repo";
 import {
   aiSettings,
   gitProviderSettings,
@@ -343,6 +344,15 @@ describe("settings helpers", () => {
     expect(
       gitProviderSettings({ ...NO_HOST, repo: { ...host.repo!, remote: undefined } }),
     ).toMatchObject({ state: "no-remote" });
+    // The global reader's answer names no checkout, as the missing answer did
+    // before: no missing remote and no claim about Git. Outside global mode an
+    // answer without a repository still means no Git.
+    const globalAnswer = { repository: false, dirty: false, global: true };
+    expect(gitProviderSettings({ ...NO_HOST, repo: globalAnswer })).toMatchObject({
+      state: "unanswered",
+    });
+    expect(repoWithoutGit(globalAnswer)).toBe(false);
+    expect(repoWithoutGit({ repository: false, dirty: false })).toBe(true);
   });
 
   it("lists the bundled and installed plugins", () => {

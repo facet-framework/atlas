@@ -19,8 +19,7 @@ export const CORE_MODE_ID = "normal";
 
 export const ASK_MODE_ID = "ask";
 
-/** The reserved ids a plugin may not take: the core's own mode under both
- * names it carries. */
+/** The ids reserved for reader and host modes. */
 
 export const CORE_MODE_IDS: ReadonlySet<string> = new Set([CORE_MODE_ID, ASK_MODE_ID]);
 

@@ -29,12 +29,7 @@ const SAME_IN_GERMAN: ReadonlySet<TextKey> = new Set<TextKey>([
   "core.companion.fact.team", // "TEAM" — same word
   "core.companion.fact.code", // "CODE" — same word
   "core.companion.fact.teams", // "TEAMS" — same word
-  "elements.anchorMap.head", // only placeholders around "in"
-  "elements.groupTiles.caption", // only placeholders around "in"
-  "elements.indexProgress.registry", // "Registry {{name}}" — FACET term
-  "elements.seal.stripe", // only placeholders
-  "elements.signalStack.slos.one", // "SLO" — same word
-  "elements.signalStack.slos.other", // "SLOs" — same word
+  "primitives.split.detail", // "Detail" — same word, from @facet-tools/ui
 ]);
 
 /** Fewer keys than this means the guard read the wrong thing, not that all is well. */
@@ -149,7 +144,7 @@ describe("components reach the dictionary", () => {
           canBack={false}
           canForward
           roleName="Agent"
-          theme={{ label: germanText.t("shell.theme.light"), icon: "sun" }}
+          mode="dark"
           stats={{ features: 1234, provenPct: 61, drift: null }}
         />
       </TextProvider>,

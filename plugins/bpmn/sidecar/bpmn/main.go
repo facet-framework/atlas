@@ -4,6 +4,7 @@ package main
 
 import (
 	"bufio"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -27,7 +28,7 @@ type reply struct {
 	Error  string          `json:"error,omitempty"`
 }
 
-// maxFrame bounds one incoming call: the XML plus its JSON escaping. The
+// maxFrame bounds one incoming call: the XML plus its transport encoding. The
 // diagram library refuses above diagram.MaxInputBytes anyway; this stops a
 // frame header from asking for more memory than that before it gets there.
 const maxFrame = 2*diagram.MaxInputBytes + 4096
@@ -62,39 +63,64 @@ func serve(r io.Reader, w io.Writer) error {
 	}
 }
 
-// diagramArgs is what bpmn.diagram takes: the file's text, and its path for
-// the error message only — the path is never opened.
+// diagramArgs accepts XML text or standard Base64 file bytes. If supplied,
+// xml_base64 takes precedence over xml. The path only labels errors.
 type diagramArgs struct {
-	Path string `json:"path"`
-	XML  string `json:"xml"`
+	Path      string  `json:"path"`
+	XML       string  `json:"xml,omitempty"`
+	XMLBase64 *string `json:"xml_base64,omitempty"`
 }
 
 // @facet: customization/documents/bpmn-plugin
 // @facet-role: primary
+// @facet: customization/documents/model-rendering
+// @facet-role: related
+
 // dispatch answers one call. A failure is an Error in the reply, never an
 // exit: the next call gets an answer too.
 func dispatch(c call) reply {
-	switch c.Tool {
-	case "bpmn.diagram":
-		var args diagramArgs
-		if err := json.Unmarshal(c.Args, &args); err != nil {
-			return reply{Error: "bpmn.diagram: bad args: " + err.Error()}
-		}
-		doc, err := diagram.Parse([]byte(args.XML))
-		if err != nil {
-			if args.Path != "" {
-				return reply{Error: args.Path + ": " + err.Error()}
-			}
-			return reply{Error: err.Error()}
-		}
-		raw, err := json.Marshal(doc)
-		if err != nil {
-			return reply{Error: "bpmn.diagram: marshalling the result: " + err.Error()}
-		}
-		return reply{Result: raw}
-	default:
+	if c.Tool == "facet.lint" {
+		result, err := lint(c.Args)
+		return resultReply(c.Tool, result, err)
+	}
+	if c.Tool != "bpmn.diagram" && c.Tool != "bpmn.svg" {
 		return reply{Error: fmt.Sprintf("bpmn sidecar: no such tool %q", c.Tool)}
 	}
+	var args diagramArgs
+	if err := json.Unmarshal(c.Args, &args); err != nil {
+		return reply{Error: c.Tool + ": bad args: " + err.Error()}
+	}
+	src := []byte(args.XML)
+	if args.XMLBase64 != nil {
+		var err error
+		src, err = base64.StdEncoding.DecodeString(*args.XMLBase64)
+		if err != nil {
+			return reply{Error: c.Tool + ": invalid xml_base64: " + err.Error()}
+		}
+	}
+	doc, err := diagram.Parse(src)
+	var result any = doc
+	if err == nil && c.Tool == "bpmn.svg" {
+		result, err = diagram.RenderDocumentSVG(doc)
+	}
+	if err != nil {
+		if args.Path != "" {
+			return reply{Error: args.Path + ": " + err.Error()}
+		}
+		return reply{Error: err.Error()}
+	}
+	return resultReply(c.Tool, result, nil)
+}
+
+func resultReply(tool string, result any, err error) reply {
+	if err != nil {
+		return reply{Error: err.Error()}
+	}
+	raw, err := json.Marshal(result)
+	if err != nil {
+		return reply{Error: tool + ": marshalling the result: " + err.Error()}
+	}
+	return reply{Result: raw}
 }
 
 func writeFrame(w io.Writer, r reply) error {

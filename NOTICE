@@ -2,10 +2,19 @@ FACET Atlas
 Copyright 2026 Pascal Malbranche
 
 FACET Atlas is licensed under AGPL-3.0-only.
-FACET Core, facet-ui and the DMN plugin are licensed under Apache-2.0.
+FACET Core and facet-ui are licensed under Apache-2.0.
 
 THIRD_PARTY.json lists dependency versions and licenses. Verbatim notices and
 license texts are supplied in THIRD_PARTY_LICENSES/.
-The bundled DMN plugin also carries its license in plugins/dmn/LICENSE.
 Preserve that corpus with redistributed source and browser/application bundles.
 This NOTICE does not modify any license.
+
+FACET name and logo
+
+The FACET logo (the mark of two offset blocks and the wordmark, including the
+mark and its loading animation in frontend/src/ui.tsx,
+frontend/src/chrome/Shell.tsx and frontend/src/chrome/shell.css, and the
+favicon in frontend/src/standalone/index.html) is not covered by AGPL-3.0-only,
+Apache-2.0 or any other license in this repository. Forks and derived works
+must not use it. The FACET name is not licensed either (Apache License 2.0,
+section 6).

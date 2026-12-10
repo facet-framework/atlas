@@ -44,7 +44,17 @@ export function phaseRank(phase: IndexPhase | string): number {
  * whole run; `done` and `total` refer to the *current* phase, because only it
  * has a share that means something.
  */
+// @facet: workspace/hosting/scan-progress
+// @facet-role: related
+export type HostLoadStatus = {
+  phase: "access" | "download" | "worker";
+  done: number;
+  total: number;
+};
+
 export type IndexStatus = {
+  /** Optional browser-host preparation before the normal scanner phases. */
+  transport?: HostLoadStatus;
   phase: IndexPhase;
   /** Most recently touched file, relative to the repo root. Empty if none. */
   file: string;
@@ -89,6 +99,7 @@ export function initialStatus(): IndexStatus {
 export function mergeStatus(previous: IndexStatus, patch: Partial<IndexStatus>): IndexStatus {
   return {
     phase: patch.phase ?? previous.phase,
+    transport: patch.transport ?? (patch.phase ? undefined : previous.transport),
     file: patch.file ?? "",
     done: patch.done ?? 0,
     total: patch.total ?? 0,
@@ -158,6 +169,7 @@ export function subscribeCorpus(
   };
 
   stream.addEventListener("status", (event) => {
+    if (closed) return;
     const patch = decode<Partial<IndexStatus>>(event.data);
     if (patch instanceof Error) return fail(patch);
     status = mergeStatus(status, patch);

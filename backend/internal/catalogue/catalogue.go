@@ -4,6 +4,7 @@ package catalogue
 import (
 	"encoding/json"
 
+	"github.com/facet-framework/atlas/backend/internal/models"
 	"github.com/facet-framework/atlas/backend/server"
 	"github.com/facet-framework/atlas/plugins/dmn"
 	"github.com/facet-framework/atlas/plugins/wiki"
@@ -26,5 +27,5 @@ func Configure(server *server.Server) {
 }
 
 func Commands() []*cobra.Command {
-	return []*cobra.Command{wikicli.NewCommand()}
+	return []*cobra.Command{wikicli.NewCommand(), models.NewCommand()}
 }

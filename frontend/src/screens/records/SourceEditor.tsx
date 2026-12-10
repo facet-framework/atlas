@@ -34,7 +34,7 @@ export function codeZoomLevel(value: unknown): number {
 /** The font size of code at a zoom level, relative to the page's code size. */
 export function codeFontSize(zoom: number | undefined): string {
   const z = codeZoomLevel(zoom ?? CODE_ZOOM_DEFAULT);
-  return `calc(var(--t-fs-12) * ${z / 100})`;
+  return `calc(var(--t-text-meta-size) * ${z / 100})`;
 }
 
 /** Minus, the level as reset, plus. Changes the code only, never the page. */
@@ -107,6 +107,7 @@ export function SourceEditor({
   zoom,
   onZoom,
   onClose,
+  onImpact,
 }: {
   file: SourceFile;
   /** The record whose anchors are marked as its own. */
@@ -114,6 +115,8 @@ export function SourceEditor({
   zoom?: number;
   onZoom?: (z: number) => void;
   onClose?: () => void;
+  /** Open the file's place: what it carries and what depends on it. */
+  onImpact?: (path: string) => void;
 }) {
   const { t, plural } = useText();
   const lang = languageOf(file.path);
@@ -175,6 +178,17 @@ export function SourceEditor({
           </span>
         </div>
         <span className="t-spacer" />
+        {onImpact ? (
+          <Button
+            size="small"
+            variant="quiet"
+            icon="network"
+            data-testid="source-editor-impact"
+            onClick={() => onImpact(file.path)}
+          >
+            {t("ui.screens-records.sourceeditor-what-depends-file")}
+          </Button>
+        ) : null}
         <CodeZoom value={zoom} onChange={onZoom} />
         <Button
           size="small"

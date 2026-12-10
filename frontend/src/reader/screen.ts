@@ -1,7 +1,9 @@
+import { workspaceAddress } from "@/workspace-address";
 /** What the page shows, as Markdown, for the chat to hand to the agent. */
 
 import TurndownService from "turndown";
 import { gfm } from "@joplin/turndown-plugin-gfm";
+import type { Destination } from "./navigation";
 
 /** The most characters one question carries; the host refuses more. */
 export const SCREEN_LIMIT = 24_000;
@@ -10,7 +12,11 @@ export const SCREEN_LIMIT = 24_000;
 export const SCREEN_PATH = "/api/companion/screen";
 
 /** One page's content as the host stores it. */
-export type Screen = { markdown: string; page: string };
+export type Screen = {
+  markdown: string;
+  page: string;
+  destinations?: readonly Destination[];
+};
 
 /** Elements whose content is never what the page shows. */
 const SKIPPED_TAGS = new Set([
@@ -239,11 +245,14 @@ export function exportScreen(root: Element | null, limit: number = SCREEN_LIMIT)
 
 export async function postScreen(shot: Screen): Promise<string | null> {
   try {
-    const res = await fetch(SCREEN_PATH, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(shot),
-    });
+    const res = await fetch(
+      workspaceAddress(shot.destinations ? `${SCREEN_PATH}?navigation=1` : SCREEN_PATH),
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(shot),
+      },
+    );
     if (!res.ok) return null;
     const answer = (await res.json()) as { id?: unknown };
     return typeof answer.id === "string" ? answer.id : null;

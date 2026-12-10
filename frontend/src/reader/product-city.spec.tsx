@@ -4,18 +4,30 @@ import { germanLabel } from "@/i18n/testing-labels.spec-support";
  * every scenario a window, with every name whole. Without WebGL the isometric
  * map stands in. */
 
-import { act, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { taskflowModel } from "@/model/fixtures";
+import { FACETRC, INDEX, RECORDS, SCAN, taskflowModel } from "@/model/fixtures";
+import { loadCorpus, type AtlasModel } from "@/model";
 import i18n from "@/i18n";
 import Atlas from "./Atlas";
 import { domainViews } from "./derive-reader";
 
 const model = taskflowModel();
 
-function mount() {
+function mount(with_: AtlasModel = model) {
   window.history.replaceState(null, "", "/product");
-  return render(<Atlas model={model} readers={null} />);
+  return render(<Atlas model={with_} readers={null} />);
+}
+
+/** The TaskFlow corpus with `source: owner` declared on every scenario. */
+function ownerConfirmedModel(): AtlasModel {
+  const records = Object.fromEntries(
+    Object.entries(RECORDS).map(([path, yaml]) => [
+      path,
+      yaml.replace(/(\n {4}- id: [^\n]+\n)( {6}statement:)/g, "$1      source: owner\n$2"),
+    ]),
+  );
+  return loadCorpus({ facetrc: FACETRC, index: INDEX, records, scan: SCAN });
 }
 
 /** jsdom has no WebGL. This context draws nothing and answers what the city
@@ -68,6 +80,24 @@ async function frame() {
   });
 }
 
+/** jsdom has no PointerEvent, and the generic event it falls back to carries no
+ * coordinates. A browser's pointer event is a mouse event with an id and a type. */
+
+beforeAll(() => {
+  if (!window.PointerEvent) {
+    class Pointer extends MouseEvent {
+      pointerId: number;
+      pointerType: string;
+      constructor(type: string, init: PointerEventInit = {}) {
+        super(type, init);
+        this.pointerId = init.pointerId ?? 0;
+        this.pointerType = init.pointerType ?? "mouse";
+      }
+    }
+    window.PointerEvent = Pointer as unknown as typeof PointerEvent;
+  }
+});
+
 beforeEach(() => {
   window.localStorage.clear();
   window.scrollTo = jest.fn();
@@ -83,7 +113,7 @@ function statesOf(id: string) {
   const rec = [...model.features, ...model.assumptions].find((r) => r.id === id)!;
   return rec.scenarios
     .filter((s) => !s.deviation)
-    .map((s) => (s.proven ? "test named" : s.backing?.state === "unbacked" ? "unbacked" : "open"));
+    .map((s) => (s.proven ? "with a test" : s.backing?.state === "unbacked" ? "unbacked" : "open"));
 }
 
 describe("product city", () => {
@@ -112,6 +142,118 @@ describe("product city", () => {
     await userEvent.click(screen.getByRole("button", { name: germanLabel("Reset") }));
     await frame();
     expect(city).toHaveAttribute("data-zoom", "1.00");
+  });
+
+  /** Towers mode: chooses the probe's tower, comes near and clicks one of its storeys. */
+  async function chooseStorey(with_: AtlasModel = model) {
+    withWebGl();
+    reducedMotion();
+    mount(with_);
+    await frame();
+    const city = screen.getByTestId("city");
+    sized(city.querySelector("canvas")!);
+    fireEvent.click(screen.getByRole("radio", { name: "Towers" }));
+    await frame();
+    // Choose the probe's tower at "Capabilities": the view comes to it; the
+    // wheel in the middle brings it to "Records".
+    fireEvent.click(screen.getByRole("radio", { name: "Capabilities" }));
+    for (let i = 0; i < 3; i += 1) await frame();
+    const top = JSON.parse(city.getAttribute("data-probe")!);
+    fireEvent.pointerDown(city, { pointerId: 1, button: 0, clientX: top.x, clientY: top.y });
+    fireEvent.pointerUp(city, { pointerId: 1, button: 0, clientX: top.x, clientY: top.y });
+    for (let i = 0; i < 3; i += 1) await frame();
+    for (let i = 0; i < 20 && city.getAttribute("data-level") !== "near"; i += 1) {
+      act(() => {
+        city.dispatchEvent(
+          new WheelEvent("wheel", { deltaY: -200, clientX: 800, clientY: 400, bubbles: true }),
+        );
+      });
+      await frame();
+    }
+    expect(city).toHaveAttribute("data-level", "near");
+    const probe = JSON.parse(city.getAttribute("data-probe")!);
+    const spot = probe.storeys.find((x: { visible: boolean }) => x.visible);
+    fireEvent.pointerDown(city, { pointerId: 1, button: 0, clientX: spot.x, clientY: spot.y });
+    fireEvent.pointerUp(city, { pointerId: 1, button: 0, clientX: spot.x, clientY: spot.y });
+    for (let i = 0; i < 3; i += 1) await frame();
+    return { city, probe, spot };
+  }
+
+  it("shows a tower's storey as its scenario beside the city, from the record the registry holds", async () => {
+    const { probe, spot } = await chooseStorey();
+    // The record's scenario at that storey, counted from the ground.
+    const rec = [...model.features, ...model.assumptions].find((r) => r.id === probe.path)!;
+    const scenario = rec.scenarios.filter((x) => !x.deviation)[spot.storey];
+    const panel = screen.getByTestId("selection-scenario");
+    expect(within(panel).getByTestId(`scenario-${scenario.id}`)).toBeInTheDocument();
+    expect(
+      within(panel).getByText(statesOf(rec.id)[spot.storey], { exact: true }),
+    ).toBeInTheDocument();
+    expect(within(panel).getByTestId("selection-scenario-record")).toHaveTextContent(rec.id);
+    // Back to the record: the record's selection again.
+    fireEvent.click(within(panel).getByRole("button", { name: "Back to record" }));
+    await frame();
+    expect(screen.queryByTestId("selection-scenario")).toBeNull();
+    expect(screen.getByTestId("selection")).toHaveTextContent(rec.summary.slice(0, 20));
+  });
+
+  it("marks the chosen storey's confirmed scenario and its fully confirmed record beside the city", async () => {
+    const confirmed = ownerConfirmedModel();
+    const { probe, spot } = await chooseStorey(confirmed);
+    const rec = [...confirmed.features, ...confirmed.assumptions].find((r) => r.id === probe.path)!;
+    const scenario = rec.scenarios.filter((x) => !x.deviation)[spot.storey];
+    // Towers: the storey is a scenario; it and its record carry the check.
+    const panel = screen.getByTestId("selection-scenario");
+    expect(within(panel).getByTestId(`confirmed-${scenario.id}`)).toHaveAccessibleName(
+      "Confirmed by the owner",
+    );
+    expect(within(panel).getByTestId("record-confirmed")).toHaveAccessibleName(
+      "Every scenario confirmed by the owner",
+    );
+    // Buildings: the storey is the record; its selection carries the check.
+    fireEvent.click(screen.getByRole("radio", { name: "Buildings" }));
+    await frame();
+    expect(
+      within(screen.getByTestId("selection")).getByTestId("record-confirmed"),
+    ).toBeInTheDocument();
+  });
+
+  it("lets the chosen scenario go when the mode changes or its record is not there yet", async () => {
+    const { probe } = await chooseStorey();
+    expect(screen.getByTestId("selection-scenario")).toBeInTheDocument();
+    // Buildings and back: the record stays chosen, the scenario does not.
+    fireEvent.click(screen.getByRole("radio", { name: "Buildings" }));
+    await frame();
+    fireEvent.click(screen.getByRole("radio", { name: "Towers" }));
+    await frame();
+    expect(screen.queryByTestId("selection-scenario")).toBeNull();
+    expect(screen.getByTestId("selection")).toBeInTheDocument();
+
+    // Chosen again, then the time slider back before the record existed.
+    cleanup();
+    jest.restoreAllMocks();
+    const again = await chooseStorey();
+    expect(again.probe.path).toBe(probe.path);
+    expect(screen.getByTestId("selection-scenario")).toBeInTheDocument();
+    const slider = screen.getByRole("slider", { name: "Time" });
+    const max = slider.getAttribute("max")!;
+    const rec = [...model.features, ...model.assumptions].find((r) => r.id === probe.path)!;
+    // A moment back in time when the record is already there keeps the scenario.
+    fireEvent.change(slider, { target: { value: String(Number(max) - 1) } });
+    await frame();
+    expect(rec.createdAt <= slider.getAttribute("aria-valuetext")!).toBe(true);
+    expect(screen.getByTestId("selection-scenario")).toBeInTheDocument();
+    fireEvent.change(slider, { target: { value: max } });
+    await frame();
+    expect(screen.getByTestId("selection-scenario")).toBeInTheDocument();
+    fireEvent.change(slider, { target: { value: "0" } });
+    await frame();
+    // The precondition: at the first moment the record is not there.
+    expect(screen.queryByTestId("selection-scenario")).toBeNull();
+    expect(rec.createdAt > slider.getAttribute("aria-valuetext")!).toBe(true);
+    fireEvent.change(slider, { target: { value: max } });
+    await frame();
+    expect(screen.queryByTestId("selection-scenario")).toBeNull();
   });
 
   it("zooms with the wheel and keeps the page where it is", async () => {
@@ -164,14 +306,14 @@ describe("product city", () => {
     ];
     // The precondition: there are names on the map at all.
     expect(names.length).toBeGreaterThan(0);
+    // A name may break into lines, as in the plan, but is never shortened.
     for (const name of names) {
-      const title = name.firstElementChild;
       expect(name.textContent).not.toContain("…");
-      expect(titles).toContain((title?.textContent ?? "").replace(/\s+/g, ""));
+      expect(titles).toContain((name.textContent ?? "").replace(/\s+/g, ""));
     }
   });
 
-  it("names the areas of the whole city, and the capabilities once zooming in makes room", async () => {
+  it("names every area of the whole city, as the plan does, and capabilities close up", async () => {
     withWebGl();
     reducedMotion();
     mount();
@@ -182,18 +324,16 @@ describe("product city", () => {
     const city = screen.getByTestId("city");
     // The precondition: the city opens whole, at the level of capabilities.
     expect(city).toHaveAttribute("data-level", "mid");
-    expect(screen.getAllByTestId(/^city-area-/).length).toBeGreaterThan(0);
-    const whole = screen.queryAllByTestId(/^city-cap-/).length;
+    expect(screen.getAllByTestId(/^city-area-/)).toHaveLength(domainViews(model).length);
     for (let i = 0; i < 4; i += 1) {
       fireEvent.click(screen.getByTestId("city-zoom-in"));
       await frame();
     }
-    const close = screen.queryAllByTestId(/^city-cap-/).length;
-    expect(close).toBeGreaterThan(1);
-    expect(close).toBeGreaterThan(whole);
+    expect(city).toHaveAttribute("data-flat", "0");
+    expect(screen.queryAllByTestId(/^city-cap-/).length).toBeGreaterThan(1);
   });
 
-  it("keeps the storeys while zooming out until the tallest tower is in view", async () => {
+  it("keeps the storeys while zooming out until the tallest building is in view", async () => {
     withWebGl();
     reducedMotion();
     const base = model.features[0];
@@ -214,7 +354,7 @@ describe("product city", () => {
     await frame();
     const city = screen.getByTestId("city");
     const probe = () => JSON.parse(city.getAttribute("data-probe") || "null");
-    // The precondition: from home the tower reaches out of the picture.
+    // The precondition: from home the tall building reaches out of the picture.
     expect(city).toHaveAttribute("data-level", "mid");
     expect(probe().tcompletetInView).toBe(false);
     let before = probe();
@@ -224,16 +364,15 @@ describe("product city", () => {
       await frame();
     }
     expect(city).toHaveAttribute("data-level", "far");
-    // The last view with storeys held the whole tower.
+    // The last view with storeys held the whole building.
     expect(before.tcompletetInView).toBe(true);
   });
 
-  it("draws the isometric map when the browser has no WebGL", () => {
+  it("opens the treemap in place of the city when the browser has no WebGL", () => {
     mount();
-    const city = screen.getByTestId("city");
-    expect(city.tagName.toLowerCase()).toBe("svg");
-    expect(city).toHaveAttribute("data-zoom", "1.00");
-    expect(screen.getAllByTestId(/^city-cap-/).length).toBeGreaterThan(0);
+    expect(screen.queryByTestId("city")).toBeNull();
+    expect(screen.getByTestId("treemap")).toBeInTheDocument();
+    expect(screen.getByRole("radio", { name: /City/ })).toHaveAttribute("aria-disabled", "true");
   });
 
   it("counts each district's records and capabilities in singular and plural", () => {
@@ -251,7 +390,7 @@ describe("product city", () => {
     });
   });
 
-  it("draws the time slider under the city, and Today keeps its place at today", async () => {
+  it("draws the time slider under the map, and Today keeps its place at today", async () => {
     mount();
     const slider = screen.getByRole("slider", { name: "Time" });
     const bar = screen.getByTestId("time");
@@ -260,7 +399,7 @@ describe("product city", () => {
     expect(max).toBeGreaterThan(1);
     expect(slider).toHaveValue(String(max));
     expect(
-      screen.getByTestId("city").compareDocumentPosition(bar) & Node.DOCUMENT_POSITION_FOLLOWING,
+      screen.getByTestId("treemap").compareDocumentPosition(bar) & Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy();
     expect(
       bar.compareDocumentPosition(screen.getByTestId("district-strip")) &

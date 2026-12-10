@@ -1,0 +1,138 @@
+schema_version: '0.1'
+id: workspace/hosting/registry-review
+lifecycle: active
+intent:
+  summary: Stage scenario source changes in Atlas and an MCP client, then publish them as a Git branch.
+contract:
+  scenarios:
+    - id: read-review-material
+      statement: |
+        Given an Atlas registry with taxonomy, records and a project glossary
+        And a client with a valid MCP token
+        When a client reads the registry through the Atlas MCP endpoint
+        Then the client can list taxonomy and glossary entries, find records and retrieve scenario examples and glossary definitions
+    - id: persist-staged-changes
+      statement: |
+        Given a reader and an MCP client with write access connected to the same Atlas process
+        When either stages a scenario source change
+        Then the change is written to the project's review state file outside the repository
+        And the other sees it, a new Atlas process reads it, and the record file keeps its content
+    - id: restore-declared-source
+      statement: |
+        Given a staged change for a scenario
+        When its source is set back to the value the record declares
+        Then the staged entry is removed
+    - id: refuse-foreign-origin
+      statement: |
+        Given a browser request with a foreign origin
+        When it calls the Atlas MCP endpoint or writes to the reader review API
+        Then Atlas refuses the request
+    - id: require-mcp-access
+      statement: |
+        Given Atlas serves its dedicated review MCP listener
+        When a client calls it without a valid MCP token
+        Then Atlas refuses the call
+        And reader routes are unavailable on that listener
+    - id: enforce-read-scope
+      statement: |
+        Given a client uses the read token
+        When it tries to stage or clear a change
+        Then Atlas rejects the change
+    - id: owner-only-in-reader
+      statement: |
+        Given an MCP client with write access
+        When it stages owner as a scenario source, or changes a scenario the owner confirmed or the reader staged
+        Then Atlas refuses the change
+        And the reader can still stage owner for that scenario
+    - id: refuse-owner-beside-deviation
+      statement: |
+        Given a scenario that declares a deviation
+        When the reader stages owner as its source
+        Then Atlas refuses the change
+    - id: review-session
+      statement: |
+        Given a reader
+        When it starts a review session for a domain, capability or feature
+        Then the state records the scope and the start time
+        And ending the session keeps every staged change
+    - id: patch-source-lines
+      statement: |
+        Given staged source changes for scenarios of a record
+        When 'facet review patch' runs
+        Then it writes a Git diff that inserts, replaces or removes exactly each scenario's source line
+        And comments, ordering, quoting and indentation stay as they were
+    - id: apply-to-branch
+      statement: |
+        Given staged source changes and a clean Git work tree for the affected records
+        When 'facet review apply' runs
+        Then it creates a branch from HEAD and commits exactly the source line changes without pushing
+        And the applied entries leave the staged state
+        And a refused commit restores the records, the previous checkout and the staged entries and deletes the new branch
+    - id: skip-stale-entries
+      statement: |
+        Given a staged change whose record changed after it was staged
+        When the state is listed, patched or applied
+        Then the entry is marked stale and skipped with a warning
+    - id: refuse-review-of-extended-scenario-fields
+      statement: |
+        Given the .facetrc.yaml the reader reads a record with assigns contract.scenarios.source or contract.scenarios.deviation to an extension, including a workspace product's own and that of a registry without a records key
+        When a reviewer stages a scenario source change or applies staged changes for such a record
+        Then Atlas refuses and names the field and the extension
+        And the main record stays unchanged
+verification:
+  unit_tests:
+    - id: backend/internal/review/extensions_test.go::TestStageAndApplyRefuseWhenSourceOrDeviationLivesInAnExtension
+      proves: [refuse-review-of-extended-scenario-fields]
+    - id: backend/internal/review/extensions_test.go::TestStageAndPatchFollowAWorkspaceProductsOwnConfiguration
+      proves: [refuse-review-of-extended-scenario-fields]
+    - id: backend/internal/review/extensions_test.go::TestStageFollowsARegistryWithoutARecordsKey
+      proves: [refuse-review-of-extended-scenario-fields]
+    - id: backend/internal/review/state_test.go::TestConcurrentStoresLoseNoEntry
+      proves:
+        - persist-staged-changes
+    - id: backend/internal/review/git_test.go::TestApplyRollsBackAFailedCommit
+      proves:
+        - apply-to-branch
+    - id: backend/internal/review/git_test.go::TestApplyFromAProjectInASubdirectory
+      proves:
+        - apply-to-branch
+    - id: backend/server/review_mcp_test.go::TestAtlasMCPAndReaderShareTheReviewStateFile
+      proves:
+        - read-review-material
+        - persist-staged-changes
+        - restore-declared-source
+        - refuse-foreign-origin
+        - require-mcp-access
+        - enforce-read-scope
+        - owner-only-in-reader
+        - refuse-owner-beside-deviation
+        - review-session
+    - id: backend/internal/review/edit_test.go::TestSetSourceEditsOnlyTheSourceLine
+      proves:
+        - patch-source-lines
+    - id: backend/cmd/facet/review_test.go::TestReviewApplyCommitsStagedSourceLines
+      proves:
+        - persist-staged-changes
+        - patch-source-lines
+        - apply-to-branch
+        - skip-stale-entries
+lineage:
+  owner:
+    team: atlas
+  created_at: '2026-12-03'
+knowledge:
+  prerequisite_knowledge:
+    question: What do I need to review the registry with an agent?
+    answer: Set an MCP token, start Atlas locally, and connect a Streamable HTTP client to the printed Review MCP address with a bearer token.
+  discoverability:
+    question: Where do staged changes go?
+    answer: Into review.json under ${XDG_STATE_HOME:-~/.local/state}/facet/atlas/<project>/, printed by 'facet ui' and 'facet review status'.
+  common_pitfalls:
+    question: Why was a staged change skipped?
+    answer: Its record changed after it was staged. Stage it again in the reader against the current record.
+  success_signal:
+    question: How do I know the changes were published?
+    answer: The command 'facet review apply' prints the new branch and commit; push the branch and open a pull request.
+  not_for:
+    question: Can an agent confirm a scenario as the owner's?
+    answer: No. MCP stages code-review or removes the field; only the reader can stage owner.

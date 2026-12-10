@@ -1,27 +1,42 @@
+import { WORKSPACE_COMMITTED, type WorkspaceRecordsView } from "@/workspace-address";
 /** Atlas: the FACET design system surface over the registry model. */
 
+import { useReview } from "./review";
+import { confirmedIndex, withConfirmedFeatures } from "./confirmed";
+import { nextAfter, openScenario, scopeProgress, type ScenarioRef } from "./review-progress";
+import { ReviewNotice, ReviewStrip } from "@/chrome/ReviewStrip";
+import { NamesProvider } from "@/screens/names";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { AtlasModel } from "@/model";
 import { AppShell } from "@facet-tools/ui";
-import { MobileTabBar, MoreSheet, NavBar, RoleMenu, TopBar, type NavItem } from "@/chrome";
+import { MobileTabBar, MoreSheet, NavBar, TopBar, type NavItem } from "@/chrome";
 import { useSurfaceText as useText, type FacetText } from "@/screens/text";
 import { frame, plugins as pluginPages } from "@/screens";
 import type { AdrView } from "@/screens/frame/model";
 import { derive, type DerivedGlossaryGroup } from "@/derive";
 import type { SourceViewSummary } from "@/chrome/source-view";
-import { href, navKey, type Addressing, type Route } from "./route";
+import { href, navKey, readAddress, type Addressing, type Route } from "./route";
 import { canBack, canForward, listing, type Place } from "./history";
 import { useT, ReaderText } from "./text";
-import { useAtlas } from "./useAtlas";
+import { useAtlas, type GoOptions } from "./useAtlas";
 import { renderPage } from "./pages";
 import { CRUMB_CLOSED, makeSlot, type CrumbState, type PageContext } from "./context";
-import { domainViews, driftShareOf, featureViews, recordRows } from "./derive-reader";
+import {
+  declaredNames,
+  domainViews,
+  driftShareOf,
+  featureViews,
+  recordRows,
+  RECORDS_DEFAULT,
+  type RecordsQuery,
+} from "./derive-reader";
 import { contentFacts, contentKinds as contentKindsOf } from "./derive-contents";
 import { usePluginsOff } from "./shared-settings";
 import { testReportReader, useHostInfo, type HostReaders } from "./host";
 import { ChatSurface, chatPlaceOf, useChat } from "./chat";
 import { exportScreen, postScreen, screenRoot, type Screen } from "./screen";
-import { usePreferences, useReducedMotion } from "./preferences";
+import { useReducedMotion } from "./preferences";
+import { atlasDestinations } from "./navigation";
 import { Palette, resolvePick } from "./palette";
 import { kindOfNavKey, navKeyOfKind, PINNABLE, pinnedNav, usePinned } from "./pinned";
 import { OFFICIAL_PLUGINS } from "@/plugin/official";
@@ -29,7 +44,7 @@ import type { PluginHost } from "@/plugin/host";
 import { drawnPalette } from "@/plugin/themes";
 import { areaOf, useReaderPlugins } from "./plugin-host";
 import { settingsPlace } from "./pages/settings";
-import { offeredRole, useCloseOnOutsidePress, useReaderRole } from "./reader-role";
+import { offeredRole, useReaderRole } from "./reader-role";
 import { sharePercent } from "../share";
 
 function isDecisionViews(value: unknown): value is AdrView[] {
@@ -123,6 +138,16 @@ export function placeOf(route: Route, path: string, at: number = Date.now()): Pl
       };
     }
     case "contents":
+      if (route.file) {
+        const cut = route.file.lastIndexOf("/");
+        return {
+          path,
+          label: route.file.slice(cut + 1),
+          kind: "content",
+          sub: cut < 0 ? undefined : route.file.slice(0, cut),
+          at,
+        };
+      }
       return {
         path,
         label: route.kind ? `Contents · ${route.kind}` : "Contents",
@@ -153,7 +178,12 @@ export function placeOf(route: Route, path: string, at: number = Date.now()): Pl
 }
 
 export type AtlasProps = {
+  reviewEnabled?: boolean;
+  localChatGuide?: (close: () => void) => React.ReactNode;
   model: AtlasModel;
+  workspaceScope?: string | null;
+  workspaceTransition?: React.ReactNode;
+  workspaceLoading?: boolean;
   glossaryGroups?: DerivedGlossaryGroup[];
   pluginSections?: Readonly<Record<string, unknown>>;
   /** Host readers; `null` asks nothing (tests). */
@@ -204,9 +234,13 @@ function copyText(text: string) {
 // @facet: workspace/navigation/shell
 // @facet-role: primary
 export default function Atlas(props: AtlasProps) {
+  // Screens that carry only ids read the records' declared labels from here.
+  const names = useMemo(() => declaredNames(props.model), [props.model]);
   return (
     <ReaderText>
-      <AtlasSurface {...props} />
+      <NamesProvider names={names}>
+        <AtlasSurface {...props} />
+      </NamesProvider>
     </ReaderText>
   );
 }
@@ -227,6 +261,8 @@ export default function Atlas(props: AtlasProps) {
 // @facet: workspace/navigation/top-bar
 // @facet-role: primary
 function AtlasSurface({
+  reviewEnabled = false,
+  localChatGuide,
   model,
   glossaryGroups,
   pluginSections,
@@ -236,9 +272,20 @@ function AtlasSurface({
   sourceView,
   onReread,
   addressing,
+  workspaceScope,
+  workspaceTransition,
+  workspaceLoading,
 }: AtlasProps) {
+  const review = useReview(reviewEnabled);
   const derived = useMemo(() => derive(model, glossaryGroups), [model, glossaryGroups]);
-  const features = useMemo(() => featureViews(model, derived), [model, derived]);
+  const plainFeatures = useMemo(() => featureViews(model, derived), [model, derived]);
+  // The owner's confirmations: declared, and staged ones while review is on.
+  const reviewStateNow = review?.state;
+  const confirmed = useMemo(() => confirmedIndex(model, reviewStateNow), [model, reviewStateNow]);
+  const features = useMemo(
+    () => withConfirmedFeatures(plainFeatures, confirmed),
+    [plainFeatures, confirmed],
+  );
   const domains = useMemo(() => domainViews(model), [model]);
   const rows = useMemo(() => recordRows(features), [features]);
   const { t, language } = useT();
@@ -249,12 +296,12 @@ function AtlasSurface({
       contentKindsOf(contentFacts(model, derived), t, tt).map((k) => ({
         key: k.key,
         label: k.label,
+        desc: k.desc,
       })),
     [model, derived, t, tt],
   );
   const place = useCallback((route: Route, path: string) => placeOf(route, path), []);
   const app = useAtlas(place, addressing);
-  const { density } = usePreferences();
   const reducedMotion = useReducedMotion();
   const roles = useMemo(() => rolesFor(tt), [tt]);
   const { pinned, pin } = usePinned(PINNABLE);
@@ -282,7 +329,7 @@ function AtlasSurface({
     const at = base.findIndex((n) => n.key === "glossary") + 1;
     return [...base.slice(0, at), ...pinnedNav(pinned, tt), ...base.slice(at)];
   }, [tt, pinned, pluginHost]);
-  const { info: host } = useHostInfo(readers);
+  const { info: host } = useHostInfo(readers, workspaceScope);
   // One reader identity per readers object, or the bench's interval restarts on every render.
   const reportReader = useMemo(() => testReportReader(readers), [readers]);
   // What the chat may tell the agent the reader has open. A chip the reader
@@ -299,36 +346,100 @@ function AtlasSurface({
   // It goes with the context chip: where no chip is shown (the full chat) or
   // the reader removed it, the page is not sent either.
   const appPath = app.path;
-  const withPage = chatContext.length > 0;
+  const withPage = chatContext.length > 0 && !workspaceTransition;
   const screen = useCallback(
     () => (withPage ? { markdown: exportScreen(screenRoot()), page: appPath } : null),
     [appPath, withPage],
   );
+  const allRoles = [
+    ...roles,
+    ...pluginHost.roles.list().map((r) => ({ key: r.id, name: r.label, purpose: r.purpose })),
+  ];
+  const role = offeredRole(chosenRole, allRoles);
+  const [ui, setUi] = useState<Record<string, object>>({});
+  const openRecords = useCallback((view: WorkspaceRecordsView) => {
+    setUi((previous) => ({
+      ...previous,
+      records: {
+        ...RECORDS_DEFAULT,
+        ...previous.records,
+        ...(view === "missing-tests" ? { view: "list" } : {}),
+        filters: view === "missing-tests" ? { missingTests: true } : {},
+        query: "",
+        page: 1,
+      } satisfies RecordsQuery,
+    }));
+  }, []);
+  useEffect(() => {
+    const onWorkspace = (event: Event) => {
+      const records = (event as CustomEvent<{ records?: WorkspaceRecordsView }>).detail?.records;
+      if (records) openRecords(records);
+    };
+    window.addEventListener(WORKSPACE_COMMITTED, onWorkspace);
+    return () => window.removeEventListener(WORKSPACE_COMMITTED, onWorkspace);
+  }, [openRecords]);
+  const navigationTargets = useMemo(
+    () =>
+      atlasDestinations(
+        tt,
+        domains,
+        model.recs,
+        contentKinds,
+        nav.filter((item) => item.plugin),
+        roles,
+      ),
+    [tt, domains, model.recs, contentKinds, nav, roles],
+  );
+  const navigation = useMemo(
+    () => ({
+      targets: navigationTargets,
+      go: (target: (typeof navigationTargets)[number]) => {
+        if (readAddress(addressing ?? "path", window.location) !== appPath) return;
+        if (target.role) setRole(target.role);
+        if (target.rawYaml) {
+          setUi((previous) => ({
+            ...previous,
+            record: { ...previous.record, tab: "raw", rawFormat: "yaml" },
+          }));
+        }
+        if (target.path === "/records") openRecords(target.missingTests ? "missing-tests" : "all");
+        goLater.current(target.path);
+      },
+    }),
+    [navigationTargets, addressing, appPath, setRole, openRecords],
+  );
   const chat = useChat({
     derived,
+    workspaceScope,
+    recordsView:
+      app.route.area === "records"
+        ? (ui.records as RecordsQuery | undefined)?.filters?.missingTests
+          ? "missing-tests"
+          : "all"
+        : undefined,
     agent: host.agent,
     open: openStream,
-    context: chatContext.map((c) => c.key),
+    context: workspaceTransition ? [] : chatContext.map((c) => c.key),
     screen,
     postScreen: sendScreen ?? (openStream ? undefined : postScreen),
     modes: pluginHost.chatModes.list(),
+    navigation,
   });
-  const [menu, setMenu] = useState<null | "history" | "role" | "more" | "palette">(null);
-  const [ui, setUi] = useState<Record<string, object>>({});
+  const [menu, setMenu] = useState<null | "history" | "more" | "palette">(null);
   // The open breadcrumb list of each place, by path. A visit forgets the
   // target's list, so it opens closed; `‹ ›`, the history list and the
   // browser's own back and forward go through `app` and find it as it was.
   const [crumbAt, setCrumbAt] = useState<Record<string, CrumbState>>({});
   const appGo = app.go;
   const go = useCallback(
-    (to: string) => {
+    (to: string, options?: GoOptions) => {
       setCrumbAt((c) => {
         if (!(to in c)) return c;
         const next = { ...c };
         delete next[to];
         return next;
       });
-      appGo(to);
+      appGo(to, options);
     },
     [appGo],
   );
@@ -344,10 +455,7 @@ function AtlasSurface({
     setQuery: (query) => setCrumbHere({ query }),
     close: () => setCrumbHere(CRUMB_CLOSED),
   };
-  const toggle = (m: "history" | "role" | "more" | "palette") =>
-    setMenu((open) => (open === m ? null : m));
-  const closeRole = useCallback(() => setMenu((open) => (open === "role" ? null : open)), []);
-  useCloseOnOutsidePress(menu === "role", closeRole);
+  const toggle = (m: "history" | "more" | "palette") => setMenu((open) => (open === m ? null : m));
   const pick = (key: string) => {
     setMenu(null);
     if (key === "ask") {
@@ -377,15 +485,10 @@ function AtlasSurface({
     root.setAttribute("data-t-mode", mode);
   }, [palette, mode]);
 
-  // Ctrl K / Cmd K opens the palette, Esc closes what is open.
+  // Esc closes what is open. Ctrl K / Cmd K is the app bar's command shortcut.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
-        e.preventDefault();
-        setMenu((m) => (m === "palette" ? null : "palette"));
-      } else if (e.key === "Escape") {
-        setMenu(null);
-      }
+      if (e.key === "Escape") setMenu(null);
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
@@ -449,13 +552,6 @@ function AtlasSurface({
       ? navKeyOfKind(app.route.kind)
       : current;
   const darkNext = app.theme.mode === "light";
-  // The plugins' roles stand after the core's own seven.
-
-  const allRoles = [
-    ...roles,
-    ...pluginHost.roles.list().map((r) => ({ key: r.id, name: r.label, purpose: r.purpose })),
-  ];
-  const role = offeredRole(chosenRole, allRoles);
   const roleName = allRoles.find((r) => r.key === role)?.name ?? role;
   // The area the reader is in, for a slot's place; null outside a plugin.
   const areaHere =
@@ -473,12 +569,14 @@ function AtlasSurface({
     model,
     derived,
     features,
+    confirmed,
     domains,
     rows,
     role,
     t,
     language,
     go,
+    addressing,
     replace: app.replace,
     back: app.back,
     mobile: app.mobile,
@@ -499,7 +597,7 @@ function AtlasSurface({
     focus: app.focus,
     setFocus: app.setFocus,
     ask: (q) => {
-      if (q) chat.ask(q);
+      if (q && !localChatGuide) chat.ask(q);
       else chat.setSize("dock");
     },
     openPalette: () => setMenu("palette"),
@@ -509,17 +607,13 @@ function AtlasSurface({
     readTestReport: reportReader,
     plugins,
     reread: onReread,
+    review,
   };
 
   const command = (c: string) => {
     switch (c) {
       case "theme":
         return app.setTheme({ ...app.theme, mode: darkNext ? "dark" : "light" });
-      case "palette":
-        return app.setTheme({
-          ...app.theme,
-          theme: app.theme.theme === "facet" ? "paper" : "facet",
-        });
       case "chat":
         return chat.setSize("dock");
       case "clear-history":
@@ -527,66 +621,179 @@ function AtlasSurface({
     }
   };
 
+  // The review session shows across Atlas while it runs.
+  const reviewState = review?.state;
+  const progress = useMemo(
+    () => (reviewState?.session.active ? scopeProgress(model, reviewState) : null),
+    [model, reviewState],
+  );
+  // Where the strip's Next and stale entries go on from: the scenario last
+  // opened through them, or the record the reader went to since.
+  const lastOpened = useRef<ScenarioRef | null>(null);
+  const routeRecord = app.route.area === "record" ? app.route.id : null;
+  const reviewPlace = () =>
+    routeRecord && lastOpened.current?.record !== routeRecord
+      ? { record: routeRecord }
+      : lastOpened.current;
+  const [notice, setNotice] = useState<{
+    id: number;
+    text: string;
+    drop?: ScenarioRef;
+  } | null>(null);
+  const say = (text: string, drop?: ScenarioRef) =>
+    setNotice((n) => ({ id: (n?.id ?? 0) + 1, text, drop }));
+  // A refused change is said once: the reader's dismissal or the next action,
+  // which clears the error, ends it.
+  const reviewError = review?.error;
+  const [dismissedError, dismissError] = useState<Error | undefined>();
+  const openReviewed = (target: ScenarioRef, stale: boolean) => {
+    lastOpened.current = target;
+    // A filter must not hide the card the strip opens.
+    setUi((previous) => {
+      const record = previous.record as
+        { collapsed?: string[]; [key: string]: unknown } | undefined;
+      return {
+        ...previous,
+        record: {
+          ...record,
+          tab: "record",
+          scenarioFilter: "all",
+          audienceFilter: "all",
+          sourceFilter: "all",
+          collapsed: (record?.collapsed ?? []).filter((k) => k !== "promises"),
+        },
+      };
+    });
+    const missing = () =>
+      say(
+        tt("ui.reader.atlas-record-has-no-scenario-scenario-open", {
+          scenario: target.scenario,
+          record: target.record,
+        }),
+        stale ? target : undefined,
+      );
+    const rec = model.byId[target.record];
+    if (!rec?.scenarios.some((x) => x.id === target.scenario)) {
+      if (rec) go(href({ area: "record", id: target.record, section: "promises" }));
+      return missing();
+    }
+    openScenario(
+      go,
+      href({ area: "record", id: target.record, section: "promises" }),
+      target,
+      missing,
+    );
+  };
+  const reviewStrip =
+    review && progress ? (
+      <ReviewStrip
+        scope={progress.scope}
+        done={progress.done}
+        total={progress.total}
+        stale={progress.stale.length}
+        onStale={() => {
+          const stale = progress.stale.map((e) => ({ record: e.id, scenario: e.scenario }));
+          const to = nextAfter(progress.order, stale, reviewPlace());
+          if (to) openReviewed(to, true);
+        }}
+        onNext={
+          progress.open.length
+            ? () => {
+                const to = nextAfter(progress.order, progress.open, reviewPlace());
+                if (to) openReviewed(to, false);
+              }
+            : undefined
+        }
+        onEnd={review.endSession}
+      />
+    ) : null;
+  const reviewNotice =
+    review && reviewError && reviewError !== dismissedError ? (
+      <ReviewNotice key="error" tone="bad" onDismissed={() => dismissError(reviewError)}>
+        {tt("ui.reader.atlas-review-change-refused-message", {
+          // The host names the kind of error first ("refused: …"); the
+          // sentence already says it.
+          message: reviewError.message.replace(/^refused:\s*/i, ""),
+        })}
+      </ReviewNotice>
+    ) : notice && review ? (
+      <ReviewNotice
+        key={notice.id}
+        tone="neutral"
+        onDrop={
+          notice.drop
+            ? () => {
+                const drop = notice.drop;
+                setNotice(null);
+                if (drop) review.clearSource(drop.record, drop.scenario);
+              }
+            : undefined
+        }
+        onDismissed={() => setNotice((n) => (n?.id === notice.id ? null : n))}
+      >
+        {notice.text}
+      </ReviewNotice>
+    ) : null;
+
+  const page = renderPage(app.route, ctx, {
+    host,
+    history: { count: app.history.places.length, clear: app.clear },
+    path: app.path,
+    sourceView,
+  });
+
   return (
     <AppShell
       mobile={app.mobile}
-      // The design system's type names its own two palettes; a plugin's theme
-      // is a further value its adopted stylesheet answers.
-      theme={shownTheme as { theme: "facet" | "paper"; mode: typeof shownTheme.mode }}
+      // The design system's type names its own palette; a plugin's theme is a
+      // further value its adopted stylesheet answers.
+      theme={shownTheme as { theme: "facet"; mode: typeof shownTheme.mode }}
       focus={app.focus}
-      density={density}
       reducedMotion={reducedMotion}
       // The palette is modal: the bars, the page and the chat are inert behind it.
       modal={menu === "palette"}
       top={
-        <TopBar
-          compact={app.mobile}
-          canBack={canBack(app.history)}
-          canForward={canForward(app.history)}
-          historyOpen={menu === "history"}
-          history={{
-            entries: listing(app.history, t),
-            onPick: (key) => {
-              setMenu(null);
-              app.jump(Number(key));
-            },
-            onClear: app.clear,
-          }}
-          stats={{
-            features: model.features.length,
-            provenPct: proven,
-            drift: driftShare == null ? null : (model.scan.drift ?? []).length,
-            driftShare,
-          }}
-          actions={actions ?? undefined}
-          roleName={roleName}
-          roleOpen={menu === "role"}
-          roleMenu={
-            <RoleMenu
-              roles={allRoles}
-              current={role}
-              onPick={(k) => {
-                setRole(k);
+        <>
+          <TopBar
+            compact={app.mobile}
+            canBack={canBack(app.history)}
+            canForward={canForward(app.history)}
+            historyOpen={menu === "history"}
+            history={{
+              entries: listing(app.history, t),
+              onPick: (key) => {
                 setMenu(null);
-              }}
-            />
-          }
-          theme={
-            darkNext
-              ? { label: tt("shell.theme.dark"), icon: "moon" }
-              : { label: tt("shell.theme.light"), icon: "sun" }
-          }
-          onBack={app.back}
-          onForward={app.forward}
-          onHistory={() => toggle("history")}
-          onCommand={() => toggle("palette")}
-          onRole={() => toggle("role")}
-          onTheme={() => app.setTheme({ ...app.theme, mode: darkNext ? "dark" : "light" })}
-          onSettings={() => pick("settings")}
-          settingsFresh={settingsFresh}
-          onHome={() => pick("overview")}
-          onMenu={() => toggle("more")}
-        />
+                app.jump(Number(key));
+              },
+              onClear: app.clear,
+            }}
+            stats={{
+              features: model.features.length,
+              provenPct: proven,
+              drift: driftShare == null ? null : (model.scan.drift ?? []).length,
+              driftShare,
+            }}
+            actions={actions ?? undefined}
+            roleName={roleName}
+            roles={allRoles}
+            currentRole={role}
+            mode={shownTheme.mode}
+            onBack={app.back}
+            onForward={app.forward}
+            onHistory={() => toggle("history")}
+            onCommand={() => toggle("palette")}
+            onRole={(k) => {
+              setRole(k);
+              setMenu(null);
+            }}
+            onMode={(mode) => app.setTheme({ ...app.theme, mode })}
+            onSettings={() => pick("settings")}
+            settingsFresh={settingsFresh}
+            onHome={() => pick("overview")}
+            onMenu={() => toggle("more")}
+          />
+          {reviewStrip}
+        </>
       }
       nav={
         <NavBar items={nav.map((n) => ({ ...n, current: n.key === navCurrent }))} onPick={pick} />
@@ -619,14 +826,16 @@ function AtlasSurface({
               label: tt("shell.tab.more"),
               icon: "menu",
               current: !["overview", "product", "records", "ask"].includes(current),
+              expanded: menu === "more",
             },
           ]}
         />
       }
       overlay={
         <>
+          {reviewNotice}
           {/** The compact top bar drops role, theme and settings; on a phone the
-           *               sheet is the only way to reach them, so it carries all three. */}
+           * sheet is the only way to reach them, so it carries all three. */}
           <MoreSheet
             open={menu === "more"}
             items={nav}
@@ -634,17 +843,13 @@ function AtlasSurface({
             roles={allRoles}
             currentRole={role}
             actions={actions ?? undefined}
-            theme={
-              darkNext
-                ? { label: tt("shell.theme.dark"), icon: "moon" }
-                : { label: tt("shell.theme.light"), icon: "sun" }
-            }
+            mode={shownTheme.mode}
             onPick={pick}
             onRole={(k) => {
               setRole(k);
               setMenu(null);
             }}
-            onTheme={() => app.setTheme({ ...app.theme, mode: darkNext ? "dark" : "light" })}
+            onMode={(mode) => app.setTheme({ ...app.theme, mode })}
             onSettings={() => pick("settings")}
             settingsFresh={settingsFresh}
             onClose={() => setMenu(null)}
@@ -659,7 +864,7 @@ function AtlasSurface({
             onClose={() => setMenu(null)}
             onAsk={(q) => {
               setMenu(null);
-              if (q) chat.ask(q);
+              if (q && !localChatGuide) chat.ask(q);
               else chat.setSize("dock");
             }}
             contentKinds={contentKinds}
@@ -675,35 +880,49 @@ function AtlasSurface({
         </>
       }
       chat={
-        <ChatSurface
-          chat={chat}
-          agent={host.agent}
-          mobile={app.mobile}
-          roleName={roleName}
-          context={chatContext}
-          starters={chatPlace.starters}
-          plugins={{
-            commands: pluginHost.commands.list(),
-            modes: pluginHost.chatModes.list(),
-          }}
-          onRemoveContext={(key) =>
-            setRemoved((r) => ({
-              path: app.path,
-              keys: r.path === app.path ? [...r.keys, key] : [key],
-            }))
-          }
-          onSource={(s) => {
-            if (s.kind === "record") go(href({ area: "record", id: s.ref }));
-          }}
-        />
+        localChatGuide ? (
+          chat.size === "pill" ? null : (
+            localChatGuide(() => {
+              chat.setSize("pill");
+              if (onAsk) go(PATH_OF.overview);
+            })
+          )
+        ) : (
+          <ChatSurface
+            chat={chat}
+            agent={host.agent}
+            mobile={app.mobile}
+            roleName={roleName}
+            context={chatContext}
+            starters={chatPlace.starters}
+            plugins={{
+              commands: pluginHost.commands.list(),
+              modes: pluginHost.chatModes.list(),
+            }}
+            onRemoveContext={(key) =>
+              setRemoved((r) => ({
+                path: app.path,
+                keys: r.path === app.path ? [...r.keys, key] : [key],
+              }))
+            }
+            onSource={(s) => {
+              if (s.kind === "record") go(href({ area: "record", id: s.ref }));
+            }}
+          />
+        )
       }
     >
-      {renderPage(app.route, ctx, {
-        host,
-        history: { count: app.history.places.length, clear: app.clear },
-        path: app.path,
-        sourceView,
-      })}
+      {workspaceScope || workspaceTransition ? (
+        <div className="atlas-workspace-content" aria-busy={workspaceLoading || undefined}>
+          {/* The current workspace stays readable and usable while the next one loads. */}
+          <div className="atlas-workspace-page" key={workspaceScope}>
+            {page}
+          </div>
+          {workspaceTransition}
+        </div>
+      ) : (
+        page
+      )}
     </AppShell>
   );
 }

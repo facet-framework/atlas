@@ -1,11 +1,13 @@
 /** Group C places: the contents hub, every kind page and the glossary. */
 
+import { driftMeasured } from "@/model/drift";
 import { useEffect, useMemo } from "react";
 import { useSurfaceText as useText } from "@/screens/text";
 import { contents, records } from "@/screens";
 import * as D from "../derive-contents";
 import type { PageContext } from "../context";
-import { href } from "../route";
+import { addressUrl, FILES_KIND, href } from "../route";
+import { impactFiles } from "../derive-file-impact";
 import { tileFigure, UNMEASURED } from "../plugin-host";
 import { safeCall } from "../plugin-guard";
 import { knowledgePrompt } from "../knowledge-ask";
@@ -13,9 +15,11 @@ import { anchoredPaths, RECORD_SLOTS } from "../derive-reader";
 import { proseRenderer } from "../prose";
 import { SHAPES_KIND, ShapesPage } from "./shapes";
 import { runTime } from "@/time";
+import { defectsMeasured } from "@/model";
 
 const PAGE = 25;
-const toggle = <T,>(cur: T | undefined, v: T) => (cur === v ? undefined : v);
+const toggle = <T,>(values: T[] = [], value: T): T[] =>
+  values.includes(value) ? values.filter((item) => item !== value) : [...values, value];
 const sortNext = (s: { key: string; dir: "asc" | "desc" } | undefined, key: string) => ({
   key,
   dir: s?.key === key && s.dir === "asc" ? ("desc" as const) : ("asc" as const),
@@ -114,11 +118,7 @@ type HubState = { group?: contents.ContentGroup };
 // @facet: workspace/navigation/path
 // @facet-role: primary
 export function KindPlace({ ctx, kind }: { ctx: PageContext; kind: string }) {
-  const toHub = (key: string) => {
-    const group = HUB_GROUPS.find((g) => g === key);
-    ctx.slot<HubState>("contents:hub", {})[1]({ group });
-    ctx.go(href({ area: "contents" }));
-  };
+  const toHub = hubCrumb(ctx);
   return (
     <contents.ContentsCrumbContext.Provider value={toHub}>
       <KindBody ctx={ctx} kind={kind} />
@@ -127,6 +127,15 @@ export function KindPlace({ ctx, kind }: { ctx: PageContext; kind: string }) {
 }
 
 const HUB_GROUPS: readonly contents.ContentGroup[] = ["Registry", "Evidence", "Code", "Context"];
+
+/** Where a kind page's crumb leads: `contents` is the hub, a group id that group on the hub. */
+export function hubCrumb(ctx: PageContext) {
+  return (key: string) => {
+    const group = HUB_GROUPS.find((g) => g === key);
+    ctx.slot<HubState>("contents:hub", {})[1]({ group });
+    ctx.go(href({ area: "contents" }));
+  };
+}
 
 function KindBody({ ctx, kind }: { ctx: PageContext; kind: string }) {
   const open = (id: string) => ctx.go(href({ area: "record", id }));
@@ -158,7 +167,7 @@ function KindBody({ ctx, kind }: { ctx: PageContext; kind: string }) {
           {...p}
           selectedDay={p.days.find((d) => d.date === s.day) ?? null}
           onView={(view) => set({ view })}
-          onPickDay={(day) => set({ day })}
+          onPickDay={(day) => set({ day: day ?? undefined })}
           onOpenRecord={open}
           onTeam={() => ctx.go(href({ area: "records" }))}
         />
@@ -251,6 +260,7 @@ function KindBody({ ctx, kind }: { ctx: PageContext; kind: string }) {
           state={items.length ? "ready" : "empty"}
           items={items}
           recordTotal={ctx.features.length}
+          measured={driftMeasured(ctx.model)}
           now={new Date().toISOString()}
           onView={(view) => set({ view })}
           onOpenRecord={open}
@@ -267,9 +277,10 @@ function KindBody({ ctx, kind }: { ctx: PageContext; kind: string }) {
         <contents.FixedPage
           view={s.view}
           commits={D.fixCommits(ctx.model)}
+          measured={defectsMeasured(ctx.model)}
           domain={s.domain}
           onView={(view) => set({ view })}
-          onDomain={(d) => set({ domain: s.domain === d ? null : d })}
+          onDomain={(d) => set({ domain: d === s.domain ? null : d })}
           mobile={ctx.mobile}
           onOpenRecord={open}
           onCopy={ctx.copy}
@@ -364,7 +375,15 @@ function PromisesKind({ ctx, open }: { ctx: PageContext; open: (id: string) => v
       state={hits.length || !all.length ? "ready" : "filtered-empty"}
       totals={D.promiseTotals(all, ctx.derived.M.length)}
       items={slice}
-      records={D.promiseRecords(ctx.derived)}
+      records={
+        s.view === "mosaic"
+          ? D.promiseRecords(
+              ctx.derived,
+              hits.length === all.length ? undefined : new Set(hits.map((item) => item.key)),
+              ctx.confirmed,
+            )
+          : []
+      }
       page={page}
       pageSize={PAGE}
       total={hits.length}
@@ -379,8 +398,8 @@ function PromisesKind({ ctx, open }: { ctx: PageContext; open: (id: string) => v
         set({
           filter:
             k === "state"
-              ? { ...s.filter, state: toggle(s.filter.state, v as contents.PromiseState) }
-              : { ...s.filter, domain: toggle(s.filter.domain, v) },
+              ? { ...s.filter, states: toggle(s.filter.states, v as contents.PromiseState) }
+              : { ...s.filter, domains: toggle(s.filter.domains, v) },
           page: 1,
         });
       }}
@@ -466,7 +485,7 @@ function TestsKind({ ctx }: { ctx: PageContext }) {
       expanded={s.expanded}
       mobile={ctx.mobile}
       onView={(view) => set({ view, page: 1 })}
-      onKind={(k) => set({ kind: s.kind === k ? null : (k as contents.TestKind), page: 1 })}
+      onKind={(k) => set({ kind: k === s.kind ? null : (k as contents.TestKind | null), page: 1 })}
       onToggle={(d) =>
         set({
           expanded: s.expanded.includes(d) ? s.expanded.filter((x) => x !== d) : [...s.expanded, d],
@@ -479,6 +498,8 @@ function TestsKind({ ctx }: { ctx: PageContext }) {
 }
 
 function AnchorsKind({ ctx, open }: { ctx: PageContext; open: (id: string) => void }) {
+  // Only a file that carries a counted feature has a place worth linking.
+  const carriers = useMemo(() => new Set(impactFiles(ctx.model).map((f) => f.path)), [ctx.model]);
   const [s, set] = ctx.slot<{
     view: contents.AnchorsView;
     query: string;
@@ -521,12 +542,20 @@ function AnchorsKind({ ctx, open }: { ctx: PageContext; open: (id: string) => vo
       selectedDir={s.dir}
       mobile={ctx.mobile}
       onView={(view) => set({ view })}
-      onDir={(d) => set({ dir: s.dir === d ? null : d, page: 1, view: "table" })}
+      onDir={(d) => set({ dir: d === s.dir ? null : d, page: 1, view: "table" })}
       onQuery={(query) => set({ query, page: 1 })}
       onSort={(key) => set({ sort: sortNext(s.sort, key) })}
       onPage={(page) => set({ page })}
       onRole={(role) => set({ role: s.role === role ? null : role, page: 1 })}
       onOpenRecord={open}
+      fileLink={(file) => {
+        if (!carriers.has(file)) return undefined;
+        const path = href({ area: "contents", kind: FILES_KIND, file });
+        return {
+          href: addressUrl(ctx.addressing ?? "path", path, window.location),
+          navigate: () => ctx.go(path),
+        };
+      }}
     />
   );
 }
@@ -559,6 +588,9 @@ export function GlossaryPlace({ ctx, term }: { ctx: PageContext; term?: string }
   const size = groups ? Math.max(1, hits.length) : 60;
   const paged = pageOf(hits, s.page, size);
   const detail = term ? D.glossaryDetail(ctx.derived, term) : null;
+  // Opening or closing a term only swaps the card beside the list, so the list
+  // stays where the reader is. On a phone the card replaces the list and starts at the top.
+  const stay = { keepScroll: !ctx.mobile };
   // Every other declared term in a definition links; the term itself does not.
   const index = ctx.derived.glossary?.index.filter((x) => x !== term) ?? [];
   const prose = useMemo(
@@ -567,7 +599,7 @@ export function GlossaryPlace({ ctx, term }: { ctx: PageContext; term?: string }
         ctx.derived.glossary
           ? {
               index,
-              onTerm: (to) => ctx.go(href({ area: "glossary", term: to })),
+              onTerm: (to) => ctx.go(href({ area: "glossary", term: to }), stay),
               title: (to) => to,
             }
           : null,
@@ -609,8 +641,8 @@ export function GlossaryPlace({ ctx, term }: { ctx: PageContext; term?: string }
         onQuery={(query) => set({ query, page: 1 })}
         onCategory={(category) => set({ category, page: 1 })}
         onPage={(page) => set({ page })}
-        onOpen={(t) => ctx.go(href({ area: "glossary", term: t }))}
-        onClose={() => ctx.go(href({ area: "glossary" }))}
+        onOpen={(t) => ctx.go(href({ area: "glossary", term: t }), stay)}
+        onClose={() => ctx.go(href({ area: "glossary" }), stay)}
         onOpenRecord={(id) => ctx.go(href({ area: "record", id }))}
       />
     </>

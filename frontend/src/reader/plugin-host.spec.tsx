@@ -205,7 +205,9 @@ describe("the plugin host", () => {
 
   it("lists a plugin's settings page in the group Plugins and opens it at its address", async () => {
     await mount("/settings");
-    const group = screen.getByTestId("settings-plugin-sections");
+    const group = within(screen.getByRole("navigation", { name: "Settings" })).getByRole("list", {
+      name: "Plugins",
+    });
     // The bundled plugins' pages stand there too.
     expect(within(group).getByRole("button", { name: /Decisions/ })).toBeInTheDocument();
     await userEvent.click(within(group).getByRole("button", { name: /Probe settings/ }));
@@ -226,7 +228,7 @@ describe("the plugin host", () => {
 
   it("feeds a plugin's search source into the palette and runs the picked hit", async () => {
     await mount("/");
-    fireEvent.keyDown(window, { key: "k", ctrlKey: true });
+    fireEvent.keyDown(document, { key: "k", ctrlKey: true });
     const dialog = await screen.findByRole("dialog");
     await userEvent.type(within(dialog).getByRole("combobox"), "Probe hit");
     expect(within(dialog).getByText("Probe hits")).toBeInTheDocument();
@@ -238,7 +240,7 @@ describe("the plugin host", () => {
 
   it("draws a plugin's hits under its heading with its own mark, and runs one after the palette closed", async () => {
     await mount("/");
-    fireEvent.keyDown(window, { key: "k", ctrlKey: true });
+    fireEvent.keyDown(document, { key: "k", ctrlKey: true });
     const dialog = await screen.findByRole("dialog");
     await userEvent.type(within(dialog).getByRole("combobox"), "Probe hit");
     const row = within(dialog).getByRole("option", { name: /Probe hit one/ });
@@ -386,7 +388,7 @@ describe("a plugin that throws loses only its own contribution", () => {
       },
     });
     await mount("/");
-    fireEvent.keyDown(window, { key: "k", ctrlKey: true });
+    fireEvent.keyDown(document, { key: "k", ctrlKey: true });
     const dialog = await screen.findByRole("dialog");
     await userEvent.type(within(dialog).getByRole("combobox"), "Probe");
     expect(within(dialog).queryByText("Broken hits")).not.toBeInTheDocument();

@@ -5,7 +5,13 @@
 
 import { fireEvent, screen, within } from "@testing-library/react";
 import { renderInEnglish as render } from "../testing";
-import { PluginsSection, SettingsPage, SETTINGS_SECTIONS, sectionLabel } from "./Settings";
+import {
+  PluginDetailSection,
+  PluginsSection,
+  SettingsPage,
+  SETTINGS_SECTIONS,
+  sectionLabel,
+} from "./Settings";
 import type { PluginRow } from "./model";
 import { createText } from "../text";
 
@@ -93,15 +99,12 @@ describe("a plugin's settings entry", () => {
         ]}
       />,
     );
-    const group = screen.getByTestId("settings-plugin-sections");
-    const a = within(group).getByRole("button", { name: /A page/ });
-    expect(
-      within(a).getByRole("img", {
-        name: tt("ui.screens-contents.settings-new-settings-page"),
-      }),
-    ).toBeInTheDocument();
-    const b = within(group).getByRole("button", { name: /B page/ });
-    expect(within(b).queryByRole("img")).not.toBeInTheDocument();
+    const group = within(screen.getByRole("navigation", { name: "Settings" })).getByRole("list", {
+      name: "Plugins",
+    });
+    // facet-ui's list names a waiting page "new" after its title and description.
+    expect(within(group).getByRole("button", { name: /A page/ })).toHaveAccessibleName(/ new$/);
+    expect(within(group).getByRole("button", { name: /B page/ })).not.toHaveAccessibleName(/ new$/);
     rerender(
       <SettingsPage
         active="plugin-a"
@@ -112,7 +115,7 @@ describe("a plugin's settings entry", () => {
         ]}
       />,
     );
-    expect(screen.queryByTestId("settings-fresh-plugin-a")).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /A page/ })).not.toHaveAccessibleName(/ new$/);
   });
 
   it("lists every core section and no Plugins group when no plugin added a page", () => {
@@ -124,6 +127,48 @@ describe("a plugin's settings entry", () => {
       expect(
         within(nav).getByRole("button", { name: new RegExp(sectionLabel(s, tt as never)!) }),
       ).toBeInTheDocument();
-    expect(screen.queryByTestId("settings-plugin-sections")).not.toBeInTheDocument();
+    expect(screen.queryByRole("list", { name: "Plugins" })).not.toBeInTheDocument();
+  });
+});
+
+describe("a plugin's id and version", () => {
+  const monoTexts = (el: Element) => [...el.querySelectorAll(".t-mono")].map((m) => m.textContent);
+  const manifest = {
+    entry: "dist/sample.js",
+    path: ".facet/plugins/sample/",
+    installedAt: "2026-11-02",
+    sidecars: [],
+  };
+
+  it("stand in mono in the plugin row", () => {
+    render(<PluginsSection plugins={[installed]} />);
+    const line = within(rowOf("Sample")).getByTestId("plugin-id-version");
+    expect(line).toHaveTextContent("sample · 1.0.0");
+    expect(line).not.toHaveClass("t-mono");
+    expect(monoTexts(line)).toEqual(["sample", "1.0.0"]);
+  });
+
+  it("keep a bundled plugin's translated version word in the text family in its row", () => {
+    render(<PluginsSection plugins={[bundled]} />);
+    const line = within(rowOf("Notes")).getByTestId("plugin-id-version");
+    expect(line).toHaveTextContent("notes · bundled");
+    expect(monoTexts(line)).toEqual(["notes"]);
+  });
+
+  it("stand in mono in the plugin page's head, its source in the text family", () => {
+    render(<PluginDetailSection plugin={installed} manifest={manifest} grants={[]} />);
+    const head = screen.getByText("sample").parentElement!;
+    expect(head).toHaveTextContent(
+      `sample · 1.0.0 · ${tt("ui.screens-contents.settings-installed")}`,
+    );
+    expect(head.closest(".t-mono")).toBeNull();
+    expect(monoTexts(head)).toEqual(["sample", "1.0.0"]);
+  });
+
+  it("keep a bundled plugin's version word in the text family in the plugin page's head", () => {
+    render(<PluginDetailSection plugin={bundled} manifest={manifest} grants={[]} />);
+    const head = screen.getByText("notes").parentElement!;
+    expect(head).toHaveTextContent("notes · bundled");
+    expect(monoTexts(head)).toEqual(["notes"]);
   });
 });

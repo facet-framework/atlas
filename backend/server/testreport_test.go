@@ -377,3 +377,33 @@ func TestUnreadableReportsSendReasonCodesNotErrors(t *testing.T) {
 		}
 	}
 }
+
+// The overlay reads one state per test file. A stale report keeps its file
+// states, so a reader can show an old pass as old; only State says it is
+// current. Mutation: return the files only for a fresh report and the stale
+// case turns red; let another runner's "passed" overwrite a failure and the
+// merge case turns red.
+func TestTheReportNamesEachFileWithItsRunner(t *testing.T) {
+	reg, head := reportRepo(t)
+	fresh := askReport(t, &Server{Registry: reg, TestReport: writeReport(t, reportJSON(head, false, 1))})
+	if fresh.Files["tests/ok_test.go"] != "passed" || fresh.Files["tests/bad0_test.go"] != "failed" {
+		t.Fatalf("a fresh report must name each file's state: %+v", fresh.Files)
+	}
+	if fresh.FileRunners["tests/ok_test.go"] != "go" || len(fresh.Runners) != 1 || fresh.Runners[0] != "go" {
+		t.Fatalf("each file must name its runner: %+v %+v", fresh.FileRunners, fresh.Runners)
+	}
+	if fresh.MeasuredAt == "" {
+		t.Fatalf("the report's write time must be named: %+v", fresh)
+	}
+
+	stale := askReport(t, &Server{Registry: reg, TestReport: writeReport(t, reportJSON(strings.Repeat("a", 40), false, 1))})
+	if stale.State != testReportStale || stale.Files["tests/bad0_test.go"] != "failed" {
+		t.Fatalf("a stale report keeps its file states: %+v", stale)
+	}
+
+	twice := fmt.Sprintf(`[{"head":%q,"dirty":false,"discovery":{"runners":[{"name":"go","measured":true,"files":["tests/a_test.go","tests/b_test.go"]},{"name":"jest","measured":true,"files":["tests/a_test.go"]}]},"runners":[{"name":"go","files":{"tests/a_test.go":"failed"}},{"name":"jest","files":{"tests/a_test.go":"passed"}}],"features":[]}]`, head)
+	merged := askReport(t, &Server{Registry: reg, TestReport: writeReport(t, twice)})
+	if merged.Files["tests/a_test.go"] != "failed" || merged.Files["tests/b_test.go"] != "unmeasured" {
+		t.Fatalf("a failure must survive a later pass and an unnamed file is unmeasured: %+v", merged.Files)
+	}
+}

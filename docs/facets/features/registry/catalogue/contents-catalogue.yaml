@@ -10,6 +10,12 @@ contract:
         Given a workspace composed of product registries with distinct record IDs
         When a reader opens Atlas from the workspace
         Then the Atlas application shows records and source anchors from the member registries
+    - id: workspace-language
+      statement: |
+        Given a browser whose preferred languages rank German above English
+        When the reader opens the workspace overview
+        Then its labels are German and the page declares German as its language
+        And a browser that prefers no supported language sees the English labels
     - id: contents-catalogue
       statement: |
         Given a loaded registry
@@ -29,6 +35,10 @@ verification:
   unit_tests:
     - id: backend/server/workspace_test.go::TestWorkspaceCorpusIncludesProducts
       proves: [search-a-workspace]
+    - id: backend/server/workspace_test.go::TestWorkspaceLanguageFollowsAcceptLanguage
+      proves: [workspace-language]
+    - id: backend/server/workspace_test.go::TestWorkspaceRendersEnglishAndGerman
+      proves: [workspace-language]
     - id: frontend/src/screens/contents/contents.spec.tsx::keeps the matrix head docked under the view bar, with no row showing between them
       proves:
         - knowledge-matrix-head

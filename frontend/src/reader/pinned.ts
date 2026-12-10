@@ -64,7 +64,7 @@ const KIND_NAV: Record<string, [TextKey, IconName]> = {
   operations: ["ui.reader.pinned-operations", "pulse"],
   provenance: ["ui.reader.pinned-origin", "team"],
   taxonomy: ["ui.reader.pinned-taxonomy", "hierarchy"],
-  calibration: ["ui.reader.pinned-calibration", "barChart"],
+  calibration: ["ui.reader.pinned-registry-comparison", "barChart"],
   tests: ["ui.reader.pinned-tests", "flask"],
   deviations: ["ui.reader.pinned-deviations", "error"],
   drift: ["ui.reader.pinned-drift", "offsetBlocks"],

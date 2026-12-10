@@ -15,12 +15,19 @@ contract:
         Given a plugin mode supplies guidance for the Companion
         When the reader selects the mode and submits a question
         Then the request includes the guidance before the question
+    - id: reserve-built-in-modes
+      statement: |
+        Given a plugin contributes a chat mode under a built-in mode ID
+        When the plugin registers that mode
+        Then Atlas refuses the registration
 lineage:
   owner:
     team: atlas
   created_at: '2026-11-20'
 verification:
   unit_tests:
+    - id: frontend/src/plugin/chat-modes.spec.ts::cannot take over the core's id
+      proves: [reserve-built-in-modes]
     - id: frontend/src/reader/plugin-host.spec.tsx::offers a plugin's mode and folds its guidance
         into the question
       proves:

@@ -74,7 +74,7 @@ describe("charts", () => {
         <BarChart
           label="Balken"
           bars={[{ key: "a", label: "A", value: 3, meta: "m" }]}
-          onPick={pick}
+          onValueChange={pick}
         />
         <BarChart label="Quiet" bars={[{ key: "b", label: "B", value: 1 }]} />
         <CalendarHeatmap
@@ -85,8 +85,8 @@ describe("charts", () => {
           ]}
           from="2026-07-27"
           to="2026-08-10"
-          selected="2026-07-27"
-          onPick={pick}
+          value="2026-07-27"
+          onValueChange={pick}
         />
         <Treemap
           label="Map"
@@ -94,8 +94,8 @@ describe("charts", () => {
             { key: "x", label: "internal/facet", value: 40, sub: "s", heat: 1 },
             { key: "y", label: "y", value: 1 },
           ]}
-          onPick={pick}
-          selected="x"
+          onValueChange={pick}
+          value="x"
         />
         <Sparkline label="History" values={[1, 3, 2]} />
         <Sparkline label="One item" values={[1]} />
@@ -108,7 +108,8 @@ describe("charts", () => {
       within(screen.getByRole("group", { name: "Busiest days" })).getAllByRole("button")[0],
     );
     fireEvent.click(screen.getByRole("button", { name: "internal/facet: 40" }));
-    expect(pick.mock.calls.map((c) => c[0])).toEqual(["a", "2026-07-27", "x"]);
+    // Picking the value that is already selected clears it.
+    expect(pick.mock.calls.map((c) => c[0])).toEqual(["a", null, null]);
     expect(screen.getByRole("img", { name: /^Calendar/ })).toBeInTheDocument();
   });
 
@@ -173,7 +174,7 @@ describe("frame", () => {
     const onCrumb = jest.fn();
     render(
       <KindFrame
-        kindLabel="Promises"
+        kindLabel="Scenarios"
         group="Registry"
         figure={3}
         of={9}
@@ -227,7 +228,7 @@ describe("ContentsHub", () => {
     expect(D.contentKinds).toHaveLength(14);
     const tile = screen.getByTestId("kind-promises");
     expect(within(tile).getByText(nf(D.promiseTotals.total))).toBeInTheDocument();
-    fireEvent.click(within(tile).getByRole("button", { name: /Promises/ }));
+    fireEvent.click(within(tile).getByRole("button", { name: /Scenarios/ }));
     fireEvent.click(within(tile).getByRole("button", { name: "Mosaic" }));
     expect(onOpen.mock.calls).toEqual([["promises"], ["promises", "mosaic"]]);
     expect(
@@ -268,7 +269,7 @@ describe("PromisesPage", () => {
       />,
     );
     fireEvent.click(
-      within(screen.getByRole("list", { name: "Promises" })).getAllByRole("button")[1],
+      within(screen.getByRole("list", { name: "Scenarios" })).getAllByRole("button")[1],
     );
     expect(onSelect).toHaveBeenCalledWith(D.promiseItems[1].key);
     const detail = screen.getByTestId("promise-detail");
@@ -276,7 +277,9 @@ describe("PromisesPage", () => {
     fireEvent.click(within(detail).getByRole("button", { name: /Record/ }));
     expect(onOpenRecord).toHaveBeenCalledWith(sel.recordId);
     expect(
-      screen.getByRole("heading", { name: /promises lack a carrying test/ }),
+      screen.getByRole("heading", {
+        name: `${nf(D.promiseTotals.open)} scenarios are not covered by a test.`,
+      }),
     ).toBeInTheDocument();
   });
 
@@ -296,16 +299,18 @@ describe("PromisesPage", () => {
       <PromisesPage
         {...base}
         view="open"
+        totals={{ ...base.totals, proven: 3 }}
         mobile
         items={[item, ...D.openPromises.slice(1, 5)]}
         selected={item}
         onSelect={onSelect}
       />,
     );
-    expect(screen.getByTestId("promise-open-first")).toBeInTheDocument();
+    const openFirst = screen.getByTestId("promise-open-first");
+    expect(within(openFirst).getByText("Below: 3 scenarios with a test.")).toBeInTheDocument();
     expect(screen.getAllByText("≠ Deviation").length).toBeGreaterThan(0);
-    const sheet = screen.getByRole("dialog", { name: "Promise" });
-    expect(within(sheet).getByText("No test names this promise.")).toBeInTheDocument();
+    const sheet = screen.getByRole("dialog", { name: "Scenario" });
+    expect(within(sheet).getByText("This scenario has no test.")).toBeInTheDocument();
     fireEvent.click(within(sheet).getByRole("button", { name: "Close" }));
     expect(onSelect).toHaveBeenCalledWith(null);
   });
@@ -334,7 +339,7 @@ describe("PromisesPage", () => {
     expect(onOpenRecord).toHaveBeenCalledWith("a/b/c");
     expect(onReset).toHaveBeenCalled();
     expect(
-      screen.getByRole("heading", { name: "Every promise is carried by a test." }),
+      screen.getByRole("heading", { name: "Every scenario is covered by a test." }),
     ).toBeInTheDocument();
   });
 });
@@ -588,7 +593,7 @@ describe("Evidence pages", () => {
         onSort={onSort}
       />,
     );
-    fireEvent.click(screen.getByRole("button", { name: /Promises/ }));
+    fireEvent.click(screen.getByRole("button", { name: /Scenarios/ }));
     expect(onSort).toHaveBeenCalledWith("promises");
     expect(screen.getByRole("button", { name: "Page 3" })).toHaveAttribute("aria-current", "page");
     rerender(<TestsPage {...testProps} kinds={[]} files={[]} view="pyramid" />);
@@ -602,7 +607,9 @@ describe("Evidence pages", () => {
     expect(screen.getByText("not confirmed")).toBeInTheDocument();
     expect(screen.getByText(D.deviations[0].then)).toBeInTheDocument();
     rerender(<DeviationsPage state="empty" items={[]} promises={100} />);
-    expect(screen.getByRole("heading", { name: "No promise deviates." })).toBeInTheDocument();
+    expect(
+      screen.getByRole("heading", { name: "There are no scenarios with deviations." }),
+    ).toBeInTheDocument();
   });
 
   it("groups drift by record and along time", () => {
@@ -630,6 +637,18 @@ describe("Evidence pages", () => {
     ).toBeGreaterThan(3);
     rerender(<DriftPage view="record" state="empty" items={[]} now="2026-11-12T12:00:00Z" />);
     expect(screen.getByText("No drift")).toBeInTheDocument();
+    rerender(
+      <DriftPage
+        view="record"
+        state="empty"
+        items={[]}
+        measured={false}
+        now="2026-11-12T12:00:00Z"
+      />,
+    );
+    // Nothing was compared: neither "No drift" nor a calm sentence.
+    expect(screen.queryByText("No drift")).not.toBeInTheDocument();
+    expect(screen.getAllByText("Drift not measured").length).toBeGreaterThan(0);
     const t = germanText();
     expect(ageWord(ageDays("2026-11-12", "2026-11-12"), t)).toBe("today");
     expect(ageWord(1, t)).toBe("yesterday");
@@ -888,6 +907,22 @@ describe("GlossaryPage", () => {
     expect(onClose).toHaveBeenCalled();
   });
 
+  it("docks the term card beside the list although the glossary is no kind page", () => {
+    // jsdom lays nothing out: the rendered card is tied to the rules that place it.
+    const css = readFileSync(join(__dirname, "..", "styles", "contents.css"), "utf8");
+    const rule = (sel: string) =>
+      new RegExp(`\\n${sel.replace(/\./g, "\\.")} \\{([^}]*)\\}`).exec(css)?.[1] ?? "";
+    render(<GlossaryPage {...base} state="ready" mode="term" detail={D.termDetail} />);
+    const card = screen.getByTestId("term-detail").closest("aside");
+    expect(card).toHaveClass("t-c-kind__aside");
+    expect(card?.closest(".t-c-kind")).toBeNull();
+    expect(rule(".t-c-kind__aside")).toMatch(/position: sticky;/);
+    // `.t-c-kind` sets --atlas-contents-cover; without a fallback the offset is invalid here.
+    expect(rule(".t-c-kind__aside")).toMatch(
+      /top: calc\(var\(--atlas-contents-cover, var\(--t-layout-chrome-height\)\)/,
+    );
+  });
+
   it("validates a proposal and submits it", () => {
     const onSubmit = jest.fn();
     const onChange = jest.fn();
@@ -938,9 +973,8 @@ describe("GlossaryPage", () => {
     fireEvent.change(within(form).getByLabelText("Definition"), {
       target: { value: "lang genug" },
     });
-    fireEvent.change(within(form).getByLabelText("Category"), {
-      target: { value: "Verification" },
-    });
+    fireEvent.click(within(form).getByRole("combobox", { name: "Category" }));
+    fireEvent.click(screen.getByRole("option", { name: "Verification" }));
     fireEvent.change(within(form).getByLabelText("Synonyms"), { target: { value: "a, b" } });
     fireEvent.click(within(form).getByRole("button", { name: "Remove" }));
     expect(onChange.mock.calls.map((c) => Object.keys(c[0])[0])).toEqual([
@@ -1089,7 +1123,10 @@ describe("review fixes", () => {
       />,
     );
     expect(
-      screen.getByText(`${SUMMARY.provenPct}% test named`, { exact: false }),
+      screen.getByText(
+        `${SUMMARY.provenPct}% of scenarios in ${D.promiseTotals.records} records are covered by a test.`,
+        { exact: false },
+      ),
     ).toBeInTheDocument();
     expect(screen.getByTestId("promise-subset")).toHaveTextContent(nf(D.promiseTotals.listed));
   });
@@ -1100,7 +1137,7 @@ describe("review fixes", () => {
     const { rerender } = render(
       <DeviationsPage state="empty" items={[]} promises={1} onOpenPromises={onOpenPromises} />,
     );
-    fireEvent.click(screen.getByRole("button", { name: "View promises" }));
+    fireEvent.click(screen.getByRole("button", { name: "View scenarios" }));
     expect(onOpenPromises).toHaveBeenCalled();
     rerender(
       <DriftPage
@@ -1184,9 +1221,11 @@ describe("English", () => {
         selected={sel}
       />,
     );
-    expect(screen.getByRole("list", { name: "Promises" })).toBeInTheDocument();
+    expect(screen.getByRole("list", { name: "Scenarios" })).toBeInTheDocument();
     expect(
-      screen.getByRole("heading", { name: /promises lack a carrying test/ }),
+      screen.getByRole("heading", {
+        name: `${nf(D.promiseTotals.open)} scenarios are not covered by a test.`,
+      }),
     ).toBeInTheDocument();
     const detail = screen.getByTestId("promise-detail");
     expect(within(detail).getByText("Given")).toBeInTheDocument();
@@ -1294,14 +1333,15 @@ describe("answer cards, fix details, pins and the calibration statement", () => 
     // A keyboard reader: the cell has focus when it opens the card.
     cell.focus();
     fireEvent.click(cell);
-    const card = screen.getByRole("dialog", { name: `${D.KNOW_SLOTS[0]} · ${row.id}` });
+    const card = screen.getByRole("dialog", { name: "What should you know first?" });
     expect(
       within(card).getByRole("heading", { name: "What should you know first?" }),
     ).toBeVisible();
     expect(within(card).getByText(whole)).toBeInTheDocument();
     expect(within(card).getByText(row.id)).toBeInTheDocument();
-    expect(card).toHaveFocus();
-    fireEvent.keyDown(window, { key: "Escape" });
+    // The focus moves into the card and comes back to the cell after Esc.
+    expect(card).toContainElement(document.activeElement as HTMLElement);
+    fireEvent.keyDown(document.activeElement!, { key: "Escape" });
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
     expect(cell).toHaveFocus();
 
@@ -1311,25 +1351,6 @@ describe("answer cards, fix details, pins and the calibration statement", () => 
     );
     expect(onOpenRecord).toHaveBeenCalledWith(row.id);
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
-  });
-
-  it("animates the card in, and not at all under reduced motion", () => {
-    // jsdom has no animation: the rendered card is tied to the rules that style it.
-    const css = readFileSync(join(__dirname, "..", "styles", "contents.css"), "utf8");
-    const row = kprops.rows.find((r) => r.slots[0] != null)!;
-    render(<KnowledgePage {...kprops} view="matrix" />);
-    fireEvent.click(
-      screen.getByRole("button", { name: `${short(row.id)}: ${D.KNOW_SLOTS[0]}, show the answer` }),
-    );
-    const card = screen.getByRole("dialog");
-    expect(card).toHaveClass("t-c-dcard");
-    const own = /\n\.t-c-dcard \{([^}]*)\}/.exec(css);
-    expect(own?.[1]).toMatch(/animation: t-c-dcard-in /);
-    const reduced = [...css.matchAll(/@media \(prefers-reduced-motion: reduce\) \{([\s\S]*?)\n\}/g)]
-      .map((m) => m[1])
-      .find((b) => b.includes(".t-c-dcard"));
-    expect(reduced).toBeDefined();
-    expect(reduced).toMatch(/\.t-c-dcard,\s*\.t-c-dcard-scrim \{\s*animation: none;/);
   });
 
   it("keeps the matrix head docked under the view bar, with no row showing between them", () => {
@@ -1345,13 +1366,13 @@ describe("answer cards, fix details, pins and the calibration statement", () => 
     expect(matrix).toHaveClass("t-c-kmatrix");
     expect(head).toHaveClass("t-c-kmatrix__row--head");
     expect(rule(".t-c-kmatrix__row--head")).toMatch(/position: sticky;/);
-    expect(rule(".t-c-kmatrix__row--head")).toMatch(/top: var\(--t-c-cover/);
+    expect(rule(".t-c-kmatrix__row--head")).toMatch(/top: var\(--atlas-contents-cover/);
     // Hidden overflow makes the matrix its head's scroll box, and the top offset
     // then pushes the head down into the rows.
     expect(rule(".t-c-kmatrix")).toMatch(/overflow: clip;/);
     expect(rule(".t-c-kmatrix")).not.toMatch(/overflow: (hidden|auto|scroll)/);
     // The bar the head docks under is solid to its lower edge.
-    expect(rule(".t-c-kind__bar")).toMatch(/background: var\(--t-ground\);/);
+    expect(rule(".t-c-kind__bar")).toMatch(/background: var\(--t-bg-ground\);/);
     expect(rule(".t-c-kind__bar")).not.toMatch(/transparent/);
   });
 
@@ -1413,11 +1434,11 @@ describe("answer cards, fix details, pins and the calibration statement", () => 
     expect(screen.queryByTestId("pin-glossary")).not.toBeInTheDocument();
   });
 
-  it("says under the calibration finding what a band and a median are", () => {
+  it("explains how to read the band and middle value", () => {
     render(<CalibrationPage view="bands" metrics={D.calibration} outliers={D.outliers} />);
     const lead = screen.getByRole("heading", { level: 1 }).nextElementSibling!;
     expect(lead).toHaveTextContent(
-      "A band is the typical range FACET gives for a measure; the median is the middle value this registry has for it.",
+      "A band shows the typical range FACET gives for each metric. The middle value divides the measurements, in order, into two halves.",
     );
   });
 });

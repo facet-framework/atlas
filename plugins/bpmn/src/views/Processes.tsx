@@ -31,6 +31,7 @@ import {
   edgeStyle,
   formOf,
   isContainer,
+  isSubprocess,
   isTask,
   markerUrl,
 } from "./bpmnGlyphs";
@@ -78,6 +79,8 @@ export type BpmnShape = {
   collection?: boolean;
   /** Where the label goes, already broken into lines. */
   labelBox?: BpmnLabel;
+  /** The DMN decision a business rule task calls. */
+  decision?: string;
 };
 export type BpmnEdge = {
   id: string;
@@ -320,7 +323,7 @@ export type ProcessSummary = {
   edges: number;
   lanes: number;
   warnings: number;
-  /** `null` when nobody measured which records a process touches — never zero. */
+  /** The distinct records linking a step of this process; `null` when nobody measured it. */
   records: number | null;
   updatedAt: string;
   thumb: ProcessDiagram;
@@ -335,9 +338,16 @@ export type ProcessCollectionProps = {
   pageSize: number;
   query: string;
   withWarnings: number;
+  /** Files at least one record links; absent when nobody measured it. */
+  withRecords?: number;
+  /** The active filter. */
+  facet?: "warn" | "records" | null;
+  /** The quiet line beside the title: where the models are maintained. */
+  maintenance?: ReactNode;
   mobile?: boolean;
   onView?: (v: "gallery" | "table") => void;
   onQuery?: (q: string) => void;
+  onFacet?: (key: "warn" | "records") => void;
   onOpen?: (file: string) => void;
   onPage?: (p: number) => void;
   onReset?: () => void;
@@ -352,9 +362,13 @@ export function ProcessCollection({
   pageSize,
   query,
   withWarnings,
+  withRecords,
+  facet = null,
+  maintenance,
   mobile,
   onView = noop,
   onQuery = noop,
+  onFacet = noop,
   onOpen = noop,
   onPage = noop,
   onReset = noop,
@@ -366,6 +380,7 @@ export function ProcessCollection({
         icon="flow"
         title={t("ui.bpmn-src-views.processes-processes")}
         count={number(total)}
+        meta={maintenance}
         sentence={
           total
             ? t(
@@ -391,12 +406,16 @@ export function ProcessCollection({
                   key: "warn",
                   label: t("ui.bpmn-src-views.processes-findings"),
                   count: withWarnings,
+                  active: facet === "warn",
                 },
                 {
                   key: "records",
                   label: t("ui.bpmn-src-views.processes-records"),
+                  count: withRecords,
+                  active: facet === "records",
                 },
               ]}
+              onFacet={(key) => onFacet(key as "warn" | "records")}
               views={[
                 {
                   value: "gallery",
@@ -411,8 +430,8 @@ export function ProcessCollection({
               ]}
               view={view}
               sortLabel="Name"
-              onQuery={onQuery}
-              onView={onView}
+              onQueryChange={onQuery}
+              onViewChange={onView}
               onReset={onReset}
             />
           )
@@ -444,7 +463,7 @@ export function ProcessCollection({
             pageSize={pageSize}
             total={total}
             compact={mobile}
-            onPage={onPage}
+            onPageChange={onPage}
           />
         }
       >
@@ -607,7 +626,10 @@ export type ProcessWorkspaceProps = {
   zoom: number;
   /** Visible part of the diagram, for the minimap. */
   viewport?: { x: number; y: number; w: number; h: number };
-  linked: Record<string, { id: string; summary: string }[]>;
+  /** Per element id, the records whose `contract.processes` name it. */
+  linked: Record<string, ProcessLinkView[]>;
+  /** Per DMN decision id, the model that defines it. */
+  decisions?: Record<string, string>;
   docs?: Record<string, string>;
   /** Diagrams in this file; a switcher appears from two on. */
   diagrams?: { id: string; name: string; elements: number }[];
@@ -626,7 +648,15 @@ export type ProcessWorkspaceProps = {
     edge?: string,
   ) => void;
   onOpenRecord?: (id: string) => void;
+  onOpenDecision?: (model: string, decision: string) => void;
   onBack?: () => void;
+};
+
+/** A record linking an element, with what the step has to hold in its words. */
+export type ProcessLinkView = {
+  record: string;
+  summary: string;
+  states: string;
 };
 
 function Outline({
@@ -667,7 +697,7 @@ function Outline({
         label={t("ui.bpmn-src-views.processes-search-elements")}
         value={query}
         placeholder="Element …"
-        onChange={onQuery}
+        onValueChange={onQuery}
       />
       {pools.map((p) => {
         const inPool = diagram.shapes.filter(
@@ -714,16 +744,20 @@ function Detail({
   diagram,
   selected,
   linked,
+  decisions,
   docs,
   onSelect,
   onOpenRecord,
+  onOpenDecision,
 }: {
   diagram: ProcessDiagram;
   selected?: string | null;
   linked: ProcessWorkspaceProps["linked"];
+  decisions?: Record<string, string>;
   docs?: Record<string, string>;
   onSelect: (id: string | null) => void;
   onOpenRecord: (id: string) => void;
+  onOpenDecision: (model: string, decision: string) => void;
 }) {
   const { t } = useText();
   const kindLabel = useKindLabel();
@@ -745,6 +779,9 @@ function Detail({
   const outgoing = diagram.edges.filter((e) => e.from === s.id);
   const lane = byId(s.lane);
   const recs = linked[s.id] ?? [];
+  const step =
+    isTask(s.kind) || isSubprocess(s.kind) || s.kind === "callActivity";
+  const decisionModel = s.decision ? decisions?.[s.decision] : undefined;
   const flow = (e: BpmnEdge, other?: BpmnShape) => (
     <button
       key={e.id}
@@ -791,6 +828,34 @@ function Detail({
               className="t-mono"
             >{`${s.x}, ${s.y} · ${s.w}×${s.h}`}</span>,
           ],
+          ...(s.decision
+            ? [
+                [
+                  t("ui.bpmn-src-views.processes-decision"),
+                  decisionModel ? (
+                    <button
+                      key="d"
+                      type="button"
+                      className="t-b-link t-mono"
+                      data-testid="process-decision"
+                      onClick={() =>
+                        onOpenDecision(decisionModel, s.decision as string)
+                      }
+                    >
+                      {s.decision}
+                    </button>
+                  ) : (
+                    <span
+                      key="d"
+                      className="t-mono"
+                      data-testid="process-decision"
+                    >
+                      {s.decision}
+                    </span>
+                  ),
+                ] as [ReactNode, ReactNode],
+              ]
+            : []),
         ]}
       />
       <div className="t-stack" style={{ gap: 6 }}>
@@ -829,30 +894,34 @@ function Detail({
           <p className="t-ink2">{docs[s.id]}</p>
         </div>
       ) : null}
-      <div className="t-stack" style={{ gap: 6 }}>
-        <span className="t-label">
-          {t("ui.bpmn-src-views.processes-linked-records-count", {
-            count: recs.length,
-          })}
-        </span>
-        {recs.length ? (
-          recs.map((r) => (
+      {recs.length ? (
+        <div
+          className="t-stack"
+          style={{ gap: 6 }}
+          data-testid="process-records"
+        >
+          <span className="t-label">
+            {t("ui.bpmn-src-views.processes-linked-records-count", {
+              count: recs.length,
+            })}
+          </span>
+          {recs.map((r, i) => (
             <button
-              key={r.id}
+              key={`${r.record}-${i}`}
               type="button"
               className="t-d-recordlink"
-              onClick={() => onOpenRecord(r.id)}
+              onClick={() => onOpenRecord(r.record)}
             >
-              <span className="t-mono t-wrap">{r.id}</span>
-              <span className="t-meta t-clamp-2">{r.summary}</span>
+              <span className="t-mono t-wrap">{r.record}</span>
+              <span className="t-meta t-clamp-2">{r.states || r.summary}</span>
             </button>
-          ))
-        ) : (
-          <span className="t-meta">
-            {t("ui.bpmn-src-views.processes-no-record-names-element")}
-          </span>
-        )}
-      </div>
+          ))}
+        </div>
+      ) : step ? (
+        <span className="t-meta" data-testid="process-no-record">
+          {t("ui.bpmn-src-views.processes-no-feature-describes-step-yet")}
+        </span>
+      ) : null}
     </div>
   );
 }
@@ -1071,6 +1140,7 @@ export function ProcessWorkspace({
   zoom,
   viewport,
   linked,
+  decisions,
   docs,
   diagrams = [],
   activeDiagram,
@@ -1085,6 +1155,7 @@ export function ProcessWorkspace({
   onFindings = noop,
   onWalk = noop,
   onOpenRecord = noop,
+  onOpenDecision = noop,
   onBack = noop,
 }: ProcessWorkspaceProps) {
   const { t, plural, number } = useText();
@@ -1093,7 +1164,7 @@ export function ProcessWorkspace({
       <Tabs<"detail" | "walkthrough">
         label={t("ui.bpmn-src-views.processes-sidebar")}
         value={panel}
-        onChange={onPanel}
+        onValueChange={onPanel}
         items={[
           { value: "detail", label: "Element" },
           {
@@ -1108,9 +1179,11 @@ export function ProcessWorkspace({
           diagram={diagram}
           selected={selected}
           linked={linked}
+          decisions={decisions}
           docs={docs}
           onSelect={onSelect}
           onOpenRecord={onOpenRecord}
+          onOpenDecision={onOpenDecision}
         />
       ) : (
         <Walkthrough walk={walk} onWalk={onWalk} />
@@ -1168,7 +1241,7 @@ export function ProcessWorkspace({
         size="small"
         onClick={() => onZoom("out")}
       />
-      <span className="t-mono t-meta" data-testid="zoom">
+      <span className="t-meta" data-testid="zoom">
         {t("ui.bpmn-src-views.processes-value", { value: zoom })}
       </span>
       <IconButton
@@ -1307,7 +1380,9 @@ export function ProcessWorkspace({
             open={!!outlineOpen}
             side="bottom"
             title={t("ui.bpmn-src-views.processes-outline")}
-            onClose={onOutline}
+            onOpenChange={(open) => {
+              if (!open) onOutline?.();
+            }}
           >
             <div className="t-d-proc__sheet">{outline}</div>
           </Sheet>
@@ -1317,7 +1392,11 @@ export function ProcessWorkspace({
             title={
               walk ? t("ui.bpmn-src-views.processes-walkthrough") : "Element"
             }
-            onClose={() => (walk ? onWalk("stop") : onSelect(null))}
+            onOpenChange={(open) => {
+              if (open) return;
+              if (walk) onWalk("stop");
+              else onSelect(null);
+            }}
             modal={false}
           >
             <div className="t-d-proc__sheet">{side}</div>

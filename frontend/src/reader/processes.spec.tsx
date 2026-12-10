@@ -2,7 +2,8 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { taskflowModel } from "@/model/fixtures";
+import { loadCorpus, type AtlasModel } from "@/model";
+import { FACETRC, INDEX, RECORDS, SCAN, taskflowModel } from "@/model/fixtures";
 import { uiT } from "./testing";
 import Atlas from "./Atlas";
 import datenweg from "../../../plugins/bpmn/src/reader/testdata/bpmn-diagram-data-flow.json";
@@ -36,11 +37,18 @@ function escape(s: string) {
 }
 
 type Tool = "repo.list" | "repo.read" | "bpmn.diagram";
+type ToolArgs = { path?: string; kind?: string; xml?: string; xml_base64?: string };
 type Host = {
   files: string[];
+  /** The directory the listing names, and where its models are maintained. */
+  dir?: string;
+  maintenance?: unknown;
+  /** DMN models the reader may read, by path within their directory. */
+  dmn?: Record<string, string>;
   /** `bpmn.diagram` answers by path; a string is the sidecar's refusal. */
   diagram: Record<string, unknown>;
   xml?: Record<string, string>;
+  xmlBase64?: Record<string, string>;
   listError?: string;
 };
 
@@ -58,7 +66,7 @@ function reply(body: unknown, status = 200) {
  * real sidecar results and the repository's own BPMN text. Every call is kept. */
 
 function installHost(host: Host) {
-  const calls: { plugin: string; tool: Tool; args: { path?: string }; capability: string }[] = [];
+  const calls: { plugin: string; tool: Tool; args: ToolArgs; capability: string }[] = [];
   const json = (body: unknown, status = 200) => Promise.resolve(reply(body, status));
   global.fetch = jest.fn((url: RequestInfo | URL, init?: RequestInit) => {
     const u = String(url);
@@ -67,21 +75,43 @@ function installHost(host: Host) {
     const body = JSON.parse(String(init?.body)) as {
       plugin: string;
       tool: Tool;
-      args: { path?: string };
+      args: ToolArgs;
     };
     calls.push({
       ...body,
       capability: (init?.headers as Record<string, string>)["X-Facet-Plugin-Capability"],
     });
+    if (body.tool === "repo.list" && body.args.kind === "dmn") {
+      if (!host.dmn) return json({ denied: "plugin does not declare the decision models" });
+      return json({
+        result: {
+          dir: "rules",
+          files: Object.keys(host.dmn).map((path) => ({ path, slug: path })),
+        },
+      });
+    }
     if (body.tool === "repo.list") {
       if (host.listError) return json({ error: host.listError });
-      return json({ result: { files: host.files.map((path) => ({ path, slug: path })) } });
+      return json({
+        result: {
+          ...(host.dir ? { dir: host.dir } : {}),
+          ...(host.maintenance ? { maintenance: host.maintenance } : {}),
+          files: host.files.map((path) => ({ path, slug: path })),
+        },
+      });
     }
     const path = body.args.path as string;
-    if (body.tool === "repo.read")
+    if (body.tool === "repo.read" && body.args.kind === "dmn")
+      return json({ result: { path, body: host.dmn?.[path] } });
+    if (body.tool === "repo.read") {
+      const bodyBase64 = host.xmlBase64?.[path];
       return json({
-        result: { body: host.xml?.[path] ?? sourceXML(path) },
+        result: {
+          body: host.xml?.[path] ?? sourceXML(path),
+          ...(bodyBase64 === undefined ? {} : { encoding: "base64", body_base64: bodyBase64 }),
+        },
       });
+    }
     const answer = host.diagram[path];
     return typeof answer === "string" ? json({ error: answer }) : json({ result: answer });
   }) as unknown as typeof fetch;
@@ -92,14 +122,14 @@ function installHost(host: Host) {
  * real host: the reader at an address, the plugin loaded by the session's
  * one host, its calls over the broker route this spec answers. */
 
-function Harness({ start }: { start: string }) {
+function Harness({ start, corpus = model }: { start: string; corpus?: AtlasModel }) {
   void start;
-  return <Atlas model={model} readers={null} />;
+  return <Atlas model={corpus} readers={null} />;
 }
 
-function mount(path: string) {
+function mount(path: string, corpus?: AtlasModel) {
   window.history.replaceState(null, "", path);
-  return render(<Harness start={path} />);
+  return render(<Harness start={path} corpus={corpus} />);
 }
 
 beforeEach(() => {
@@ -164,6 +194,26 @@ describe("processes : the gallery", () => {
     for (const b of drawn) expect(b.args.xml).toBe(sourceXML(b.args.path as string));
     // The two files differ, so a text handed to the wrong drawing call would show.
     expect(sourceXML(DATENWEG_PATH)).not.toBe(sourceXML(ORDER_PATH));
+  });
+
+  it("forwards base64 BPMN bytes unchanged and shows the returned process name", async () => {
+    const path = "legacy.bpmn";
+    const xmlBase64 = Buffer.from(
+      '<?xml version="1.0" encoding="windows-1252"?><definitions name="Café \x80"/>',
+      "latin1",
+    ).toString("base64");
+    const calls = installHost({
+      files: [path],
+      diagram: { [path]: { ...order, name: "Café €" } },
+      xml: { [path]: '<definitions name="Caf� �"/>' },
+      xmlBase64: { [path]: xmlBase64 },
+    });
+    mount("/p/bpmn");
+    expect(await screen.findByText("Café €")).toBeInTheDocument();
+    expect(calls.find((c) => c.tool === "bpmn.diagram")?.args).toEqual({
+      path,
+      xml_base64: xmlBase64,
+    });
   });
 
   it("filters the gallery by the search text and keeps the filter", async () => {
@@ -593,6 +643,178 @@ describe("processes : one file", () => {
 });
 
 const DATENWEG_ELEMENT_NAME = "Request file reading";
+
+/** The TaskFlow corpus with one record describing two steps of the data
+ * flow file: one the file draws, one it does not. */
+const LINKED_ID = "tasks/create/quick-add";
+const LINKED_FILE = "bpmn-plugin-datenweg.bpmn";
+function linkedModel(): AtlasModel {
+  const file = "docs/facets/features/tasks/create/quick-add.yaml";
+  const records = { ...RECORDS };
+  records[file] = records[file].replace(
+    /^verification:$/m,
+    `  processes:
+    - id: read-step
+      model: docs/bpmn/${LINKED_FILE}
+      element: T_Lesen
+      states: the reader asks the host for the file
+    - id: gone-step
+      model: docs/bpmn/${LINKED_FILE}
+      element: T_Removed
+verification:`,
+  );
+  const linked = loadCorpus({ facetrc: FACETRC, index: INDEX, records, scan: SCAN });
+  // Precondition: the declaration reached the parsed record.
+  expect(JSON.stringify(linked.byId[LINKED_ID].doc.contract)).toContain("T_Lesen");
+  return linked;
+}
+
+/** The data flow file as a listing under docs/bpmn names it, its read step calling a decision. */
+function linkedHost(extra: Partial<Host> = {}): Host {
+  const drawn = JSON.parse(JSON.stringify(datenweg)) as typeof datenweg;
+  const read = drawn.diagrams[0].shapes.find((x) => x.element === "T_Lesen") as Record<
+    string,
+    unknown
+  >;
+  read.decision = "classify-request";
+  return {
+    files: [LINKED_FILE],
+    dir: "docs/bpmn",
+    diagram: { [LINKED_FILE]: drawn },
+    xml: { [LINKED_FILE]: DATENWEG_XML },
+    ...extra,
+  };
+}
+
+const DMN_XML = `<definitions xmlns="https://www.omg.org/spec/DMN/20191111/MODEL/" id="d">
+  <decision id="classify-request" name="Classify"/>
+</definitions>`;
+
+describe("processes and the records that describe their steps", () => {
+  it("counts only the files a record links a drawn step of, and filters the gallery to them", async () => {
+    installHost({
+      ...linkedHost(),
+      files: [LINKED_FILE, ORDER_PATH],
+      diagram: {
+        ...linkedHost().diagram,
+        [ORDER_PATH]: order,
+      },
+    });
+    mount("/p/bpmn", linkedModel());
+    const gallery = await screen.findByTestId("process-gallery");
+    await within(gallery).findByText("Order handling");
+    const facet = within(gallery).getByRole("button", {
+      name: new RegExp(
+        `^(?:${en("ui.bpmn-src-views.processes-records")}|${de("ui.bpmn-src-views.processes-records")})`,
+      ),
+    });
+    expect(facet).toHaveTextContent("1");
+    await userEvent.click(facet);
+    expect(within(gallery).queryByText("Order handling")).toBeNull();
+    expect(within(gallery).getByText("BPMN plugin data flow")).toBeInTheDocument();
+  });
+
+  it("opens a file on the step an address names, and the step carries its record", async () => {
+    installHost(linkedHost());
+    mount(`/p/bpmn/docs/bpmn/${LINKED_FILE}/-/T_Lesen`, linkedModel());
+    const detail = await screen.findByTestId("process-detail");
+    expect(screen.getByTestId("shape-T_Lesen").getAttribute("data-state")).toBe("focus");
+    const records = within(detail).getByTestId("process-records");
+    expect(records).toHaveTextContent(LINKED_ID);
+    expect(records).toHaveTextContent("the reader asks the host for the file");
+    await userEvent.click(within(records).getByRole("button", { name: new RegExp(LINKED_ID) }));
+    expect(where()).toBe(`/record/${LINKED_ID}`);
+  });
+
+  it("tells a step no record describes that no feature describes it yet, and an event nothing", async () => {
+    installHost(linkedHost());
+    mount(`/p/bpmn/${LINKED_FILE}/-/T_Zeichnen`, linkedModel());
+    const detail = await screen.findByTestId("process-detail");
+    expect(within(detail).getByTestId("process-no-record")).toHaveTextContent(
+      label("ui.bpmn-src-views.processes-no-feature-describes-step-yet"),
+    );
+    await userEvent.click(screen.getByTestId("shape-E_Fertig"));
+    const event = await screen.findByTestId("process-detail");
+    expect(within(event).queryByTestId("process-no-record")).toBeNull();
+    expect(within(event).queryByTestId("process-records")).toBeNull();
+  });
+
+  it("links the decision a step calls to the DMN page when a model defines it", async () => {
+    const calls = installHost(linkedHost({ dmn: { "intake.dmn": DMN_XML } }));
+    mount(`/p/bpmn/${LINKED_FILE}/-/T_Lesen`, linkedModel());
+    const decision = await screen.findByTestId("process-decision");
+    expect(decision.tagName).toBe("BUTTON");
+    expect(decision).toHaveTextContent("classify-request");
+    expect(calls.filter((c) => c.args.kind === "dmn").map((c) => c.tool)).toEqual([
+      "repo.list",
+      "repo.read",
+    ]);
+    await userEvent.click(decision);
+    expect(where()).toBe("/p/dmn/intake.dmn/-/classify-request");
+  });
+
+  it("names a decision no model defines without a link", async () => {
+    installHost(linkedHost({ dmn: { "other.dmn": DMN_XML.replace("classify-request", "x") } }));
+    mount(`/p/bpmn/${LINKED_FILE}/-/T_Lesen`, linkedModel());
+    const decision = await screen.findByTestId("process-decision");
+    expect(decision.tagName).toBe("SPAN");
+    expect(decision).toHaveTextContent("classify-request");
+  });
+
+  it("reads no decision model when no step calls a decision", async () => {
+    const calls = installHost({ ...linkedHost(), diagram: { [LINKED_FILE]: datenweg }, dmn: {} });
+    mount("/p/bpmn", linkedModel());
+    await screen.findByTestId("process-gallery");
+    expect(calls.some((c) => c.args.kind === "dmn")).toBe(false);
+  });
+});
+
+describe("where the process models are maintained", () => {
+  const line = async () => screen.findByTestId("model-maintenance");
+  const texts = (key: string) => [en(key), de(key)];
+
+  it("names the tool and links where it is kept", async () => {
+    installHost(
+      linkedHost({
+        maintenance: {
+          maintained_by: "modeler",
+          tool: "Camunda Modeler",
+          url: "https://example.com/modeler",
+        },
+      }),
+    );
+    mount("/p/bpmn", linkedModel());
+    const shown = await line();
+    expect(texts("ui.bpmn-src-reader.processes-maintained")).toContain(
+      shown.textContent?.replace(" Camunda Modeler", ""),
+    );
+    expect(within(shown).getByRole("link", { name: "Camunda Modeler" })).toHaveAttribute(
+      "href",
+      "https://example.com/modeler",
+    );
+  });
+
+  it("says the modeler without a tool, and the records when they keep the models", async () => {
+    installHost(linkedHost({ maintenance: { maintained_by: "modeler" } }));
+    const { unmount } = mount("/p/bpmn", linkedModel());
+    expect(texts("ui.bpmn-src-reader.processes-maintained-modeler")).toContain(
+      (await line()).textContent,
+    );
+    unmount();
+    installHost(linkedHost({ maintenance: { maintained_by: "registry", tool: "ignored" } }));
+    mount("/p/bpmn", linkedModel());
+    const shown = await line();
+    expect(texts("ui.bpmn-src-reader.processes-maintained-records")).toContain(shown.textContent);
+    expect(shown.textContent).not.toMatch(/modeler|registry|maintained_by/);
+  });
+
+  it("says nothing when the project does not say", async () => {
+    installHost(linkedHost());
+    mount("/p/bpmn", linkedModel());
+    await screen.findByTestId("process-gallery");
+    expect(screen.queryByTestId("model-maintenance")).toBeNull();
+  });
+});
 
 describe("processes on a phone", () => {
   const realMatchMedia = window.matchMedia;
