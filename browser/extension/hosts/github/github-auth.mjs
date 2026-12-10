@@ -1,5 +1,6 @@
 import { boundedBytes, boundedStream } from "../../../repository/bounded-bytes.mjs";
 import { fetchRead, rateLimitError } from "../../../repository/network.mjs";
+import { MAX_DOWNLOAD_LIMIT } from "../../../repository/limits.mjs";
 import { label } from "../../labels.mjs";
 // @facet: workspace/hosting/browser-extension
 // @facet-role: primary
@@ -107,7 +108,13 @@ export function githubAuth({
       AbortSignal.timeout(30000),
       ...(options.signal ? [options.signal] : []),
     ]);
-    const limit = url.includes("/repos/") ? 64 * 1024 * 1024 : 4 * 1024 * 1024;
+    // A streamed repository body may be as large as the largest download
+    // limit the settings allow; the read's own limit stops it earlier.
+    const limit = stream
+      ? MAX_DOWNLOAD_LIMIT
+      : url.includes("/repos/")
+        ? 64 * 1024 * 1024
+        : 4 * 1024 * 1024;
     try {
       const init = {
         ...options,

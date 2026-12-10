@@ -34,6 +34,8 @@ const PAGE_LABELS = {
   retentionChange: "ui.browser-extension.account-shorter-duration-applies-immediately-longer-one",
   maxFiles: "ui.browser-extension.account-maximum-files-per-snapshot",
   maxFilesNote: "ui.browser-extension.account-100-100-000-files-default-5",
+  maxDownload: "ui.browser-extension.account-download-limit-per-snapshot-mib",
+  maxDownloadNote: "ui.browser-extension.account-16-256-mib-default-64-mib",
   saveSettings: "ui.browser-extension.account-save-settings",
   cachedFiles: "ui.browser-extension.account-cached-files",
   checkingCache: "ui.browser-extension.account-checking-cache",
@@ -75,12 +77,12 @@ async function send(action, extra = {}) {
   if (result?.error) throw new Error(result.error);
   return result;
 }
-async function perform(action, button, label) {
+async function perform(action, button, busyText) {
   const old = button?.textContent;
   $("error").hidden = true;
   if (button) {
     button.disabled = true;
-    if (label) button.textContent = label;
+    if (busyText) button.textContent = busyText;
   }
   try {
     await action();
@@ -139,9 +141,9 @@ function render() {
       });
   for (const repo of matches.slice(0, limit)) {
     const item = document.createElement("li"),
-      label = document.createElement("span"),
+      name = document.createElement("span"),
       button = document.createElement("button");
-    label.textContent = repo;
+    name.textContent = repo;
     const granted = state?.approved.includes(repo.toLowerCase());
     item.className = "Box-row";
     button.className = granted ? "btn btn-sm btn-danger" : "btn btn-sm";
@@ -156,7 +158,7 @@ function render() {
         label(granted ? "ui.browser-extension.account-revoking" : "ui.browser-extension.account-granting"),
       ),
     );
-    item.append(label, button);
+    item.append(name, button);
     $("repositories").append(item);
   }
 }
@@ -329,6 +331,7 @@ $("approve-all").addEventListener("click", () =>
 async function loadSettings() {
   const settings = await send("settings");
   $("max-files").value = settings.maxFiles;
+  $("max-download").value = settings.maxDownloadMiB;
   $("retention").value = settings.retentionMinutes;
 }
 async function cacheStatus() {
@@ -347,6 +350,7 @@ $("settings-form").addEventListener("submit", (event) => {
       await send("save-settings", {
         settings: {
           maxFiles: Number($("max-files").value),
+          maxDownloadMiB: Number($("max-download").value),
           retentionMinutes: Number($("retention").value),
         },
       });

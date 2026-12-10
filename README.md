@@ -19,7 +19,7 @@ from the archive together.
 For example, on Linux x64:
 
 ```sh
-archive=facet-atlas_0.1.0-rc.7_linux_amd64.tar.gz
+archive=facet-atlas_0.1.0-rc.8_linux_amd64.tar.gz
 grep "  $archive\$" checksums.txt | sha256sum --check
 gh attestation verify "$archive" --repo facet-framework/atlas
 tar -xzf "$archive"
@@ -30,7 +30,7 @@ On macOS use `shasum -a 256 --check` for the checksum. In the extraction
 directory, remove the browser quarantine attribute from all four executables
 with `xattr -dr com.apple.quarantine .` once.
 
-On Windows, compare `(Get-FileHash .\facet-atlas_0.1.0-rc.7_windows_amd64.zip -Algorithm SHA256).Hash`
+On Windows, compare `(Get-FileHash .\facet-atlas_0.1.0-rc.8_windows_amd64.zip -Algorithm SHA256).Hash`
 with its entry in `checksums.txt`, run `gh attestation verify` on that archive,
 extract it with `Expand-Archive`, then run `.\facet.exe --root C:\path\to\project ui`.
 
@@ -61,6 +61,15 @@ outside the repository. Run `facet models render --check` in CI to report missin
 stale, or orphaned files without changing the export. Pass the same `--out` to
 check a custom destination.
 
+## Ask Atlas models
+
+Ask Atlas answers with a signed-in Claude Code (Default, Haiku, Sonnet, Opus)
+or a signed-in Codex CLI. With Codex, the model picker offers Luna,
+Terra and Sol (the model catalogue is `backend/internal/aimodels/models.yaml`); each runs a
+Codex turn that answers and can open the matching Atlas page. When Claude Code
+is signed out, Ask offers only these models and preselects Luna. Your Codex
+account needs access to the model you choose.
+
 ## Listening address
 
 `facet ui` listens on `127.0.0.1:7317` by default. To make it reachable on
@@ -84,6 +93,72 @@ settings, call plugins and start companion runs with the account signed in on
 the host. Atlas prints a warning whenever it listens on a non-loopback address.
 `facet ui --global` reads no project configuration and stays on `127.0.0.1`,
 and the Review MCP listener stays on loopback whatever `atlas.host` says.
+
+### Behind a reverse proxy
+
+When a TLS-terminating reverse proxy, for example in a VPN, publishes Atlas
+under its own HTTPS address, name that exact origin in `.facetrc.yaml`.
+
+```yaml
+atlas:
+  host: "127.0.0.1"
+  trusted_origins:
+    - "https://atlas.vpn.example.com"
+```
+
+Atlas then treats `https://atlas.vpn.example.com` as its own origin in the
+`Origin` and `Referer` checks, whatever address it listens on. A request that
+presents the trusted origin must carry a `Host` that is either the origin's
+host, with no port or the origin's port, or a host Atlas accepts on its own: a
+loopback name, `atlas.host` or the listener's IP. Any other `Host`, a foreign
+`Origin` and the `http` variant of an `https` origin are refused. Each entry is
+an exact `http` or `https` origin with an optional port and no user info, path,
+query, fragment or wildcard; write an internationalised name in its punycode
+form. An invalid entry stops `facet ui`. Atlas ignores `X-Forwarded-*` and
+`Forwarded`. Repeat `--trusted-origin` to replace the list for one run;
+`facet ui --global` refuses it. Atlas prints each trusted origin and a warning
+when it starts: anyone who reaches the proxy can do everything a client on a
+network address can. Restrict access at the proxy.
+
+The examples run inside the container next to `facet ui`, behind an outer proxy
+that terminates TLS for `atlas.vpn.example.com` and routes to port 8080 of the
+container. With nginx, the default `Host` (the upstream address) works, and so
+does `proxy_set_header Host $host;`.
+
+```nginx
+server {
+    listen 8080;
+    location / {
+        proxy_pass http://127.0.0.1:7317;
+        # Companion answers can be silent for minutes.
+        proxy_read_timeout 1h;
+    }
+}
+```
+
+With Traefik, the default `passHostHeader` forwards the original `Host`.
+
+```yaml
+http:
+  routers:
+    atlas:
+      entryPoints: [web] # the entry point on :8080
+      rule: PathPrefix(`/`)
+      service: atlas
+  services:
+    atlas:
+      loadBalancer:
+        servers:
+          - url: http://127.0.0.1:7317
+```
+
+Atlas uses server-sent events, not WebSockets, and sends
+`X-Accel-Buffering: no` on them, so neither proxy needs further settings.
+
+`GET /healthz` and `HEAD /healthz` answer `200` with `ok` for any `Host` and
+`Origin`, so proxies, load balancers and container orchestrators can probe the
+reader by IP or an internal name. The answer reveals nothing about the
+repository or the configuration, and every other path keeps the checks.
 
 [Documentation](https://facet-framework.com) · [Support](SUPPORT.md) ·
 [Security](SECURITY.md) · [AGPL-3.0-only](LICENSE)
@@ -158,8 +233,8 @@ vendored `facet.schema.json` must know the scenario `source` field for
 ### Reader API
 
 The reader's server needs no token and refuses writes from a foreign `Origin`.
-On a network address, a request without `Origin` and Fetch Metadata also needs a
-same-origin `Referer`. The reader may stage `owner`, except on a scenario that declares a
+On a network address or a trusted origin, a request without `Origin` and Fetch
+Metadata also needs a same-origin `Referer`. The reader may stage `owner`, except on a scenario that declares a
 `deviation`, where Core's schema forbids it.
 
 | Route                        | Body                       | Effect                                                                                                                                    |

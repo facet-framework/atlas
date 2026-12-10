@@ -9,9 +9,9 @@ export function installGitlabAccount(api, send, perform) {
     return element;
   };
   const form = create("form");
-  function input(label, id, type = "text") {
+  function input(caption, id, type = "text") {
     const group = create("div", "form-group"),
-      title = create("label", "d-block mb-1", label),
+      title = create("label", "d-block mb-1", caption),
       field = create("input", "form-control width-full");
     title.htmlFor = field.id = id;
     field.type = type;
@@ -125,7 +125,7 @@ export function installGitlabAccount(api, send, perform) {
           more.hidden = matches.length <= limit;
           for (const repo of matches.slice(0, limit)) {
             const row = create("li", "Box-row atlas-actions"),
-              label = create("span", "atlas-grow", repo),
+              name = create("span", "atlas-grow", repo),
               granted = instance.approved.includes(repo);
             const button = create(
               "button",
@@ -146,7 +146,7 @@ export function installGitlabAccount(api, send, perform) {
                 label("ui.browser-extension.gitlab-account-please-wait"),
               ),
             );
-            row.append(label, button);
+            row.append(name, button);
             rows.append(row);
           }
         }

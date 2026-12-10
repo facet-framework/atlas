@@ -1,14 +1,17 @@
 import { safePath } from "../extension/hosts/routes.mjs";
 import { boundedBytes } from "./bounded-bytes.mjs";
-const LIMIT = 64 * 1024 * 1024;
+import { DOWNLOAD_LIMIT } from "./limits.mjs";
 // Read GitHub's gzip-compressed tar without extracting anything to a real disk.
-export async function unpackArchive(bytes) {
+// The unpacked tar stays within the read's download limit. With `keep`, only
+// those paths are kept: the archive also carries files the read leaves out.
+export async function unpackArchive(bytes, limit = DOWNLOAD_LIMIT, keep) {
   const tar = await boundedBytes(
     new Blob([bytes]).stream().pipeThrough(new DecompressionStream("gzip")),
-    LIMIT,
+    limit,
   );
   const text = new TextDecoder("utf-8", { fatal: true }),
-    files = new Map();
+    files = new Map(),
+    seen = new Set();
   let offset = 0,
     root,
     paxPath,
@@ -68,10 +71,11 @@ export async function unpackArchive(bytes) {
     const path = safePath(name.slice(slash + 1));
     if (
       path.split("/").some((p) => p.toLowerCase() === ".git") ||
-      files.has(path)
+      seen.has(path)
     )
       throw new Error("Invalid archive path");
-    files.set(path, tar.slice(start, end));
+    seen.add(path);
+    if (!keep || keep.has(path)) files.set(path, tar.slice(start, end));
   }
   return files;
 }

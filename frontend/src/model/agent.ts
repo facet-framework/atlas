@@ -44,8 +44,10 @@ export type AgentState = {
   };
   navigation?: boolean;
   lunaNavigation?: boolean;
-  /** The configured model that runs navigation turns. */
+  /** The Codex model preselected when Claude Code is signed out. */
   navigationModel?: { id: string; label: string };
+  /** Every configured Codex model that can run a navigation turn, in picker order. */
+  navigationModels?: { id: string; label: string }[];
   models: { id: string; label: string; note?: string }[];
   model: string;
 };

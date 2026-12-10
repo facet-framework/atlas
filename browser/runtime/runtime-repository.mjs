@@ -1,3 +1,4 @@
+import { SNAPSHOT_TEXT_LIMIT } from "../repository/limits.mjs";
 export async function readFromExtension(page, session, progress = () => {}) {
   if (!session) throw new Error("Open Atlas from the repository page.");
   let text = "",
@@ -53,7 +54,7 @@ export async function readFromExtension(page, session, progress = () => {}) {
         throw new Error("Invalid snapshot transfer");
       text += result.chunk;
       offset = result.next;
-      if (offset > 96 * 1024 * 1024)
+      if (offset > SNAPSHOT_TEXT_LIMIT)
         throw new Error("Snapshot exceeds transfer limit");
       if (result.done) return JSON.parse(text);
     }

@@ -395,20 +395,30 @@ export function useChat({
   const [chosenMode, setMode] = useState<ChatMode>(ASK_MODE);
   const canNavigate = agent?.navigation === true && !!navigation && !!postScreen;
   const navigationModel = agent?.navigationModel?.id ? agent.navigationModel : null;
-  const navigationId = navigationModel?.id ?? null;
-  const hasLuna = canNavigate && agent?.lunaNavigation === true && navigationModel !== null;
+  // A host that names only its preselected Codex model offers just that one.
+  const codexModels = agent?.navigationModels?.length
+    ? agent.navigationModels
+    : navigationModel
+      ? [navigationModel]
+      : [];
+  const navigationId = navigationModel?.id ?? codexModels[0]?.id ?? null;
+  const isCodexModel = (id: string | null) => id !== null && codexModels.some((m) => m.id === id);
+  const hasCodex = canNavigate && agent?.lunaNavigation === true && navigationId !== null;
   const claudeReady = agent?.auth.available === true && agent.auth.loggedIn;
-  const useLunaOnly = hasLuna && !claudeReady;
-  const mode = useLunaOnly ? ASK_MODE : chosenMode;
+  const codexOnly = hasCodex && !claudeReady;
+  const mode = codexOnly ? ASK_MODE : chosenMode;
   const pluginMode = modes.find((m) => m.id === mode) ?? null;
   const [model, setModel] = useState<string | null>(null);
   const selectedModel =
-    useLunaOnly && navigationId
-      ? navigationId
-      : model !== null && model === navigationId && !hasLuna
+    codexOnly && navigationId
+      ? isCodexModel(model)
+        ? (model as string)
+        : navigationId
+      : isCodexModel(model) && !hasCodex
         ? (agent?.model ?? "")
         : (model ?? agent?.model ?? "");
-  const luna = selectedModel === navigationId && !pluginMode;
+  const codexSelected = isCodexModel(selectedModel);
+  const codexTurn = codexSelected && !pluginMode;
   const contextKey = context.join("\n");
   const stops = useRef(new Map<number, () => void>());
   // Whether the last write held the conversations. A refused one drops them
@@ -616,7 +626,7 @@ export function useChat({
                 running: false,
                 finished: true,
                 cites: citesFor(derived, t.steps),
-                nothingWritten: !luna && nothingWrittenBy(agent),
+                nothingWritten: !codexTurn && nothingWrittenBy(agent),
                 note: "",
               }));
             },
@@ -624,9 +634,8 @@ export function useChat({
           {
             open: (url) => openCoded(withScreen(url)),
             workspace: scope ?? undefined,
-            session: luna ? null : session.agent,
-            model:
-              (pluginMode && selectedModel === navigationId ? agent?.model : selectedModel) || null,
+            session: codexTurn ? null : session.agent,
+            model: (pluginMode && codexSelected ? agent?.model : selectedModel) || null,
             context: contextKey ? contextKey.split("\n") : [],
             mode: null,
           },
@@ -670,9 +679,9 @@ export function useChat({
       currentId,
       pluginMode,
       canNavigate,
-      luna,
+      codexTurn,
+      codexSelected,
       navigation,
-      navigationId,
       selectedModel,
       scope,
       recordsView,
@@ -735,10 +744,11 @@ export function useChat({
     setDraft,
     mode,
     canNavigate,
-    hasLuna,
-    luna,
-    useLunaOnly,
-    navigationModel,
+    hasCodex,
+    codexTurn,
+    codexOnly,
+    codexModels,
+    isCodexModel,
     setMode,
     model: selectedModel,
     setModel,
@@ -1172,14 +1182,16 @@ export function ChatSurface({
     entry?.run();
   };
 
-  const signedIn = chat.luna ? undefined : agent?.auth.loggedIn;
-  const hostError = chat.luna ? null : hostErrorOf(agent);
+  const signedIn = chat.codexTurn ? undefined : agent?.auth.loggedIn;
+  const hostError = chat.codexTurn ? null : hostErrorOf(agent);
   const models = [
-    ...(chat.useLunaOnly ? [] : (agent?.models ?? [])),
-    ...(chat.hasLuna && chat.navigationModel && chat.mode === ASK_MODE
-      ? [{ id: chat.navigationModel.id, label: chat.navigationModel.label }]
+    ...(chat.codexOnly ? [] : (agent?.models ?? [])),
+    ...(chat.hasCodex && chat.mode === ASK_MODE
+      ? chat.codexModels.map((m) => ({ id: m.id, label: m.label }))
       : []),
   ];
+  const codexModel =
+    chat.mode === ASK_MODE ? chat.codexModels.find((m) => m.id === chat.model) : undefined;
   const common = {
     title: sessionName(current.name, t),
     continuation: continuationOf(current),
@@ -1189,14 +1201,12 @@ export function ChatSurface({
       mode: contributed.modes.some((m) => m.id === chat.mode) ? chat.mode : ASK_MODE,
       modes: [
         { key: ASK_MODE, label: tt("ui.reader.chat-ask-name"), icon: "chat" as const },
-        ...(chat.useLunaOnly
+        ...(chat.codexOnly
           ? []
           : contributed.modes.map((m) => ({ key: m.id, label: m.label, icon: "edit" as const }))),
       ],
       model:
-        chat.mode === ASK_MODE && chat.navigationModel && chat.model === chat.navigationModel.id
-          ? chat.navigationModel.label
-          : modelLabel(agent, chat.model === chat.navigationModel?.id ? null : chat.model),
+        codexModel?.label ?? modelLabel(agent, chat.isCodexModel(chat.model) ? null : chat.model),
       models: models.map(modelName),
       modelsOpen,
       context,

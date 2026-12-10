@@ -20,7 +20,11 @@ func localHost(host string) bool {
 
 // readerHostOnly rejects unsolicited hostnames, including names used for DNS
 // rebinding. A network listener also accepts requests addressed to its actual IP.
-func readerHostOnly(listenHost string, next http.Handler) http.Handler {
+// A request addressed to a trusted origin's host is accepted on any listener;
+// the trusted origins travel with the request for the same-origin checks.
+// @facet: workspace/hosting/reverse-proxy
+// @facet-role: related
+func readerHostOnly(listenHost string, trusted []TrustedOrigin, next http.Handler) http.Handler {
 	network := listenHost != "" && !localHost(listenHost)
 	message := "only a local host name may reach this reader"
 	if network {
@@ -38,18 +42,19 @@ func readerHostOnly(listenHost string, next http.Handler) http.Handler {
 				allowed = true
 			}
 		}
-		if !allowed {
+		only := !allowed && anyAdmitsHost(trusted, r.Host)
+		if !allowed && !only {
 			w.Header().Set("Cache-Control", "no-store")
 			w.Header().Set("X-Content-Type-Options", "nosniff")
 			http.Error(w, message, http.StatusForbidden)
 			return
 		}
-		next.ServeHTTP(w, r)
+		next.ServeHTTP(w, withTrusted(r, trustedRequest{origins: trusted, only: only}))
 	})
 }
 
 // localHostOnly refuses every request whose Host header does not name this
 // machine, before any route sees it. Loopback-only surfaces use it.
 func localHostOnly(next http.Handler) http.Handler {
-	return readerHostOnly("", next)
+	return readerHostOnly("", nil, next)
 }

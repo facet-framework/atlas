@@ -258,7 +258,7 @@ describe("copying", () => {
     const onCopy = jest.fn();
     render(<ChatTurn turn={turn(0)} onCopy={onCopy} />);
     await userEvent.click(screen.getByRole("button", { name: "Copy question" }));
-    await userEvent.click(screen.getByRole("button", { name: "Markdown" }));
+    await userEvent.click(screen.getByRole("button", { name: "Copy turn" }));
     expect(onCopy.mock.calls).toEqual([["question"], ["markdown"]]);
   });
 
@@ -282,7 +282,7 @@ describe("copying", () => {
       "data-copy",
       "failed",
     );
-    expect(screen.getByRole("button", { name: "Markdown" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Copy turn" })).toBeInTheDocument();
   });
 });
 

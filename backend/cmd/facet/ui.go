@@ -115,6 +115,34 @@ func atlasListenConfig(path string) (string, *int, error) {
 	return host, config.Atlas.Port, nil
 }
 
+// atlasTrustedOrigins reads atlas.trusted_origins from the project
+// configuration at path and validates every entry. An invalid entry stops
+// facet ui before it listens.
+// @facet: workspace/hosting/reverse-proxy
+// @facet-role: config
+func atlasTrustedOrigins(path string) ([]server.TrustedOrigin, error) {
+	if path == "" {
+		return nil, nil
+	}
+	var config struct {
+		Atlas struct {
+			TrustedOrigins []string `yaml:"trusted_origins"`
+		} `yaml:"atlas"`
+	}
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return nil, err
+	}
+	if err := yaml.Unmarshal(data, &config); err != nil {
+		return nil, fmt.Errorf("%s: atlas.trusted_origins must be a list of origins such as https://atlas.example.com: %w", path, err)
+	}
+	origins, err := server.ParseTrustedOrigins(config.Atlas.TrustedOrigins)
+	if err != nil {
+		return nil, fmt.Errorf("%s: atlas.trusted_origins: %w", path, err)
+	}
+	return origins, nil
+}
+
 // newUICmd wires the reader into the command surface.
 // @facet: workspace/hosting/workspace-catalogue
 // @facet-role: config
@@ -122,6 +150,7 @@ func atlasListenConfig(path string) (string, *int, error) {
 func newUICmd() *cobra.Command {
 	var port int
 	var listenHost string
+	var trustedOrigins []string
 	var noOpen, global bool
 	var registry string
 	var record string
@@ -153,7 +182,7 @@ should start it in the background and report the address it prints.
 address that opens is the address to share.`,
 		PersistentPreRunE: func(cmd *cobra.Command, args []string) error {
 			if global {
-				for _, name := range []string{"root", "source-view", "registry", "test-report", "mcp-port", "host"} {
+				for _, name := range []string{"root", "source-view", "registry", "test-report", "mcp-port", "host", "trusted-origin"} {
 					if cmd.Flags().Changed(name) {
 						return fmt.Errorf("--global cannot be combined with --%s", name)
 					}
@@ -168,6 +197,7 @@ address that opens is the address to share.`,
 			var companion *server.Companion
 			var combined bool
 			var reader *server.Server
+			var trusted []server.TrustedOrigin
 			// The global catalogue has no project configuration, so it keeps
 			// the loopback default; only --port moves it.
 			host, listenPort := "127.0.0.1", port
@@ -215,6 +245,13 @@ address that opens is the address to share.`,
 				if configuredPort != nil && !cmd.Flags().Changed("port") {
 					listenPort = *configuredPort
 				}
+				if cmd.Flags().Changed("trusted-origin") {
+					if trusted, err = server.ParseTrustedOrigins(trustedOrigins); err != nil {
+						return fmt.Errorf("--trusted-origin: %w", err)
+					}
+				} else if trusted, err = atlasTrustedOrigins(cfg.Path); err != nil {
+					return err
+				}
 				reg, err := cfg.Select("")
 				if err != nil {
 					return err
@@ -235,6 +272,7 @@ address that opens is the address to share.`,
 						reader = newUIServer(reg, nil, "")
 						reader.Products = products
 						reader.ListenHost = host
+						reader.TrustedOrigins = trusted
 						defer reader.StopPlugins()
 						reader.ReviewAccess = access
 						reader.ReviewStore = reviewStore
@@ -265,6 +303,7 @@ address that opens is the address to share.`,
 					companion = newCompanion(root, companionModel, companionBin)
 					reader = newUIServer(reg, companion, testReport)
 					reader.ListenHost = host
+					reader.TrustedOrigins = trusted
 					defer reader.StopPlugins()
 					reader.ReviewAccess = access
 					reader.ReviewStore = reviewStore
@@ -322,9 +361,16 @@ address that opens is the address to share.`,
 				}
 			}
 			fmt.Fprintln(cmd.OutOrStdout(), "FACET Atlas:", address)
+			for _, origin := range trusted {
+				fmt.Fprintln(cmd.OutOrStdout(), "Trusted:    ", origin.String()+"/")
+			}
 			if !loopbackHost(host) {
 				fmt.Fprintf(cmd.ErrOrStderr(), "Warning:     listening on %s, reachable from other machines. Anyone who reaches it can read the records and source, stage review changes, change directory settings, call plugins and start companion runs. Pass --host 127.0.0.1 to stay local.\n",
 					net.JoinHostPort(host, strconv.Itoa(listener.Addr().(*net.TCPAddr).Port)))
+			}
+			if len(trusted) > 0 {
+				fmt.Fprintf(cmd.ErrOrStderr(), "Warning:     trusting %s. Anyone who reaches the proxy behind that address can read the records and source, stage review changes, change directory settings, call plugins and start companion runs. Restrict access at the proxy.\n",
+					trustedList(trusted))
 			}
 			fmt.Fprintln(cmd.OutOrStdout(), "Reading:    ", root)
 			if registryLabel != "" {
@@ -381,6 +427,7 @@ address that opens is the address to share.`,
 
 	cmd.Flags().BoolVar(&global, "global", false, "open a local catalogue of FACET workspaces independently of the current directory")
 	cmd.Flags().StringVar(&listenHost, "host", "", "address to listen on (default: atlas.host in "+facet.ConfigName+", else 127.0.0.1)")
+	cmd.Flags().StringArrayVar(&trustedOrigins, "trusted-origin", nil, "exact origin a reverse proxy publishes the reader under, e.g. https://atlas.vpn.example.com; repeatable, replaces atlas.trusted_origins in "+facet.ConfigName)
 	cmd.Flags().IntVar(&port, "port", 7317, "port to listen on; a taken port falls back to one the system picks")
 	cmd.Flags().IntVar(&mcpPort, "mcp-port", 0, "port for authenticated Review MCP (default: a free loopback port)")
 	cmd.Flags().BoolVar(&noOpen, "no-open", false, "do not open a browser, only print the address")
@@ -423,4 +470,13 @@ func loopbackHost(host string) bool {
 	}
 	ip := net.ParseIP(host)
 	return ip != nil && ip.IsLoopback()
+}
+
+// trustedList joins trusted origins for one line of output.
+func trustedList(origins []server.TrustedOrigin) string {
+	names := make([]string, len(origins))
+	for i, origin := range origins {
+		names[i] = origin.String()
+	}
+	return strings.Join(names, ", ")
 }

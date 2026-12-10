@@ -1,5 +1,6 @@
 // The authenticated snapshot crosses only extension-owned contexts.
 import { label } from "../labels.mjs";
+import { SNAPSHOT_TEXT_LIMIT } from "../../repository/limits.mjs";
 export function startNativeScan(
   api,
   session,
@@ -40,7 +41,7 @@ export function startNativeScan(
         throw new Error("Invalid repository snapshot transfer");
       text += response.chunk;
       offset = response.next;
-      if (text.length > 96 * 1024 * 1024)
+      if (text.length > SNAPSHOT_TEXT_LIMIT)
         throw new Error("Snapshot exceeds transfer limit");
       if (response.done) break;
     }

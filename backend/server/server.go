@@ -16,6 +16,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/facet-framework/atlas/backend/internal/aimodels"
 	"github.com/facet-framework/atlas/backend/internal/review"
 	"github.com/facet-framework/core/registry"
 )
@@ -46,6 +47,11 @@ type Server struct {
 	// address admits only local host names; any other host also admits
 	// requests addressed to the listener's own IP.
 	ListenHost string
+	// TrustedOrigins are the exact origins, such as an HTTPS address in a
+	// VPN, under which a reverse proxy publishes the reader. A request whose
+	// Host names one is admitted on any listener, and that origin counts as
+	// the reader's own in the same-origin checks.
+	TrustedOrigins []TrustedOrigin
 	// Assets is the built reader. Nil serves the built-in bundle.
 	Assets fs.FS
 	// Companion answers questions about the repository. Nil builds one over the
@@ -162,7 +168,7 @@ func (s *Server) Handler() http.Handler {
 	}
 	mux.HandleFunc("/api/", http.NotFound)
 	mux.Handle("/", &spaHandler{files: http.FS(assets), prepareDocument: prepareDocument})
-	return readerHostOnly(s.ListenHost, sameServerOnly(mux))
+	return withHealthz(readerHostOnly(s.ListenHost, s.TrustedOrigins, sameServerOnly(mux)))
 }
 
 // companion is the agent this server asks, built over the registry root unless
@@ -227,6 +233,9 @@ func (s *Server) streamCorpus(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "text/event-stream")
 	w.Header().Set("Cache-Control", "no-store")
 	w.Header().Set("X-Content-Type-Options", "nosniff")
+	// nginx buffers proxied responses by default; this asks it to pass each
+	// event on as it is flushed.
+	w.Header().Set("X-Accel-Buffering", "no")
 	w.WriteHeader(http.StatusOK)
 	flusher.Flush()
 
@@ -321,11 +330,13 @@ func (s *Server) companionState(w http.ResponseWriter, r *http.Request) {
 		Auth       CompanionAuth `json:"auth"`
 		Navigation bool          `json:"navigation,omitempty"`
 		Luna       bool          `json:"lunaNavigation,omitempty"`
-		// NavigationModel is the model the reader selects for a navigation
-		// turn, by ID and label.
-		NavigationModel NavigationModel  `json:"navigationModel"`
-		Models          []CompanionModel `json:"models"`
-		Model           string           `json:"model"`
+		// NavigationModel is the Codex model the reader preselects when
+		// Claude Code is signed out, by ID and label.
+		NavigationModel NavigationModel `json:"navigationModel"`
+		// NavigationModels are all Codex models a navigation turn may use.
+		NavigationModels []NavigationModel `json:"navigationModels"`
+		Models           []CompanionModel  `json:"models"`
+		Model            string            `json:"model"`
 		// BlockedTools is the deny list the agent is started with, delivered
 		// so the reader's "nothing written" is read from the sandbox itself
 		// and not written next to it as a sentence that could drift.
@@ -339,16 +350,17 @@ func (s *Server) companionState(w http.ResponseWriter, r *http.Request) {
 		// session configuration out, and what that leaves out.
 		Isolation CompanionIsolation `json:"isolation"`
 	}{
-		Auth:            auth,
-		Navigation:      auth.Available || luna,
-		Luna:            luna,
-		NavigationModel: navigationModel(),
-		Models:          CompanionModels,
-		Model:           s.companion().Model,
-		BlockedTools:    strings.Split(blockedTools, ","),
-		AllowedTools:    strings.Split(s.companion().tools(), ","),
-		FixedTools:      fixedTools(),
-		Isolation:       companionIsolation(),
+		Auth:             auth,
+		Navigation:       auth.Available || luna,
+		Luna:             luna,
+		NavigationModel:  navigationModel(),
+		NavigationModels: navigationModels(),
+		Models:           CompanionModels,
+		Model:            s.companion().Model,
+		BlockedTools:     strings.Split(blockedTools, ","),
+		AllowedTools:     strings.Split(s.companion().tools(), ","),
+		FixedTools:       fixedTools(),
+		Isolation:        companionIsolation(),
 	})
 }
 
@@ -375,6 +387,9 @@ func (s *Server) streamCompanion(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "text/event-stream")
 	w.Header().Set("Cache-Control", "no-store")
 	w.Header().Set("X-Content-Type-Options", "nosniff")
+	// nginx buffers proxied responses by default; this asks it to pass each
+	// event on as it is flushed.
+	w.Header().Set("X-Accel-Buffering", "no")
 	w.WriteHeader(http.StatusOK)
 	flusher.Flush()
 
@@ -396,8 +411,10 @@ func (s *Server) streamCompanion(w http.ResponseWriter, r *http.Request) {
 		return true
 	}
 
-	if r.URL.Query().Get("model") == navigationModel().ID {
-		s.navigate(r.Context(), question, r.URL.Query().Get("screen"), send)
+	// A configured Codex model runs a navigation turn; every other name goes
+	// to Claude Code, which would refuse a Codex slug.
+	if m, ok := aimodels.FindGPT(r.URL.Query().Get("model")); ok {
+		s.navigate(r.Context(), m.ID, question, r.URL.Query().Get("screen"), send)
 		return
 	}
 

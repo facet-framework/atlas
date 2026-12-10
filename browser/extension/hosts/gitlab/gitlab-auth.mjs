@@ -2,6 +2,7 @@
 // @facet-role: related
 import { boundedBytes, boundedStream } from "../../../repository/bounded-bytes.mjs";
 import { fetchRead, rateLimitError } from "../../../repository/network.mjs";
+import { MAX_DOWNLOAD_LIMIT } from "../../../repository/limits.mjs";
 import { safePath } from "../routes.mjs";
 import { gitlabOrigin, instanceKey } from "../gitlab-origin.mjs";
 import { label } from "../../labels.mjs";
@@ -88,9 +89,10 @@ export function gitlabAuth({
       throw fail(label("ui.browser-extension-hosts-gitlab.gitlab-auth-connect-gitlab-instance-first"));
   }
   /**
-   * One GitLab request, its body bounded to 64 MiB. `stream` hands the body on
-   * as it arrives, so the caller's own smaller limit stops the read early;
-   * otherwise the body is read whole within the limit.
+   * One GitLab request. `stream` hands the body on as it arrives, bounded by
+   * the largest download limit the settings allow, so the caller's own
+   * smaller limit stops the read early; otherwise the body is read whole
+   * within 64 MiB.
    */
   async function request(url, options = {}, authenticated = true, { stream = false } = {}) {
     if (authenticated) await alive();
@@ -161,7 +163,7 @@ export function gitlabAuth({
         if (own.has(error)) throw error;
         throw fail(label("ui.browser-extension-hosts-gitlab.gitlab-auth-gitlab-request-cancelled-instance"));
       }
-      const body = boundedStream(response.body, 64 * 1024 * 1024, {
+      const body = boundedStream(response.body, MAX_DOWNLOAD_LIMIT, {
         check: () => {
           current();
           signal.throwIfAborted();

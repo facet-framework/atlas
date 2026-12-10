@@ -509,7 +509,7 @@ describe("copying", () => {
   it("copies the answer as Markdown: the question as a quote, the answer, the jump targets as a list", async () => {
     const writeText = clipboard(async () => undefined);
     await answered();
-    await userEvent.click(screen.getByRole("button", { name: "Markdown" }));
+    await userEvent.click(screen.getByRole("button", { name: "Copy turn" }));
     expect(writeText).toHaveBeenCalledWith(
       `> Where   is  it?\n\nIt is in **fanout.ts**, line 1-99.\n\n**Jump targets**\n- ${RECORD}`,
     );
@@ -522,7 +522,7 @@ describe("copying", () => {
     // name its interval and run it out without waiting for it.
     const timers = jest.spyOn(window, "setTimeout");
     try {
-      await userEvent.click(screen.getByRole("button", { name: "Markdown" }));
+      await userEvent.click(screen.getByRole("button", { name: "Copy turn" }));
       expect(
         screen.getByRole("button", { name: tt("ui.screens-plugins.chat-copied") }),
       ).toHaveAttribute("data-copy", "done");
@@ -532,7 +532,7 @@ describe("copying", () => {
       expect(
         screen.queryByRole("button", { name: tt("ui.screens-plugins.chat-copied") }),
       ).not.toBeInTheDocument();
-      expect(screen.getByRole("button", { name: "Markdown" })).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "Copy turn" })).toBeInTheDocument();
     } finally {
       timers.mockRestore();
     }
@@ -543,7 +543,7 @@ describe("copying", () => {
       throw new Error("denied");
     });
     await answered();
-    await userEvent.click(screen.getByRole("button", { name: "Markdown" }));
+    await userEvent.click(screen.getByRole("button", { name: "Copy turn" }));
     expect(
       screen.getByRole("button", { name: tt("ui.screens-plugins.chat-not-copied") }),
     ).toBeInTheDocument();

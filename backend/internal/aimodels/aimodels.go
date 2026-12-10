@@ -39,7 +39,9 @@ var config = mustParse(source)
 // @facet: assistance/conversations/model-selection
 // @facet-role: related
 // Parse reads a models configuration and checks that every model has an ID
-// and a label and that exactly one GPT model has the navigation role.
+// and a label, that no ID appears twice and that exactly one GPT model has the
+// navigation role. A repeated ID would make the host unable to tell whether a
+// question goes to Claude Code or to Codex.
 func Parse(data []byte) (Config, error) {
 	var c Config
 	decoder := yaml.NewDecoder(bytes.NewReader(data))
@@ -48,10 +50,15 @@ func Parse(data []byte) (Config, error) {
 		return Config{}, fmt.Errorf("models configuration: %w", err)
 	}
 	navigation := 0
+	seen := map[string]bool{}
 	for _, m := range append(append([]Model{}, c.Claude...), c.GPT...) {
 		if m.ID == "" || m.Label == "" {
 			return Config{}, fmt.Errorf("models configuration: model %q needs an id and a label", m.ID)
 		}
+		if seen[m.ID] {
+			return Config{}, fmt.Errorf("models configuration: model %q is listed twice", m.ID)
+		}
+		seen[m.ID] = true
 	}
 	for _, m := range c.GPT {
 		if m.Role == NavigationRole {
@@ -77,7 +84,23 @@ func Claude() []Model {
 	return append([]Model(nil), config.Claude...)
 }
 
-// Navigation returns the GPT model that runs Atlas navigation turns.
+// GPT returns the configured Codex models in picker order.
+func GPT() []Model {
+	return append([]Model(nil), config.GPT...)
+}
+
+// FindGPT returns the configured Codex model with the given ID.
+func FindGPT(id string) (Model, bool) {
+	for _, m := range config.GPT {
+		if m.ID == id {
+			return m, true
+		}
+	}
+	return Model{}, false
+}
+
+// Navigation returns the GPT model the reader preselects for navigation turns
+// when Claude Code is signed out.
 func Navigation() Model {
 	for _, m := range config.GPT {
 		if m.Role == NavigationRole {

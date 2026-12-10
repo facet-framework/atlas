@@ -1,6 +1,28 @@
 // Chunked, one-shot snapshot delivery. Neither the page nor the scanner
 // can choose a URL, headers, repository or credentials for this operation.
+import { label } from "../extension/labels.mjs";
+import { MIB, SNAPSHOT_TEXT_LIMIT } from "./limits.mjs";
 const CHUNK = 256 * 1024;
+/**
+ * The snapshot as the text handed to the reader. A snapshot past the
+ * transfer limit, or too long for one string, names the setting that
+ * shrinks it.
+ */
+export function snapshotText(input, limit = SNAPSHOT_TEXT_LIMIT) {
+  let text;
+  try {
+    text = JSON.stringify(input);
+  } catch (error) {
+    if (!(error instanceof RangeError)) throw error;
+  }
+  if (text === undefined || text.length > limit)
+    throw new Error(
+      label("ui.browser-repository.repository-transfer-snapshot-exceeds-transfer-limit-limit", {
+        limit: Math.round(limit / MIB),
+      }),
+    );
+  return text;
+}
 export function repositoryTransfers(load, authorize, markPrivate, report) {
   const loads = new Map();
   function clear(session) {
@@ -30,10 +52,7 @@ export function repositoryTransfers(load, authorize, markPrivate, report) {
         await authorize(message.session, sender);
         if (loads.get(message.session) !== entry)
           throw new Error("Snapshot cancelled");
-        const text = JSON.stringify(input);
-        if (text.length > 96 * 1024 * 1024)
-          throw new Error("Snapshot exceeds transfer limit");
-        return text;
+        return snapshotText(input);
       })();
     }
     try {

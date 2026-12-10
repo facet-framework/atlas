@@ -15,7 +15,36 @@ contract:
       statement: |
         Given a selected file limit between 100 and 100000
         When the next snapshot is loaded
-        Then the reader applies that limit while retaining the 64 MiB byte limit
+        Then the reader applies that limit
+        And a repository with more files in scope fails with a message naming the file limit setting and the files in scope after .facetignore
+    - id: configurable-download-limit
+      statement: |
+        Given a selected download limit between 16 and 256 MiB, 64 MiB by default
+        When the next snapshot is loaded
+        Then the read downloads at most that many bytes
+        And a repository past it fails with a message naming the download limit setting and its maximum
+        And a snapshot too long to hand to the reader fails with a message naming the download limit setting
+    - id: ignored-files-stay-out-of-the-snapshot
+      statement: |
+        Given a GitHub or GitLab repository whose .facetignore, .gitignore or .ignore leaves files out of the source scan
+        When the extension reads its snapshot
+        Then it selects the files with the source scan's own ignore rules before it downloads any other file
+        And ignored files count against neither the file limit nor the download limit
+        And ignored files are neither downloaded nor stored in the session cache
+        And the scanner finds the same anchors in the snapshot as in the whole repository
+        And a repository archive is used only when it carries no more content outside the scope than in it
+    - id: saved-settings-keep-their-values
+      statement: |
+        Given saved settings without a download limit, or with one stored value out of range
+        When the extension reads its settings
+        Then every valid saved value is kept
+        And only the missing or invalid value reads its default
+    - id: settings-page-lists-repositories-and-limits
+      statement: |
+        Given a connected GitHub account or GitLab instance with available repositories
+        When the settings page opens
+        Then it lists each repository with its grant or revoke action and shows no error
+        And the file limit, download limit and sign-in duration show their saved values
     - id: gitlab-origin-and-project-boundaries
       statement: |
         Given an explicitly permitted HTTPS GitLab instance with a public OAuth application
@@ -119,7 +148,13 @@ verification:
     - id: browser/tests/gitlab.test.mjs
       proves: [gitlab-origin-and-project-boundaries, bounded-local-retention-and-bulk-grants]
     - id: browser/tests/limits-and-storage.test.mjs
-      proves: [configurable-snapshot-limits]
+      proves: [configurable-snapshot-limits, configurable-download-limit, saved-settings-keep-their-values]
+    - id: browser/tests/source-selection.test.mjs
+      proves: [ignored-files-stay-out-of-the-snapshot]
+    - id: browser/tests/facetignore-scope.test.mjs
+      proves: [ignored-files-stay-out-of-the-snapshot, configurable-snapshot-limits, configurable-download-limit]
+    - id: browser/tests/account-page.test.mjs
+      proves: [settings-page-lists-repositories-and-limits]
     - id: browser/tests/repository-routes.test.mjs
       proves: [incomplete-submodules-do-not-block-records]
     - id: "browser/tests/repository-routes.test.mjs::Only the overlay's read of a private repository returns the selected registry's opaque-token map, beside the files"

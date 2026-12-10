@@ -1,0 +1,100 @@
+schema_version: '0.1'
+id: workspace/hosting/reverse-proxy
+lifecycle: active
+intent:
+  summary: Reach the reader through a TLS-terminating reverse proxy under an exact HTTPS address, such as one in a VPN, and probe it for health.
+contract:
+  scenarios:
+    - id: trusted-origin-behind-proxy
+      statement: |
+        Given atlas.trusted_origins names https://atlas.vpn.example.com
+        And a reverse proxy forwards that address to the reader with the Host header unchanged
+        When a request with Host atlas.vpn.example.com and Origin https://atlas.vpn.example.com reaches the reader
+        Then the reader answers it, whether it listens on loopback or a network address
+        And a request without Origin and Fetch Metadata is accepted with a Referer on that origin
+    - id: trusted-origin-upstream-host
+      statement: |
+        Given atlas.trusted_origins names https://atlas.vpn.example.com
+        And a proxy such as nginx sends the upstream address 127.0.0.1:7317, or the listener's IP, as Host
+        When the request's Origin or Referer is https://atlas.vpn.example.com
+        Then the reader answers it
+        And event streams carry X-Accel-Buffering no
+        And a plugin session cookie set for an https trusted page is Secure
+    - id: trusted-origin-refusals
+      statement: |
+        Given atlas.trusted_origins names https://atlas.vpn.example.com
+        When a request sends a foreign Origin, the http variant of that origin, or the trusted Origin with a Host the reader neither trusts nor admits on its own
+        Then the reader refuses the request
+        And a Host such as atlas.vpn.example.com.evil.com, or one named only in X-Forwarded-Host, is refused
+    - id: trusted-origin-validation
+      statement: |
+        Given a trusted origin with user info, a path, a query, a fragment, a wildcard, a non-ASCII host or a scheme other than http or https
+        When facet ui starts with it in atlas.trusted_origins or --trusted-origin
+        Then facet ui refuses to start and names the entry
+        And a valid entry is normalised to a lowercase host without the default port
+    - id: trusted-origin-flag
+      statement: |
+        Given atlas.trusted_origins names one origin in .facetrc.yaml
+        When facet ui starts with --trusted-origin naming others
+        Then the reader trusts only the origins from the flag
+        And facet ui prints each trusted origin and a warning that anyone reaching the proxy can use the reader
+        But facet ui --global refuses --trusted-origin
+    - id: healthz-probe
+      statement: |
+        Given a reader serving a registry
+        When a probe sends GET or HEAD /healthz with any Host and Origin
+        Then the reader answers 200 with the body ok and no-store, and names nothing about the repository
+        And another method is answered with 405 and Allow GET, HEAD
+        But /healthz/ and /healthzx keep the Host and Origin checks
+verification:
+  unit_tests:
+    - id: backend/server/trusted_origin_test.go::TestTrustedOriginHostIsAdmittedOnAnyListener
+      proves: [trusted-origin-behind-proxy, trusted-origin-refusals]
+    - id: backend/server/trusted_origin_test.go::TestTrustedOriginCountsAsTheReadersOwnOrigin
+      proves: [trusted-origin-behind-proxy, trusted-origin-upstream-host, trusted-origin-refusals]
+    - id: backend/server/trusted_origin_test.go::TestAProxiedTrustedOriginReachesTheCorpus
+      proves: [trusted-origin-behind-proxy, trusted-origin-refusals]
+    - id: backend/server/trusted_origin_test.go::TestTrustedOriginWithTheListenerAddressAsHost
+      proves: [trusted-origin-upstream-host, trusted-origin-refusals]
+    - id: backend/server/trusted_origin_test.go::TestPluginSessionCookieIsSecureOnlyForATrustedHTTPSPage
+      proves: [trusted-origin-upstream-host]
+    - id: backend/server/trusted_origin_test.go::TestEventStreamsAskProxiesNotToBuffer
+      proves: [trusted-origin-upstream-host]
+    - id: backend/server/trusted_origin_test.go::TestTrustedOriginOnANonDefaultPortRefusesTheHTTPScheme
+      proves: [trusted-origin-refusals]
+    - id: backend/server/trusted_origin_test.go::TestParseTrustedOriginRefusesANonASCIIHost
+      proves: [trusted-origin-validation]
+    - id: backend/server/trusted_origin_test.go::TestForwardedHeadersDoNotAdmitAForeignHost
+      proves: [trusted-origin-refusals]
+    - id: backend/server/trusted_origin_test.go::TestTrustedOriginAddsToTheListenersOwnOrigin
+      proves: [trusted-origin-behind-proxy]
+    - id: backend/server/trusted_origin_test.go::TestParseTrustedOriginNormalisesExactOrigins
+      proves: [trusted-origin-validation]
+    - id: backend/server/trusted_origin_test.go::TestParseTrustedOriginRefusesAnythingButOneExactOrigin
+      proves: [trusted-origin-validation]
+    - id: backend/cmd/facet/ui_listen_test.go::TestAtlasTrustedOriginsRefusesAnInvalidEntry
+      proves: [trusted-origin-validation]
+    - id: backend/cmd/facet/ui_listen_test.go::TestUIRefusesToStartWithAnInvalidTrustedOrigin
+      proves: [trusted-origin-validation]
+    - id: backend/cmd/facet/ui_listen_test.go::TestAtlasTrustedOriginsReadsAndNormalisesTheList
+      proves: [trusted-origin-validation]
+    - id: backend/cmd/facet/ui_listen_test.go::TestUIPrintsTheTrustedOriginsAndWarns
+      proves: [trusted-origin-flag]
+    - id: backend/cmd/facet/ui_listen_test.go::TestGlobalReaderRefusesATrustedOrigin
+      proves: [trusted-origin-flag]
+    - id: backend/server/healthz_test.go::TestHealthzAnswersProbesFromAnyHost
+      proves: [healthz-probe]
+    - id: backend/server/healthz_test.go::TestHealthzRefusesOtherMethods
+      proves: [healthz-probe]
+    - id: backend/server/healthz_test.go::TestHealthzIsTheOnlyExemption
+      proves: [healthz-probe]
+    - id: backend/server/healthz_test.go::TestGlobalReaderAnswersHealthz
+      proves: [healthz-probe]
+lineage:
+  owner:
+    team: atlas
+  created_at: '2026-12-10'
+knowledge:
+  discoverability:
+    question: How do I open Atlas through an HTTPS address in our VPN?
+    answer: Put the exact origin, such as https://atlas.vpn.example.com, under atlas.trusted_origins in .facetrc.yaml or pass --trusted-origin, and let the reverse proxy forward the original Host header or the upstream address (nginx's default). Atlas ignores X-Forwarded-* headers; /healthz answers probes on any Host.

@@ -602,8 +602,9 @@ func TestTheStateCarriesTheConfiguredModels(t *testing.T) {
 	}
 	defer res.Body.Close()
 	var state struct {
-		Models          []CompanionModel `json:"models"`
-		NavigationModel NavigationModel  `json:"navigationModel"`
+		Models           []CompanionModel  `json:"models"`
+		NavigationModel  NavigationModel   `json:"navigationModel"`
+		NavigationModels []NavigationModel `json:"navigationModels"`
 	}
 	if err := json.NewDecoder(res.Body).Decode(&state); err != nil {
 		t.Fatal(err)
@@ -618,6 +619,13 @@ func TestTheStateCarriesTheConfiguredModels(t *testing.T) {
 	navigation := aimodels.Navigation()
 	if state.NavigationModel != (NavigationModel{ID: navigation.ID, Label: navigation.Label}) {
 		t.Errorf("navigationModel = %+v, want %+v", state.NavigationModel, navigation)
+	}
+	var codex []NavigationModel
+	for _, m := range aimodels.GPT() {
+		codex = append(codex, NavigationModel{ID: m.ID, Label: m.Label})
+	}
+	if len(codex) < 3 || !reflect.DeepEqual(state.NavigationModels, codex) {
+		t.Errorf("navigationModels = %+v, want %+v", state.NavigationModels, codex)
 	}
 }
 

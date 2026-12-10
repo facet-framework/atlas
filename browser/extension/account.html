@@ -169,8 +169,29 @@
                   required
                 />
                 <p class="note" data-label="maxFilesNote">
-                  100–100,000 files. Default: 5,000. Download limit: 64 MiB.
-                  Applies the next time a repository loads.
+                  100–100,000 files. Default: 5,000. Applies the next time a
+                  repository loads.
+                </p>
+              </dd>
+            </dl>
+            <dl class="form-group">
+              <dt>
+                <label for="max-download" data-label="maxDownload">Download limit per snapshot (MiB)</label>
+              </dt>
+              <dd>
+                <input
+                  id="max-download"
+                  class="form-control"
+                  type="number"
+                  min="16"
+                  max="256"
+                  step="1"
+                  required
+                />
+                <p class="note" data-label="maxDownloadNote">
+                  16–256 MiB. Default: 64 MiB. Larger repositories need more
+                  memory and time to scan. Applies the next time a repository
+                  loads.
                 </p>
               </dd>
             </dl>

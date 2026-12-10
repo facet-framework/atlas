@@ -1,4 +1,4 @@
-// Package navigation runs one Luna turn against the reader's Atlas destinations.
+// Package navigation runs one Codex turn against the reader's Atlas destinations.
 package navigation
 
 import (
@@ -12,12 +12,7 @@ import (
 	"os/exec"
 	"strings"
 	"time"
-
-	"github.com/facet-framework/atlas/backend/internal/aimodels"
 )
-
-// Model is the configured navigation model's ID.
-var Model = aimodels.Navigation().ID
 
 const Tool = "atlas_route"
 const MaxDestinations = 100
@@ -67,11 +62,12 @@ type message struct {
 	Error  *struct{ Message string } `json:"error"`
 }
 
-// Ask uses an ephemeral turn in a fresh directory. The supplied screen and
-// destination catalogue are the only project data this turn needs.
+// Ask uses an ephemeral turn with the given Codex model in a fresh directory.
+// The supplied screen and destination catalogue are the only project data this
+// turn needs.
 // @facet: assistance/conversations/atlas-navigation
 // @facet-role: primary
-func Ask(ctx context.Context, bin, question, page, screen string, destinations []Destination) (Result, error) {
+func Ask(ctx context.Context, bin, model, question, page, screen string, destinations []Destination) (Result, error) {
 	ctx, cancel := context.WithTimeout(ctx, 90*time.Second)
 	defer cancel()
 	dir, err := os.MkdirTemp("", "atlas-navigation-")
@@ -99,14 +95,14 @@ func Ask(ctx context.Context, bin, question, page, screen string, destinations [
 	}()
 	scanner := bufio.NewScanner(stdout)
 	scanner.Buffer(make([]byte, 8192), 1<<20)
-	result, err := exchange(json.NewEncoder(stdin), scanner, dir, question, page, screen, destinations)
+	result, err := exchange(json.NewEncoder(stdin), scanner, model, dir, question, page, screen, destinations)
 	if ctx.Err() != nil {
 		return Result{}, ctx.Err()
 	}
 	return result, err
 }
 
-func exchange(out *json.Encoder, in *bufio.Scanner, dir, question, page, screen string, destinations []Destination) (Result, error) {
+func exchange(out *json.Encoder, in *bufio.Scanner, model, dir, question, page, screen string, destinations []Destination) (Result, error) {
 	request := func(id int, method string, params object) error {
 		return out.Encode(object{"id": id, "method": method, "params": params})
 	}
@@ -155,7 +151,7 @@ func exchange(out *json.Encoder, in *bufio.Scanner, dir, question, page, screen 
 				disabledServers[name] = object{"enabled": false}
 			}
 			err = request(2, "thread/start", object{
-				"model": Model, "allowProviderModelFallback": false, "ephemeral": true,
+				"model": model, "allowProviderModelFallback": false, "ephemeral": true,
 				"cwd": dir, "sandbox": "read-only", "approvalPolicy": "never", "environments": []any{},
 				"developerInstructions": strings.TrimSpace(instructions),
 				"config":                object{"mcp_servers": disabledServers},
@@ -174,8 +170,8 @@ func exchange(out *json.Encoder, in *bufio.Scanner, dir, question, page, screen 
 			if err := json.Unmarshal(m.Result, &start); err != nil {
 				return Result{}, err
 			}
-			if start.Model != Model || start.Thread.ID == "" {
-				return Result{}, errors.New("Codex did not start an Atlas navigation turn with " + Model)
+			if start.Model != model || start.Thread.ID == "" {
+				return Result{}, errors.New("Codex did not start an Atlas navigation turn with " + model)
 			}
 			threadID = start.Thread.ID
 			err = request(8, "mcpServerStatus/list", object{"threadId": threadID})

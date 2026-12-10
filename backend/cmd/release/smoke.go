@@ -83,22 +83,30 @@ func smoke(dir, platform string) error {
 	return smokeServer(bin, project)
 }
 
+// smokeTrustedOriginURL is the HTTPS address a reverse proxy would publish the
+// reader under; the smoke check sends its Host and Origin as the proxy would.
+const smokeTrustedOriginURL = "https://atlas.smoke.test"
+
 var serverURL = regexp.MustCompile(`http://(?:localhost|127\.0\.0\.1):[0-9]+`)
 
-func smokeServer(bin, project string) error {
+// startSmokeReader starts 'facet ui' over project with extra flags and
+// returns the address it announces. stop ends the process.
+func startSmokeReader(bin, project string, extra ...string) (address string, stop func(), err error) {
 	ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
-	defer cancel()
-	cmd := exec.CommandContext(ctx, bin, "--root", project, "ui", "--no-open", "--port", "0")
+	args := append([]string{"--root", project, "ui", "--no-open", "--port", "0"}, extra...)
+	cmd := exec.CommandContext(ctx, bin, args...)
 	log := new(bytes.Buffer)
 	stdout, err := cmd.StdoutPipe()
 	if err != nil {
-		return err
+		cancel()
+		return "", nil, err
 	}
 	cmd.Stderr = log
 	if err := cmd.Start(); err != nil {
-		return err
+		cancel()
+		return "", nil, err
 	}
-	defer func() { cancel(); _ = cmd.Wait() }()
+	stop = func() { cancel(); _ = cmd.Wait() }
 	addresses := make(chan string, 1)
 	go func() {
 		reader := bufio.NewScanner(stdout)
@@ -111,15 +119,25 @@ func smokeServer(bin, project string) error {
 		}
 		close(addresses)
 	}()
-	var address string
 	select {
 	case address = <-addresses:
 		if address == "" {
-			return errors.New("reader exited before announcing a URL")
+			stop()
+			return "", nil, errors.New("reader exited before announcing a URL")
 		}
+		return address, stop, nil
 	case <-ctx.Done():
-		return ctx.Err()
+		stop()
+		return "", nil, ctx.Err()
 	}
+}
+
+func smokeServer(bin, project string) error {
+	address, stop, err := startSmokeReader(bin, project)
+	if err != nil {
+		return err
+	}
+	defer stop()
 	jar, err := cookiejar.New(nil)
 	if err != nil {
 		return err
@@ -193,7 +211,66 @@ func smokeServer(bin, project string) error {
 		}
 	}
 	fmt.Println("GET /api/corpus: 200, ready with demo/reader/example")
-	return smokePlugins(&client, address)
+	if err := smokePlugins(&client, address); err != nil {
+		return err
+	}
+	return smokeTrustedOrigin(bin, project)
+}
+
+// smokeTrustedOrigin starts a second reader that trusts smokeTrustedOriginURL
+// and sends Host and Origin as a TLS-terminating proxy would, then probes
+// /healthz with a Host no configuration names.
+func smokeTrustedOrigin(bin, project string) error {
+	address, stop, err := startSmokeReader(bin, project, "--trusted-origin", smokeTrustedOriginURL)
+	if err != nil {
+		return err
+	}
+	defer stop()
+	client := http.Client{Timeout: 20 * time.Second}
+	status := func(endpoint, host, origin string) (int, string, error) {
+		request, err := http.NewRequest(http.MethodGet, address+endpoint, nil)
+		if err != nil {
+			return 0, "", err
+		}
+		request.Host = host
+		if origin != "" {
+			request.Header.Set("Origin", origin)
+		}
+		resp, err := client.Do(request)
+		if err != nil {
+			return 0, "", err
+		}
+		defer resp.Body.Close()
+		body, err := io.ReadAll(resp.Body)
+		return resp.StatusCode, string(body), err
+	}
+	trustedHost := strings.TrimPrefix(smokeTrustedOriginURL, "https://")
+	for _, check := range []struct {
+		host, origin string
+		want         int
+	}{
+		{trustedHost, smokeTrustedOriginURL, http.StatusOK},
+		{trustedHost, "http://" + trustedHost, http.StatusForbidden},
+		{trustedHost, "https://evil.example", http.StatusForbidden},
+	} {
+		code, _, err := status("/api/repo/state", check.host, check.origin)
+		if err != nil {
+			return err
+		}
+		if code != check.want {
+			return fmt.Errorf("GET /api/repo/state with Host %s and Origin %s: %d, want %d", check.host, check.origin, code, check.want)
+		}
+		fmt.Printf("GET /api/repo/state with Host %s and Origin %s: %d\n", check.host, check.origin, code)
+	}
+	code, body, err := status("/healthz", "probe.internal", "")
+	if err != nil {
+		return err
+	}
+	if code != http.StatusOK || body != "ok\n" {
+		return fmt.Errorf("GET /healthz with a foreign Host: %d %q", code, body)
+	}
+	fmt.Println("GET /healthz with a foreign Host: 200, ok")
+	return nil
 }
 
 func smokePlugins(client *http.Client, address string) error {

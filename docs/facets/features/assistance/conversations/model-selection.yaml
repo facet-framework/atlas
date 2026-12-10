@@ -19,20 +19,33 @@ contract:
       statement: |
         Given Codex is signed in and Claude Code is signed out
         When the reader opens the model picker
-        Then Atlas offers Luna for the available Codex connection
+        Then Atlas offers Luna, Terra and Sol for the available Codex connection
     - id: offer-configured-models
       statement: |
-        Given the models configuration lists the Claude aliases and the navigation model
+        Given the models configuration lists the Claude aliases and the Codex models
         When the reader asks the host which models it offers
         Then the host answers with the configured models and the reader offers only those
+    - id: run-chosen-codex-model
+      statement: |
+        Given the reader chooses Luna, Terra or Sol in Ask mode
+        When the reader asks a question
+        Then the host runs a Codex navigation turn with that model and does not start Claude Code
 lineage:
   owner:
     team: atlas
   created_at: '2026-11-20'
 verification:
   unit_tests:
-    - id: frontend/src/reader/chat.spec.tsx::offers only Luna when Codex is signed in and Claude is signed out
+    - id: frontend/src/reader/chat.spec.tsx::offers only the Codex models when Codex is signed in and Claude is signed out
       proves: [offer-models-for-signed-in-provider]
+    - id: frontend/src/reader/chat.spec.tsx::sends Terra or Sol as a Codex turn beside the Claude models
+      proves: [run-chosen-codex-model, submit-selected-model]
+    - id: backend/server/companion_navigation_test.go::TestEveryConfiguredCodexModelRunsANavigationTurn
+      proves: [run-chosen-codex-model]
+    - id: backend/internal/navigation/navigation_test.go::TestExchangeStartsTheThreadWithTheChosenModelAndRefusesAnother
+      proves: [run-chosen-codex-model]
+    - id: backend/internal/aimodels/aimodels_test.go::TestEmbeddedConfigurationOffersLunaTerraAndSolThroughCodex
+      proves: [offer-configured-models]
     - id: frontend/src/reader/chat.spec.tsx::opens the model menu, sends the picked model, and closes
         on Esc
       proves:

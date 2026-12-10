@@ -98,6 +98,7 @@ func (s *Server) preparePluginSession(w http.ResponseWriter, r *http.Request) {
 		Path:     "/",
 		HttpOnly: true,
 		SameSite: http.SameSiteStrictMode,
+		Secure:   secureTrustedPage(r),
 	})
 }
 
@@ -197,6 +198,11 @@ func randomCapability() (string, error) {
 	return hex.EncodeToString(raw[:]), nil
 }
 
+// sameServerOrigin reports whether a request comes from this reader's own
+// page: plain HTTP on the request's Host, or a trusted origin the Host
+// addresses (trusted_origin.go).
+// @facet: workspace/hosting/reverse-proxy
+// @facet-role: related
 func sameServerOrigin(r *http.Request) bool {
 	origin := r.Header.Get("Origin")
 	if origin == "" {
@@ -204,19 +210,25 @@ func sameServerOrigin(r *http.Request) bool {
 			return site == "same-origin"
 		}
 		// Browsers can omit Fetch Metadata on plain HTTP outside loopback,
-		// and same-origin GET requests can also omit Origin.
+		// and same-origin GET requests can also omit Origin. A trusted
+		// origin's Referer counts on any admitted Host (trustedPage).
+		referrer, err := url.Parse(r.Header.Get("Referer"))
+		if err != nil {
+			return false
+		}
+		if _, ok := trustedPage(r, referrer); ok {
+			return true
+		}
 		if localHost(hostName(r.Host)) {
 			return false
 		}
-		referrer, err := url.Parse(r.Header.Get("Referer"))
-		return err == nil && referrer.Scheme == "http" && referrer.User == nil &&
-			strings.EqualFold(referrer.Host, r.Host)
+		return readerPage(r, referrer)
 	}
 	parsed, err := url.Parse(origin)
-	if err != nil || parsed.Scheme != "http" || parsed.User != nil || parsed.Path != "" {
+	if err != nil || parsed.Path != "" {
 		return false
 	}
-	return strings.EqualFold(parsed.Host, r.Host)
+	return readerPage(r, parsed)
 }
 
 func sameServerOnly(next http.Handler) http.Handler {

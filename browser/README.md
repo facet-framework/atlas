@@ -93,14 +93,37 @@ product and the prefixes that name one, never the products' record lists or
 the corpus. `facet ui --registry`, a single registry and declared
 `registries` without a workspace keep the rules above.
 
-Downloads include the selected registry's records and declared source roots.
+Downloads include `.facetrc.yaml`, the selected registry's records and the files
+the source scan reads. The extension selects those files before it downloads
+anything, with the scan's own rules: the walk from each declared source root (or
+the repository root without `sources`) through every `.facetignore`, `.gitignore`,
+`.ignore` and `.gitmodules` it enters, as FACET Core reads them. It first downloads
+the ignore files it meets. Ignored files count against neither limit and are
+neither downloaded nor stored in the session cache; the records are always
+downloaded. As in Core, a `.facetignore` above a declared source root does not
+apply inside that root. Record images and videos (`record_media`) are not part of
+the snapshot, and the extension reader does not show them.
 Submodule contents are not downloaded. Selected submodules are omitted from the
 source scan and listed in an expandable incomplete-scan notice. Records and
 available source files still load; a registry stored solely in an unavailable
 submodule remains unavailable. No additional repository access is requested. Source views requiring additional repositories are
 also unsupported. Truncated trees, snapshots exceeding the configured file count (default 5,000; settings allow
-100–100,000) or 64 MiB,
-and missing registries fail explicitly. Symlink targets are not followed.
+100–100,000) or the configured download limit, and missing registries fail explicitly;
+the message names the files, and on GitHub their bytes, in scope after `.facetignore`. Symlink targets are not followed.
+
+The download limit (default 64 MiB; settings allow 16–256 MiB) bounds the bytes one
+repository read downloads: the API responses and every file not already in the
+session cache. A read also stops before downloading when the files in scope add up
+to more than the limit. A repository archive is used only when the whole repository is
+below the limit and the archive carries no more files outside the scope than in it
+(by size on GitHub; by file count on GitLab, whose trees name no sizes). Its unpacked
+contents stay within the limit, and only files in scope are kept from it. A read past the limit fails
+with a message that names the setting. The upper bound follows from the browser: the
+snapshot reaches the reader and the scanner as one JSON string, Chromium allows at most
+about 512 Mi characters in a string, and a snapshot with a base comparison carries two
+file sets. The extension hands the reader at most 384 MiB of snapshot text; a longer
+snapshot fails with a message that names the download limit. A 256 MiB snapshot needs
+about 1 GiB of scanner memory and takes about 20 seconds to scan.
 
 The bundled Go scanner measures anchors and compares snapshots. With no
 `facet-base`, drift is measured against the same pinned commit. No repository
@@ -218,8 +241,8 @@ request with `cache: "no-store"`, so the HTTP cache holds none of its files,
 the map included. A GitLab read can fetch the repository archive, which then
 contains the map like any other file; the archive lives only in memory during
 the read. A read with a GitHub or GitLab account hands each response on as it arrives,
-within 64 MiB, so a body past the read's own limit (the 4 MiB of the map, the
-rest of the 64 MiB snapshot budget) stops there instead of being read whole.
+within 256 MiB, so a body past the read's own limit (the 4 MiB of the map, the
+rest of the configured download limit) stops there instead of being read whole.
 The page asks for the tokens it shows and gets back the reference of
 each one the map holds, never the map, and then resolves it like a readable
 reference.
@@ -285,7 +308,7 @@ turning the overlay off drops the previous index.
 
 The settings page holds Primer-based account settings for GitHub and GitLab, repository
 search and bulk grants, local retention (15 min / 1 h / 4 h / 8 h), the snapshot
-file limit, and session-cache inspection/clearing. New non-secret settings persist
+file limit and download limit, and session-cache inspection/clearing. New non-secret settings persist
 across browser restarts; tokens and repository contents do not.
 
 Atlas renders extension access/download/worker phases in its own boot screen and
