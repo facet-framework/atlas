@@ -1,4 +1,4 @@
-import { addressUrl, parse, readAddress } from "./route";
+import { addressUrl, inspectedScenarios, parse, readAddress, workspaceSwitchPath } from "./route";
 
 describe("where the reader keeps its address", () => {
   const at = { pathname: "/records", hash: "#/product", search: "?x=1" };
@@ -24,4 +24,32 @@ it("keeps unknown paths and record-like fragments literal", () => {
   expect(readAddress("path", at)).toBe(at.pathname);
   expect(parse(at.pathname)).toEqual({ area: "unknown", path: at.pathname });
   expect(readAddress("hash", at)).toBe("/");
+});
+
+describe("the element an inspection overlay opened a record from", () => {
+  it("names the scenarios of that record and nothing for another one", () => {
+    const search = "?facet-inspect=" + encodeURIComponent("web:demo/look/switch#switch, toggle");
+    expect(inspectedScenarios("demo/look/switch", search)).toEqual(["switch", "toggle"]);
+    expect(inspectedScenarios("demo/look/other", search)).toEqual([]);
+    expect(inspectedScenarios("demo/look/switch", "?facet-inspect=demo/look/switch")).toEqual([]);
+    expect(inspectedScenarios("demo/look/switch", "")).toEqual([]);
+  });
+});
+
+it.each([
+  ["/", "/"],
+  ["/product", "/product"],
+  ["/records", "/records"],
+  ["/settings/workspaces", "/settings/workspaces"],
+  ["/settings/appearance", "/settings/appearance"],
+  ["/settings/plugin-example", "/settings"],
+  ["/record/tasks/create/quick-add/-/contract", "/records"],
+  ["/domain/tasks/create", "/product"],
+  ["/contents/files/src/main.go", "/contents/files"],
+  ["/contents", "/contents"],
+  ["/glossary/scenario", "/glossary"],
+  ["/ask/old-conversation", "/ask"],
+  ["/p/wiki/entry", "/"],
+])("chooses a workspace-neutral destination for %s", (path, expected) => {
+  expect(workspaceSwitchPath(path)).toBe(expected);
 });

@@ -234,7 +234,7 @@ describe("a plugin's command in the chat", () => {
 
   it("leaves a slash typed into another field to that field", async () => {
     await mount("/");
-    fireEvent.keyDown(window, { key: "k", ctrlKey: true });
+    fireEvent.keyDown(document, { key: "k", ctrlKey: true });
     const search = within(await screen.findByRole("dialog")).getByRole("combobox");
     await userEvent.type(search, "/");
     expect(search).toHaveValue("/");
@@ -400,7 +400,9 @@ describe("a plugin's settings page", () => {
           name: new RegExp(contents.sectionLabel(s, tt)!),
         }),
       ).toBeInTheDocument();
-    const group = screen.getByTestId("settings-plugin-sections");
+    const group = within(screen.getByRole("navigation", { name: "Settings" })).getByRole("list", {
+      name: "Plugins",
+    });
     await userEvent.click(within(group).getByRole("button", { name: /Probe settings/ }));
     expect(window.location.pathname).toBe("/settings/plugin-probe");
   });
@@ -422,7 +424,11 @@ describe("a plugin's settings page", () => {
     });
     await userEvent.type(search, "zebra");
     expect(
-      within(screen.getByTestId("settings-plugin-sections")).getByRole("button", {
+      within(
+        within(screen.getByRole("navigation", { name: "Settings" })).getByRole("list", {
+          name: "Plugins",
+        }),
+      ).getByRole("button", {
         name: /Probe settings/,
       }),
     ).toBeInTheDocument();
@@ -469,7 +475,7 @@ describe("a plugin's settings page", () => {
           name: new RegExp(contents.sectionLabel(s, tt)!),
         }),
       ).toBeInTheDocument();
-    expect(screen.queryByTestId("settings-plugin-sections")).toBeNull();
+    expect(screen.queryByRole("list", { name: "Plugins" })).toBeNull();
   });
 });
 
@@ -494,7 +500,7 @@ describe("a plugin's tile in the catalogue", () => {
     );
   };
 
-  it("stands in the Plugins group with its sentence and counter, whatever group it named, and the core's tiles all stay", async () => {
+  it("stands in the Plugins group with its counter, whatever group it named, and the core's tiles all stay", async () => {
     withoutPlugins();
     const bare = await mount("/contents");
     const core = await coreKinds();
@@ -518,7 +524,8 @@ describe("a plugin's tile in the catalogue", () => {
     for (const id of ["known", "odd"]) {
       const kind = within(plugins).getByTestId(`kind-${id}`);
       expect(kind).toHaveTextContent(`Tile ${id}`);
-      expect(kind).toHaveTextContent(`What ${id} counts`);
+      // A tile names and counts; it does not explain itself.
+      expect(kind).not.toHaveTextContent(`What ${id} counts`);
       expect(kind).toHaveTextContent("3");
     }
   });

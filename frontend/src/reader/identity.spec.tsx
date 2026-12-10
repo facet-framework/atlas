@@ -107,9 +107,6 @@ describe("the drift mark in Atlas", () => {
   });
 });
 
-/** The record page's own mark: the one in the top right corner of its head. */
-const recordMark = () => within(screen.getByTestId("record-drift-mark")).getByTestId("logo-mark");
-
 const FILES = ["src/a.ts", "src/b.ts", "src/c.ts", "src/d.ts"];
 
 /** The same project with one record anchored in the four `FILES` and drifted
@@ -143,58 +140,18 @@ function withRecordDrift(drifted: string[]) {
   return { id: target.id, model: next };
 }
 
-describe("the record's own drift mark (#914)", () => {
-  it("stands level in the brand signal on a record without drift", () => {
-    const { id, model: m } = withRecordDrift([]);
+describe("the drift of one record", () => {
+  it("lists the drifted files the host measured in the record's drift section, and draws no mark in the head", () => {
+    const { id, model: m } = withRecordDrift([FILES[0], FILES[2]]);
     mount(`/record/${id}`, { model: m });
-    expect(recordMark()).toHaveAttribute("data-state", "level");
-    expect(recordMark()).toHaveAttribute("data-offset", "0");
-    expect(recordMark()).toHaveAttribute("data-tone", "signal");
-    expect(recordMark()).toHaveAccessibleName(tt("shell.mark.level"));
-  });
-
-  it("offsets the second block in the warning tone when one of several files drifted", () => {
-    const { id, model: m } = withRecordDrift([FILES[0]]);
-    mount(`/record/${id}`, { model: m });
-    expect(recordMark()).toHaveAttribute("data-state", "drift");
-    expect(recordMark()).toHaveAttribute("data-tone", "warn");
-    expect(Number(recordMark().getAttribute("data-offset"))).toBeGreaterThanOrEqual(6);
-    expect(recordMark()).toHaveAccessibleName(
-      tt("ui.screens-records.recorddetailspage-drift-drifted-files-anchored-files", {
-        drifted: 1,
-        files: FILES.length,
-      }),
-    );
-    expect(screen.getByTestId("record-drift-mark")).toHaveAttribute(
-      "title",
-      tt("ui.screens-records.recorddetailspage-drift-drifted-files-anchored-files", {
-        drifted: 1,
-        files: FILES.length,
-      }),
-    );
-  });
-
-  it("offsets further and turns to the bad tone when every file drifted", () => {
-    const light = withRecordDrift([FILES[0]]);
-    mount(`/record/${light.id}`, { model: light.model });
-    const lightOffset = Number(recordMark().getAttribute("data-offset"));
-    cleanup();
-    const strong = withRecordDrift(FILES);
-    mount(`/record/${strong.id}`, { model: strong.model });
-    expect(recordMark()).toHaveAttribute("data-tone", "bad");
-    expect(Number(recordMark().getAttribute("data-offset"))).toBeGreaterThan(lightOffset);
-    // The second block carries the tone; the first stays ink.
-    const [first, second] = recordMark().querySelectorAll("rect");
-    expect(second).toBeInTheDocument();
-    expect(recordMark()).toHaveAttribute("data-tone", "bad");
-    expect(first).toHaveStyle({ fill: "var(--t-ink)" });
-  });
-
-  it("rests as not measured when the host sent no drift comparison", () => {
-    const id = model.features[0].id;
-    mount(`/record/${id}`, { model: withoutDrift() });
-    expect(recordMark()).toHaveAttribute("data-state", "unmeasured");
-    expect(recordMark()).toHaveAttribute("data-tone", "resting");
-    expect(recordMark()).toHaveAccessibleName(tt("shell.mark.unmeasured"));
+    const section = screen.getByRole("region", {
+      name: tt("ui.screens-records.recorddetailspage-drift"),
+    });
+    expect(within(section).getByText(FILES[0])).toBeInTheDocument();
+    expect(within(section).getByText(FILES[2])).toBeInTheDocument();
+    expect(within(section).queryByText(FILES[1])).toBeNull();
+    // The FACET mark belongs to the app bar and the findings, not to a record's head.
+    expect(screen.queryByTestId("record-drift-mark")).toBeNull();
+    expect(within(screen.getByRole("main")).queryByTestId("logo-mark")).toBeNull();
   });
 });

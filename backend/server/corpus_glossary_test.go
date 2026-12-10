@@ -52,7 +52,7 @@ func glossaryProject(t *testing.T, glossary string) *Corpus {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return corpus
+	return corpus.Corpus
 }
 
 func groupIDs(groups []GlossaryGroup) []string {

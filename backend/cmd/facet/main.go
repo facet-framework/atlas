@@ -43,8 +43,9 @@ func newRootCmd() *cobra.Command {
 		Identity:     &identity,
 		Version:      version,
 		ReaderAssets: server.BuiltAssets(),
-		Commands:     append([]*cobra.Command{newUICmd()}, catalogue.Commands()...),
+		Commands:     append([]*cobra.Command{newUICmd(), newReviewCmd()}, catalogue.Commands()...),
 	})
+	registerModelLint(command)
 	if template := versionTemplate(); template != "" {
 		command.SetVersionTemplate(template)
 	}

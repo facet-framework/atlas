@@ -16,6 +16,9 @@ contract:
       requirement: Publication must stop if the release environment signing secret is missing or the manifest signature fails verification against the tracked keys. The signature checksum must be included in the attestation and the draft must contain the signature asset before publication.
     - id: dry-run-signing
       requirement: A manual dry run must sign and verify the manifest with a temporary key before uploading the build artifact.
+scope:
+  governs_features:
+    - workspace/contracts/signed-release-manifest
 verification:
   compliance_checks:
     - id: scripts/release-pr-check.test.sh

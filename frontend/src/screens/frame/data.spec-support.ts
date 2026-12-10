@@ -59,6 +59,11 @@ export const FEATURES: FeatureView[] = registry.features.map((f) => ({
   knowledgeSlots: f.knowledge.map((k) => k !== ""),
   mosaic: Array.from({ length: f.scenarioCount }, (_, i) => i < f.provenCount),
   changedAt: f.log[0]?.date,
+  scenarioTestFiles: f.scenarios.map(
+    (s) =>
+      new Set(f.tests.filter((t) => t.proves.includes(s.id)).map((t) => t.name.split("::")[0]))
+        .size,
+  ),
 }));
 
 export const DRIFT: DriftView[] = registry.drift.map((d) => ({
@@ -456,6 +461,7 @@ export function generatedFeatures(n: number): FeatureView[] {
     tests: g.proven,
     drift: g.drift,
     knowledgeOpen: g.knowledgeOpen,
+    scenarioTestFiles: Array.from({ length: g.scenarios }, (_, i) => (i < g.proven ? 1 : 0)),
   }));
 }
 

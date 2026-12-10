@@ -10,6 +10,7 @@ import {
   Breadcrumbs,
   Toast,
   Icon,
+  Select,
 } from "@facet-tools/ui";
 
 import { useText, type FacetText } from "../text";
@@ -187,7 +188,7 @@ export function GlossaryPage(p: GlossaryPageProps) {
                 label={t("ui.screens-contents.glossary-search-glossary")}
                 value={p.query}
                 placeholder={t("ui.screens-contents.glossary-term-synonym-definition")}
-                onChange={p.onQuery}
+                onValueChange={p.onQuery}
               />
             </div>
             <div className="t-row t-row--wrap" style={{ gap: 6 }}>
@@ -270,7 +271,7 @@ export function GlossaryPage(p: GlossaryPageProps) {
                   page={p.page}
                   pageSize={p.pageSize}
                   total={p.total}
-                  onPage={p.onPage}
+                  onPageChange={p.onPage}
                   compact={p.mobile}
                 />
               ) : null}
@@ -635,20 +636,14 @@ function ProposalForm({
       <div className="t-c-form__two">
         <Field label={t("ui.screens-contents.glossary-category")} error={e.category}>
           {(id) => (
-            <select
+            <Select
               id={id}
-              className="t-select"
               value={v.category}
               disabled={sending}
-              onChange={(ev) => onChange?.({ category: ev.target.value })}
-            >
-              <option value="">{t("ui.screens-contents.glossary-choose")}</option>
-              {categories.map((c) => (
-                <option key={c} value={c}>
-                  {c}
-                </option>
-              ))}
-            </select>
+              onValueChange={(category) => onChange?.({ category })}
+              placeholder={t("ui.screens-contents.glossary-choose")}
+              options={categories.map((c) => ({ value: c, label: c }))}
+            />
           )}
         </Field>
         <Field

@@ -2,14 +2,14 @@ schema_version: '0.1'
 id: registry/perspectives/review-bench
 lifecycle: active
 intent:
-  summary: Inspect promises and gaps from the review bench.
+  summary: Inspect scenarios and gaps from the review bench.
 contract:
   scenarios:
     - id: review-bench
       statement: |
-        Given a registry with promises at several evidence levels
+        Given a registry with scenarios at several evidence levels
         When the reviewer selects an evidence filter
-        Then the bench shows the promises matching that selection
+        Then the bench shows the scenarios matching that selection
 lineage:
   owner:
     team: atlas

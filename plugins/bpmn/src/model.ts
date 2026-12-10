@@ -36,6 +36,8 @@ export type Shape = Rect & {
   markers?: string[];
   collection?: boolean;
   label?: Label;
+  /** The DMN decision a business rule task calls, when its modeller names one. */
+  decision?: string;
 };
 
 export type LineEnd = "arrow" | "open-arrow" | "circle" | "diamond" | "slash";

@@ -1,5 +1,4 @@
 import { en as design } from "@facet-tools/ui";
-import { enElements } from "./catalog/elements";
 import { enCore } from "./catalog/core";
 
 /**
@@ -25,24 +24,22 @@ export const en = {
   "shell.history.kind.settings": "Settings",
   "shell.top.home": "FACET Atlas, to the overview",
   "shell.top.features": "Features",
-  "shell.top.proven": "Test named",
+  "shell.top.proven": "With a test",
   "shell.top.drift": "Drift",
   "shell.mark.drift": "Drift: {{value}} of records",
   "shell.mark.level": "No drift",
   "shell.mark.unmeasured": "Drift not measured",
-  "shell.top.goTo": "Go to",
   "shell.top.command": "Go to a record, role or command",
   "shell.top.ctrl": "Ctrl",
   "shell.top.settings": "Settings",
-  "shell.top.settingsNew": "new settings page",
   "shell.role.label": "Reader role",
   "shell.role.who": "Who is reading?",
   "shell.role.leadership.name": "Leadership",
-  "shell.role.leadership.purpose": "How much of the product a test names and where it sticks.",
+  "shell.role.leadership.purpose": "How much of the product tests cover and where it gets stuck.",
   "shell.role.dev.name": "Developer",
   "shell.role.dev.purpose": "Which files have moved away from their record.",
   "shell.role.review.name": "Test & review",
-  "shell.role.review.purpose": "Which promises a test carries and which not.",
+  "shell.role.review.purpose": "Which scenarios have a test?",
   "shell.role.author.name": "Record author",
   "shell.role.author.purpose": "Where knowledge is missing and which records fall out of the band.",
   "shell.role.owner.name": "Ownership",
@@ -62,13 +59,18 @@ export const en = {
   "shell.nav.item.wiki": "Wiki",
   "shell.tab.ask": "Ask",
   "shell.tab.more": "More",
-  "shell.theme.dark": "Dark",
-  "shell.theme.light": "Light",
   "shell.nav.label": "Areas",
   "shell.nav.plugin": "Plugin",
   "shell.more.title": "More",
   "shell.more.role": "Role: {{name}}",
   "shell.boot.mark": "Atlas is reading",
+  "shell.boot.transport.access": "Checking repository access",
+  "shell.boot.transport.download": "Downloading repository files",
+  "shell.boot.transport.worker": "Starting browser scanner",
+  "shell.boot.cacheHint":
+    "Atlas downloads files on the first visit. Subsequent visits reuse unchanged files cached for this session.",
+  "shell.boot.cacheSettings": "View cache size or clear cache",
+  "shell.boot.downloadCount": "{{done}} of {{total}} files ready",
   "shell.boot.phase.connect": "Connecting",
   "shell.boot.phase.config": "Reading configuration",
   "shell.boot.phase.records": "Reading records",
@@ -86,7 +88,6 @@ export const en = {
   "shell.boot.noShare": "no share yet",
   /* Catalogs outside the design system, one file each. */
   ...enCore,
-  ...enElements,
 } as const;
 
 /** Every text key FACET knows. A key missing here is a type error at the call site. */

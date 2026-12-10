@@ -3,6 +3,7 @@ import {
   buildErrorCodeRegister,
   buildModel,
   collectPaths,
+  coverage,
   errorCodeBand,
   extractErrorCodes,
   formatNumber,
@@ -1474,5 +1475,62 @@ describe("Unit tests for model.enumRegister", () => {
     expect(consistent.values).toEqual(["free", "pro", "enterprise"]);
     expect(outlier.values).toEqual(["free", "pro", "enterprise", "suspended"]);
     expect(outlier.entities).toEqual(["data/accounts/account"]);
+  });
+});
+
+describe("Record relationship directions", () => {
+  const record = (id: string, fields: Record<string, YamlValue> = {}): RawRecord => ({
+    path: id,
+    raw: "",
+    doc: { id, ...fields },
+  });
+  const readerModel = (...raws: RawRecord[]) =>
+    buildModel(
+      {},
+      raws.map((r) => r.path),
+      raws,
+    );
+
+  it("derives dependents from dependencies and keeps legacy reverse-only edges", () => {
+    const model = readerModel(
+      record("app/ui/provider", { lineage: { depended_on_by: ["app/ui/legacy"] } }),
+      record("app/ui/client", { lineage: { depends_on: ["app/ui/provider", "app/ui/provider"] } }),
+      record("app/ui/legacy"),
+    );
+
+    expect(model.byId["app/ui/provider"].dependedOnBy).toEqual(["app/ui/legacy", "app/ui/client"]);
+    expect(model.byId["app/ui/legacy"].dependsOn).toEqual(["app/ui/provider"]);
+    expect(model.byId["app/ui/client"].dependsOn).toEqual(["app/ui/provider"]);
+  });
+
+  it("derives feature-policy links from canonical scope and keeps legacy links", () => {
+    const model = readerModel(
+      record("policy/ui/access", { scope: { governs_features: ["app/ui/client", "app/ui/both"] } }),
+      record("app/ui/client"),
+      record("app/ui/legacy", { lineage: { related_policies: ["policy/ui/access"] } }),
+      record("app/ui/both", { lineage: { related_policies: ["policy/ui/access"] } }),
+    );
+
+    for (const feature of model.features) {
+      expect(feature.relatedPolicies).toEqual(["policy/ui/access"]);
+      expect(coverage(model.policies[0], feature)).toBe("direct");
+    }
+  });
+
+  it("derives usage of assumptions while preserving policy and legacy feature references", () => {
+    const model = readerModel(
+      record("assumption/ui/access", { referenced_by: ["policy/ui/access", "app/ui/legacy"] }),
+      record("policy/ui/access"),
+      record("app/ui/client", { lineage: { related_assumptions: ["assumption/ui/access"] } }),
+      record("app/ui/legacy"),
+    );
+
+    expect(model.assumptions[0].referencedBy).toEqual([
+      "policy/ui/access",
+      "app/ui/legacy",
+      "app/ui/client",
+    ]);
+    expect(model.byId["app/ui/legacy"].relatedAssumptions).toEqual(["assumption/ui/access"]);
+    expect(model.policies[0].relatedAssumptions).toEqual(["assumption/ui/access"]);
   });
 });

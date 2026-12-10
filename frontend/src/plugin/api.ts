@@ -42,10 +42,14 @@ export type AtlasApi = {
     notify(slot: SlotName, on: boolean): Promise<BusCallResult>;
   };
   readonly theme: {
-    /** Contribute a palette of the FACET design system: the `--t-*` tokens it
-     * sets for light and dark. The reader offers it beside FACET and Paper
-     * as `data-t-theme="<plugin>:<name>"`; tokens left out come from FACET.
-     * Unknown tokens are refused with a reason. */
+    /** Contribute a palette of the FACET design system: the colour, line and
+     * shadow roles (`THEME_TOKENS`, such as `--t-bg-ground` or
+     * `--t-intent-signal`) it sets for light and dark. The reader offers it
+     * beside FACET as `data-t-theme="<plugin>:<name>"`; roles left out come
+     * from FACET, and washes, text tones, the selection tint and the focus ring
+     * follow a colour the theme sets. A name from before the role contract
+     * (`LEGACY_THEME_TOKENS`, such as `--t-ground`) is read as its role and
+     * listed in the handle's `renamed`. Unknown tokens are refused with a reason. */
 
     contribute(name: string, theme: PluginTheme): ThemeHandle;
   };

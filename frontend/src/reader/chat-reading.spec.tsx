@@ -433,7 +433,7 @@ describe("the answer's citations, the model and the sizes", () => {
       await userEvent.click(screen.getByRole("button", { name: /^Model / }));
       await userEvent.click(
         within(screen.getByRole("menu", { name: tt("ui.screens-plugins.chat-models") })).getByRole(
-          "menuitem",
+          "menuitemradio",
           {
             name,
           },
@@ -865,5 +865,93 @@ describe("a host reply the contract does not cover", () => {
     );
     await userEvent.type(field(), "Trotzdem{Enter}");
     expect(h.sent().get("q")).toBe("Trotzdem");
+  });
+});
+
+describe("how long an answer took", () => {
+  afterEach(() => {
+    jest.useRealTimers();
+  });
+
+  /** Fake timers from `start`; the clock moves only when the case moves it. */
+  function clock(start = 1_000_000) {
+    jest.useFakeTimers({ now: start });
+    const user = userEvent.setup({ advanceTimers: jest.advanceTimersByTime });
+    const pass = (ms: number) =>
+      act(() => {
+        jest.advanceTimersByTime(ms);
+      });
+    return { user, pass };
+  }
+
+  it("counts up in the live bar while the answer runs and keeps the total under the finished answer", async () => {
+    const { user, pass } = clock();
+    const h = host();
+    await mount("/", h.open);
+    await user.click(
+      screen.getAllByRole("button", { name: new RegExp(t("ui.reader.chat-ask-atlas")) })[0],
+    );
+    await user.type(field(), "Where is inline editing?{Enter}");
+    await h.emit(0, "text", { text: "Let me check." });
+    expect(screen.getByTestId("answer-duration")).toHaveTextContent("0s");
+    await pass(42_000);
+    expect(screen.getByTestId("answer-duration")).toHaveTextContent("42s");
+    await pass(38_000);
+    expect(screen.getByTestId("answer-duration")).toHaveTextContent("1m 20s");
+    await h.emit(0, "done", { session: "s-1" });
+    expect(screen.queryByTestId("answer-duration")).not.toBeInTheDocument();
+    expect(document.querySelector(".t-d-answer__foot")).toHaveTextContent("1m 20s");
+    // Time that passes after the answer does not change what it took.
+    await pass(30_000);
+    expect(document.querySelector(".t-d-answer__foot")).toHaveTextContent("1m 20s");
+    expect(stored()[0].turns[0]).toMatchObject({ ms: 80_000 });
+    expect(stored()[0].turns[0]).not.toHaveProperty("startedAt");
+  });
+
+  it("says after how long a stopped answer was stopped", async () => {
+    const { user, pass } = clock();
+    const h = host();
+    await mount("/", h.open);
+    await user.click(
+      screen.getAllByRole("button", { name: new RegExp(t("ui.reader.chat-ask-atlas")) })[0],
+    );
+    await user.type(field(), "Question{Enter}");
+    await pass(65_000);
+    await user.click(screen.getByRole("button", { name: tt("ui.screens-plugins.chat-stop") }));
+    expect(screen.getByRole("status")).toHaveTextContent("Stopped after 1m 5s.");
+  });
+
+  it("shows the stored duration of a restored answer, and none for one a reload cut off", async () => {
+    store([
+      {
+        ...newConversation(1),
+        name: "Two",
+        turns: [
+          {
+            q: "First",
+            steps: [],
+            answer: "Done.",
+            cites: [],
+            running: false,
+            note: "",
+            finished: true,
+            ms: 3_725_000,
+          },
+          {
+            q: "Second",
+            steps: [],
+            answer: "Half",
+            cites: [],
+            running: true,
+            note: "",
+            startedAt: 5,
+          },
+        ],
+      },
+    ]);
+    await mount("/");
+    await openDock();
+    expect(document.querySelector(".t-d-answer__foot")).toHaveTextContent("1h 2m");
+    expect(screen.queryByTestId("answer-duration")).not.toBeInTheDocument();
   });
 });

@@ -14,7 +14,7 @@ contract:
       statement: |
         Given the ownership overview has records belonging to multiple teams
         When the reader inspects a team's group
-        Then the group shows that team's records and its promise counts
+        Then the group shows that team's records and its scenario counts
 lineage:
   owner:
     team: atlas

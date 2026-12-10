@@ -1,0 +1,23 @@
+# Every model Atlas names. The Go backend embeds this file, the reader learns
+# the values from the agent state endpoint.
+
+# Claude Code aliases offered in the reader's model picker. Claude Code
+# resolves each alias to its current model. The note is English source text;
+# the reader shows it as sent.
+claude:
+  - id: haiku
+    label: Haiku
+    note: fast and economical, for locating information
+  - id: sonnet
+    label: Sonnet
+    note: balanced capability
+  - id: opus
+    label: Opus
+    note: for questions that need wider context
+
+# Models reached through the Codex CLI. The entry with role navigation runs
+# Atlas navigation turns.
+gpt:
+  - id: gpt-6-luna
+    label: Luna
+    role: navigation

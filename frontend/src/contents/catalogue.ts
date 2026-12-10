@@ -1,4 +1,5 @@
 import { tx } from "@/i18n";
+import { defectsMeasured } from "@/model/model";
 import {
   STATE_LABEL,
   type DerivedFeature,
@@ -359,10 +360,10 @@ export const CATALOGUE: Record<string, CatalogueDef> = {
   calibration: {
     g: "Registry",
     get label() {
-      return tx("ui.contents.catalogue-calibration");
+      return tx("ui.contents.catalogue-registry-comparison");
     },
     get desc() {
-      return tx("ui.contents.catalogue-whether-registry-follows-its-calibration-bands");
+      return tx("ui.contents.catalogue-compare-metrics-such-scenarios-per-record");
     },
     count: ({ v }) => {
       const band = scenarioBand(v);
@@ -443,7 +444,11 @@ export const CATALOGUE: Record<string, CatalogueDef> = {
     get desc() {
       return tx("ui.contents.catalogue-bugfix-commits-attributed-records-through-their");
     },
-    count: ({ v }) => numericValue(v.allFixes.length),
+    // No record keeps a register: the tile says so instead of 0.
+    count: ({ v }) =>
+      defectsMeasured(v.model)
+        ? numericValue(v.allFixes.length)
+        : unknown(tx("ui.contents.catalogue-not-measured")),
     items: ({ v }) =>
       v.allFixes.map(({ f, x }) => ({
         id: x.commit,

@@ -1,21 +1,14 @@
-import {
-  useCallback,
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-  type CSSProperties,
-  type KeyboardEvent,
-  type PointerEvent,
-} from "react";
+import { useEffect, useRef, type CSSProperties, type KeyboardEvent } from "react";
 import type { TextKey } from "../text";
 import { useText } from "../text";
+import { compareNames } from "../names";
 import {
   Icon,
   Badge,
   Button,
   IconButton,
   Segment,
+  Select,
   ListRow,
   Meter,
   Skeleton,
@@ -24,10 +17,12 @@ import {
   type Column,
   type SortDir,
   Sheet,
+  reducedMotion,
 } from "@facet-tools/ui";
 
 import { Mosaic, Ring, pct, pctText, shareFill } from "./charts";
 import { City3D } from "./City3D";
+import { DependencyMatrix } from "./DependencyMatrix";
 import { STOREY_NONE, StoreyLegend } from "./StoreyLegend";
 import {
   NOT_MEASURED,
@@ -42,41 +37,41 @@ import {
   type CountLens,
   type StoreyLens,
 } from "./storeyLens";
-import {
-  ZOOM_IN_MAX,
-  ZOOM_OUT_MAX,
-  iso,
-  layoutCity,
-  panView,
-  quad,
-  squarify,
-  turnCity,
-  wrapLabel,
-  zoomView,
-  type Building,
-  type CityLayout,
-  type ViewBox,
-} from "./city";
+import { quad, squarify, wrapLabel } from "./city";
 import type { DomainView, FeatureView } from "./model";
 import { LIFECYCLE } from "./parts";
+import { ReachChart } from "./ReachChart";
+import { useWebGL } from "./webgl";
+import { WIDTH_NAMES, WIDTH_NEXT_NAMES, nextWidth, type ProductWidth } from "./productWidth";
+import type { CityMode } from "./cityMode";
+import { ScenarioCard, type RecordScenario } from "../records/RecordDetailsPage";
+import { RecordCheck } from "../records/ConfirmedMark";
 
-export type ProductView = "city" | "treemap" | "list";
+export type ProductView = "city" | "treemap" | "dependencies" | "reach" | "list";
 
 export type ProductPageProps = {
   domains: DomainView[];
   features: FeatureView[];
+  knownRecordIds?: readonly string[];
   view: ProductView;
   state?: "ready" | "loading";
   selected?: string | null;
+  /** The chosen scenario of the chosen record, from a tower's storey. */
+  selectedScenario?: string | null;
+  /** A scenario of a record as the record page shows it, for the selection
+   * beside the city; absent or null shows the record instead. */
+  scenarioOf?: (record: string, scenario: string) => RecordScenario | null;
   /** Creation dates the slider steps through; `index` is the shown moment. */
   time?: { dates: string[]; index: number };
   mobile?: boolean;
+  /** Whether the host compared drift; the reach view draws no drift ring without it. */
+  driftMeasured?: boolean;
   /** List view. */
   page?: number;
   pageSize?: number;
   sort?: { key: string; dir: SortDir };
   onView?: (v: ProductView) => void;
-  onSelect?: (id: string | null) => void;
+  onSelect?: (id: string | null, scenario?: string) => void;
   onOpenRecord?: (id: string) => void;
   onOpenDomain?: (id: string) => void;
   onOpenCapability?: (domain: string, capability: string) => void;
@@ -87,21 +82,75 @@ export type ProductPageProps = {
   cityHeight?: number | null;
   /** `hover`: the city names only the place under the pointer and the chosen one. */
   cityNames?: "always" | "hover";
-  cityLabels?: "tag" | "pin" | "map";
+  cityLabels?: "tag" | "pin";
   /** Switches the names of every map view between always shown and shown on hover. */
   onCityNames?: (names: "always" | "hover") => void;
   storeyLens?: StoreyLens;
   onStoreyLens?: (lens: StoreyLens) => void;
+  /** How wide the page may grow on a wide screen; the switch shows only with `onWidth`. */
+  width?: ProductWidth;
+  /** A building per capability or a tower per record, and its switch. */
+  cityMode?: CityMode;
+  onCityMode?: (mode: CityMode) => void;
+  onWidth?: (width: ProductWidth) => void;
   storeyContentsHref?: (lens: CountLens) => string;
   onOpenStoreyContents?: (href: string) => void;
 };
 
 /** "Treemap" is the same word in every language, so it carries no text key. */
-const VIEWS: { value: ProductView; label: TextKey | null; icon: "map" | "grid" | "table" }[] = [
+const VIEWS: {
+  value: ProductView;
+  label: TextKey | null;
+  icon: "map" | "grid" | "board" | "network" | "table";
+}[] = [
   { value: "city", label: "ui.screens-frame.productpage-city", icon: "map" },
   { value: "treemap", label: null, icon: "grid" },
+  { value: "dependencies", label: "ui.screens-frame.productpage-dependencies", icon: "board" },
+  { value: "reach", label: "ui.screens-frame.productpage-reach", icon: "network" },
   { value: "list", label: "ui.screens-frame.productpage-list", icon: "table" },
 ];
+
+/** Steps the page's width through Standard, Wide and Max. Its name is the
+ * step it goes to; its tooltip says the step it is on. It has no pressed
+ * state: it steps through three widths rather than turning one on. */
+function WidthSwitch({
+  width,
+  onWidth,
+  inCity,
+}: {
+  width: ProductWidth;
+  onWidth: (width: ProductWidth) => void;
+  inCity: boolean;
+}) {
+  const { t } = useText();
+  const next = nextWidth(width);
+  return (
+    <Button
+      variant="quiet"
+      size={inCity ? "small" : "default"}
+      className="t-btn--icon t-a-width-switch"
+      aria-label={t(WIDTH_NEXT_NAMES[next])}
+      title={t(WIDTH_NAMES[width])}
+      data-testid="product-width"
+      data-width={width}
+      onClick={() => onWidth(next)}
+    >
+      <svg
+        width={inCity ? 14 : 16}
+        height={inCity ? 14 : 16}
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="2"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        aria-hidden="true"
+      >
+        <path d="M3 12h18M7 8l-4 4 4 4M17 8l4 4-4 4" />
+      </svg>
+    </Button>
+  );
+}
 
 /** Features that existed at the slider's moment; undated ones only appear at the end. */
 export function visibleAt(features: FeatureView[], time?: { dates: string[]; index: number }) {
@@ -120,10 +169,11 @@ function countAt(feature: FeatureView, day?: string): FeatureView {
 
 // @facet: registry/coverage/product-city
 // @facet-role: primary
+// @facet: registry/coverage/product-reach
+// @facet-role: related
 export function ProductPage(props: ProductPageProps) {
   const {
     domains,
-    view,
     state = "ready",
     time,
     mobile,
@@ -134,15 +184,71 @@ export function ProductPage(props: ProductPageProps) {
     storeyLens = "tests",
   } = props;
   const { t, plural } = useText();
+  // The city needs WebGL. Without it, or once it is lost, the page shows the
+  // treemap in its place, whatever the link or the stored choice asked for.
+  const webgl = useWebGL();
+  const view: ProductView = props.view === "city" && !webgl ? "treemap" : props.view;
   const known = props.features.filter((f) => domains.some((d) => d.id === f.domain));
   // The last stop is the present: every fix counts there, dated or not.
   const day = time && time.index < time.dates.length - 1 ? time.dates[time.index] : undefined;
   const features = visibleAt(known, time).map((feature) => countAt(feature, day));
+  // Reach counts taxonomy features only: a domain that only records use is not
+  // part of the product's declared structure.
+  const taxonomyDomains = domains.filter((d) => d.declared !== false);
+  const taxonomyFeatures = features.filter((f) => taxonomyDomains.some((d) => d.id === f.domain));
   const sel = selected ? (features.find((f) => f.id === selected) ?? null) : null;
+  // A tower's storey chose one of the record's scenarios: the selection shows it.
+  const scenario =
+    sel && view === "city" && props.cityMode === "towers" && props.selectedScenario
+      ? (props.scenarioOf?.(sel.id, props.selectedScenario) ?? null)
+      : null;
   const loading = state === "loading";
-  const rank = !sel && !mobile && !loading && view !== "list" && storeyLens !== "tests";
+  const isMap = view === "city" || view === "treemap";
+  const viewOptions = VIEWS.map((v) => ({
+    value: v.value,
+    icon: v.icon,
+    label: v.label ? t(v.label) : "Treemap",
+    ...(v.value === "city" && !webgl
+      ? { disabled: true, reason: t("ui.screens-frame.productpage-needs-webgl") }
+      : {}),
+  }));
+  const rank = !sel && !mobile && !loading && isMap && storeyLens !== "tests";
   const early = !!time && time.index < time.dates.length - 1;
   const range = useRef<HTMLInputElement>(null);
+
+  const width = props.width ?? "standard";
+  // One switch for the page's width: below the city's own controls in the
+  // city, beside the view's switches in every other view.
+  // A step the reader chose, not one read from the stored preference, brings
+  // the stage under the bars once the page has its new size: at Max the whole
+  // city is in view without scrolling.
+  const stage = useRef<HTMLDivElement>(null);
+  // The step the reader asked for: only reaching that step scrolls, so a
+  // request the page did not follow (its storage refused) cannot make a later
+  // change from elsewhere scroll.
+  const align = useRef<ProductWidth | null>(null);
+  useEffect(() => {
+    if (align.current !== width) return;
+    align.current = null;
+    const frame = requestAnimationFrame(() =>
+      stage.current?.scrollIntoView?.({
+        block: "start",
+        behavior: reducedMotion() ? "auto" : "smooth",
+      }),
+    );
+    return () => cancelAnimationFrame(frame);
+  }, [width]);
+  const onWidth = props.onWidth;
+  const widthSwitch = onWidth ? (
+    <WidthSwitch
+      width={width}
+      onWidth={(next) => {
+        align.current = next;
+        onWidth(next);
+      }}
+      inCity={view === "city"}
+    />
+  ) : null;
 
   // Headline figures count every record, so they agree with the top bar and the
   // overview page; a record outside the taxonomy is named, not dropped.
@@ -174,9 +280,10 @@ export function ProductPage(props: ProductPageProps) {
       className="t-page t-a-product"
       data-testid="product"
       data-view={view}
+      data-width={width}
       style={
         props.cityHeight
-          ? ({ "--t-a-city-min": `${props.cityHeight}px` } as CSSProperties)
+          ? ({ "--atlas-city-min": `${props.cityHeight}px` } as CSSProperties)
           : undefined
       }
     >
@@ -205,24 +312,38 @@ export function ProductPage(props: ProductPageProps) {
           </p>
         </div>
         <div className="t-a-product__tools">
-          <Segment
-            label={t("ui.screens-frame.productpage-view")}
-            value={view}
-            options={VIEWS.map((v) => ({ ...v, label: v.label ? t(v.label) : "Treemap" }))}
-            onChange={onView}
-          />
-          {view !== "list" ? (
+          {/* Five views do not fit one row of a phone: there they are a select. */}
+          {mobile ? (
+            <Select
+              aria-label={t("ui.screens-frame.productpage-view")}
+              value={view}
+              onValueChange={(v) => onView?.(v as ProductView)}
+              options={viewOptions.map((v) => ({
+                value: v.value,
+                label: v.reason ? `${v.label} (${v.reason})` : v.label,
+                disabled: v.disabled,
+              }))}
+            />
+          ) : (
+            <Segment
+              label={t("ui.screens-frame.productpage-view")}
+              value={view}
+              options={viewOptions}
+              onValueChange={onView}
+            />
+          )}
+          {isMap ? (
             <div className="t-a-storey-control" data-testid="storey-lens">
               <span className="t-meta">{t(STOREY_LENS_LABEL)}</span>
               <Segment
                 label={t(STOREY_LENS_LABEL)}
                 value={storeyLens}
                 options={storeyLensOptions(t)}
-                onChange={props.onStoreyLens}
+                onValueChange={props.onStoreyLens}
               />
             </div>
           ) : null}
-          {view !== "list" && props.onCityNames ? (
+          {isMap && props.onCityNames ? (
             <IconButton
               icon="eye"
               label={t("ui.screens-frame.productpage-names-only-hover")}
@@ -231,6 +352,7 @@ export function ProductPage(props: ProductPageProps) {
               onClick={() => props.onCityNames?.(props.cityNames === "hover" ? "always" : "hover")}
             />
           ) : null}
+          {view === "city" && !loading ? null : widthSwitch}
         </div>
       </header>
 
@@ -238,6 +360,7 @@ export function ProductPage(props: ProductPageProps) {
        * strip: a long selection lengthens the page and narrows what stands
        * beside it, and never lies over it. */}
       <div
+        ref={stage}
         className="t-a-product__stage"
         data-testid="product-stage"
         data-selected={sel && !mobile ? "true" : undefined}
@@ -253,29 +376,16 @@ export function ProductPage(props: ProductPageProps) {
                   domains={domains}
                   features={features}
                   selected={sel?.id ?? null}
+                  selectedScenario={props.selectedScenario ?? null}
                   onSelect={onSelect}
                   onOpenDomain={props.onOpenDomain}
                   onOpenCapability={props.onOpenCapability}
                   names={props.cityNames}
                   labels={props.cityLabels}
                   lens={storeyLens}
-                  fallback={
-                    <>
-                      <City
-                        domains={domains}
-                        features={features}
-                        selected={sel?.id ?? null}
-                        onSelect={onSelect}
-                        onOpenDomain={props.onOpenDomain}
-                        lens={storeyLens}
-                      />
-                      {storeyLens === "tests" ? (
-                        <Legend view="city" />
-                      ) : (
-                        <StoreyLegend features={features} lens={storeyLens} />
-                      )}
-                    </>
-                  }
+                  extraControl={widthSwitch}
+                  mode={props.cityMode}
+                  onMode={props.onCityMode}
                 />
               ) : view === "treemap" ? (
                 <Treemap
@@ -285,12 +395,28 @@ export function ProductPage(props: ProductPageProps) {
                   onSelect={onSelect}
                   lens={storeyLens}
                 />
+              ) : view === "dependencies" ? (
+                <DependencyMatrix
+                  domains={domains}
+                  features={features}
+                  knownRecordIds={
+                    props.knownRecordIds ?? props.features.map((feature) => feature.id)
+                  }
+                  onOpenRecord={props.onOpenRecord}
+                />
+              ) : view === "reach" ? (
+                <ReachChart
+                  domains={taxonomyDomains}
+                  features={taxonomyFeatures}
+                  driftMeasured={props.driftMeasured}
+                  onOpenRecord={props.onOpenRecord}
+                />
               ) : (
                 <FeatureTable {...props} features={features} />
               )}
               {!loading && view === "treemap" ? (
                 storeyLens === "tests" ? (
-                  <Legend view={view} />
+                  <Legend />
                 ) : (
                   <StoreyLegend features={features} lens={storeyLens} />
                 )
@@ -361,7 +487,11 @@ export function ProductPage(props: ProductPageProps) {
             className="t-raised t-a-product__aside t-anim-rise"
             aria-label={t("ui.screens-frame.productpage-selection")}
           >
-            <Selection f={sel} {...props} />
+            {scenario ? (
+              <ScenarioSelection f={sel} s={scenario} {...props} />
+            ) : (
+              <Selection f={sel} {...props} />
+            )}
           </aside>
         ) : rank ? (
           <StoreyRanking {...props} features={features} lens={storeyLens} />
@@ -372,11 +502,17 @@ export function ProductPage(props: ProductPageProps) {
         <Sheet
           open={!!sel}
           side="bottom"
-          title={sel?.slug ?? ""}
+          title={sel ? (sel.label ?? sel.slug) : ""}
           meta={sel?.id}
-          onClose={() => onSelect?.(null)}
+          onOpenChange={(open) => {
+            if (!open) onSelect?.(null);
+          }}
         >
-          {sel ? <Selection f={sel} {...props} bare /> : null}
+          {sel && scenario ? (
+            <ScenarioSelection f={sel} s={scenario} {...props} bare />
+          ) : sel ? (
+            <Selection f={sel} {...props} bare />
+          ) : null}
         </Sheet>
       ) : null}
     </div>
@@ -399,405 +535,13 @@ function Steady({ shown, reserve }: { shown: string; reserve?: string | null }) 
   );
 }
 
-/** City ---------------------------------------------------------------------------------------------- */
-
-const UNIT = 16;
+/** Treemap and list keys -------------------------------------------------------------------------- */
 
 function onKey(e: KeyboardEvent, run: () => void) {
   if (e.key === "Enter" || e.key === " ") {
     e.preventDefault();
     run();
   }
-}
-
-/** Drawing units of one world unit. */
-function viewOf(city: CityLayout): ViewBox {
-  const { minX, minY, maxX, maxY } = city.bounds;
-  const pad = 2.2;
-  return {
-    x: (minX - pad) * UNIT,
-    y: (minY - pad) * UNIT,
-    w: (maxX - minX + pad * 2) * UNIT,
-    h: (maxY - minY + pad * 2) * UNIT,
-  };
-}
-
-/** A drag shorter than this many pixels is a click. */
-const DRAG_SLOP = 4;
-const KEY_PAN = 0.08;
-const BUTTON_ZOOM = 1.4;
-
-/** The product city as a map: the wheel, a pinch and the + − buttons zoom
- * towards the pointer, dragging or the arrow keys move it, the turn buttons
- * show it from another side, and "fit" brings the whole city back. */
-
-function City({
-  domains,
-  features,
-  selected,
-  onSelect,
-  onOpenDomain,
-  lens,
-}: {
-  lens: StoreyLens;
-  domains: DomainView[];
-  features: FeatureView[];
-  selected: string | null;
-  onSelect?: (id: string | null) => void;
-  onOpenDomain?: (id: string) => void;
-}) {
-  const { t } = useText();
-  const [quarter, setQuarter] = useState(0);
-  const laid = useMemo(() => layoutCity(domains, features), [domains, features]);
-  const city = useMemo(() => turnCity(laid, quarter), [laid, quarter]);
-  const base = useMemo(() => viewOf(city), [city]);
-  const svg = useRef<SVGSVGElement>(null);
-  const baseRef = useRef(base);
-  useEffect(() => {
-    baseRef.current = base;
-  }, [base]);
-  // The view belongs to one city: a new city (another time, another turn)
-  // starts whole, without an effect that resets it after the fact.
-  const [held, setHeld] = useState({ key: base, view: base });
-  const view = held.key === base ? held.view : base;
-  const update = useCallback(
-    (next: (v: ViewBox, b: ViewBox) => ViewBox) =>
-      setHeld((s) => {
-        const b = baseRef.current;
-        return { key: b, view: next(s.key === b ? s.view : b, b) };
-      }),
-    [],
-  );
-
-  /** Client pixels to drawing units, through the element's own transform. */
-  const toDrawing = useCallback((clientX: number, clientY: number): [number, number] => {
-    const el = svg.current;
-    const m = el?.getScreenCTM?.();
-    if (!el || !m) return [0, 0];
-    const p = new DOMPoint(clientX, clientY).matrixTransform(m.inverse());
-    return [p.x, p.y];
-  }, []);
-
-  // The wheel zooms. React registers wheel listeners as passive, and a passive
-  // listener cannot keep the page from scrolling, so this one is added by hand.
-  useEffect(() => {
-    const el = svg.current;
-    if (!el) return;
-    const onWheel = (e: WheelEvent) => {
-      e.preventDefault();
-      const at = toDrawing(e.clientX, e.clientY);
-      const factor = Math.exp(-e.deltaY * 0.0015);
-      update((v, b) => zoomView(v, factor, at, b));
-    };
-    el.addEventListener("wheel", onWheel, { passive: false });
-    return () => el.removeEventListener("wheel", onWheel);
-  }, [toDrawing, update]);
-
-  // Pointers: one drags, two pinch. A drag must not also count as a click.
-  const pointers = useRef(new Map<number, [number, number]>());
-  const drag = useRef({ moved: false, start: [0, 0] as [number, number] });
-  const onPointerDown = (e: PointerEvent<SVGSVGElement>) => {
-    if (e.button !== 0 && e.pointerType === "mouse") return;
-    pointers.current.set(e.pointerId, [e.clientX, e.clientY]);
-    if (pointers.current.size === 1) drag.current = { moved: false, start: [e.clientX, e.clientY] };
-  };
-  const onPointerMove = (e: PointerEvent<SVGSVGElement>) => {
-    const last = pointers.current.get(e.pointerId);
-    if (!last) return;
-    const now: [number, number] = [e.clientX, e.clientY];
-    if (pointers.current.size === 1) {
-      const [sx, sy] = drag.current.start;
-      if (!drag.current.moved && Math.hypot(now[0] - sx, now[1] - sy) < DRAG_SLOP) return;
-      if (!drag.current.moved) {
-        drag.current.moved = true;
-        e.currentTarget.setPointerCapture?.(e.pointerId);
-      }
-      const a = toDrawing(last[0], last[1]);
-      const b = toDrawing(now[0], now[1]);
-      update((v, w) => panView(v, a[0] - b[0], a[1] - b[1], w));
-    } else if (pointers.current.size === 2) {
-      drag.current.moved = true;
-      const other = [...pointers.current.entries()].find(([id]) => id !== e.pointerId)![1];
-      const before = Math.hypot(last[0] - other[0], last[1] - other[1]);
-      const after = Math.hypot(now[0] - other[0], now[1] - other[1]);
-      if (before > 0 && after > 0) {
-        const at = toDrawing((now[0] + other[0]) / 2, (now[1] + other[1]) / 2);
-        update((v, b) => zoomView(v, after / before, at, b));
-      }
-    }
-    pointers.current.set(e.pointerId, now);
-  };
-  const onPointerUp = (e: PointerEvent<SVGSVGElement>) => {
-    pointers.current.delete(e.pointerId);
-  };
-
-  const zoomBy = (factor: number) =>
-    update((v, b) => zoomView(v, factor, [v.x + v.w / 2, v.y + v.h / 2], b));
-  const panBy = (fx: number, fy: number) => update((v, b) => panView(v, v.w * fx, v.h * fy, b));
-  const onKeyDown = (e: KeyboardEvent<SVGSVGElement>) => {
-    const moves: Record<string, [number, number]> = {
-      ArrowLeft: [-KEY_PAN, 0],
-      ArrowRight: [KEY_PAN, 0],
-      ArrowUp: [0, -KEY_PAN],
-      ArrowDown: [0, KEY_PAN],
-    };
-    if (moves[e.key]) panBy(...moves[e.key]);
-    else if (e.key === "+" || e.key === "=") zoomBy(BUTTON_ZOOM);
-    else if (e.key === "-" || e.key === "_") zoomBy(1 / BUTTON_ZOOM);
-    else if (e.key === "0") update((_, b) => b);
-    else return;
-    e.preventDefault();
-  };
-
-  const zoom = base.w / view.w;
-  return (
-    <div className="t-a-citymap">
-      <svg
-        ref={svg}
-        className="t-a-city"
-        viewBox={[view.x, view.y, view.w, view.h].map((v) => v.toFixed(1)).join(" ")}
-        role="group"
-        tabIndex={0}
-        aria-label={t("ui.screens-frame.productpage-product-city-count-records", {
-          count: features.length,
-        })}
-        aria-describedby="t-a-city-keys"
-        data-testid="city"
-        data-zoom={zoom.toFixed(2)}
-        data-turn={quarter}
-        data-dim={selected ? "true" : undefined}
-        onPointerDown={onPointerDown}
-        onPointerMove={onPointerMove}
-        onPointerUp={onPointerUp}
-        onPointerCancel={onPointerUp}
-        onKeyDown={onKeyDown}
-        onDoubleClick={(e) => {
-          const at = toDrawing(e.clientX, e.clientY);
-          update((v, b) => zoomView(v, 2, at, b));
-        }}
-        onClickCapture={(e) => {
-          // The click that ends a drag is not a choice.
-          if (drag.current.moved) {
-            e.stopPropagation();
-            drag.current.moved = false;
-          }
-        }}
-        onClick={(e) => {
-          if (e.target === e.currentTarget) onSelect?.(null);
-        }}
-      >
-        {city.districts.map((d) => (
-          <g key={d.key} className="t-a-city__district">
-            <polygon
-              points={quad(
-                [
-                  [d.x, d.y, 0],
-                  [d.x + d.w, d.y, 0],
-                  [d.x + d.w, d.y + d.d, 0],
-                  [d.x, d.y + d.d, 0],
-                ],
-                UNIT,
-              )}
-            />
-          </g>
-        ))}
-        {city.blocks.map((b) => {
-          const [lx, ly] = iso(b.x + 0.3, b.y + b.d);
-          const tx = lx * UNIT;
-          const ty = ly * UNIT + 11;
-          const lines = wrapLabel(b.label, (b.w * UNIT) / 5.6);
-          return (
-            <g key={b.key} className="t-a-city__block">
-              <polygon
-                points={quad(
-                  [
-                    [b.x, b.y, 0],
-                    [b.x + b.w, b.y, 0],
-                    [b.x + b.w, b.y + b.d, 0],
-                    [b.x, b.y + b.d, 0],
-                  ],
-                  UNIT,
-                )}
-              />
-              <text
-                x={tx}
-                y={ty}
-                className="t-a-city__cap"
-                transform={`rotate(30 ${tx} ${ty})`}
-                data-testid={`city-cap-${b.key}`}
-              >
-                {lines.map((line, i) => (
-                  <tspan key={i} x={tx} dy={i ? 10 : 0}>
-                    {line}
-                  </tspan>
-                ))}
-              </text>
-            </g>
-          );
-        })}
-        {city.buildings.map((b) => (
-          <Tower
-            key={b.feature.id}
-            b={b}
-            lens={lens}
-            selected={selected === b.feature.id}
-            onSelect={onSelect}
-          />
-        ))}
-        {city.districts.map((d) => {
-          const [lx, ly] = iso(d.x + 0.6, d.y + d.d);
-          const tx = lx * UNIT;
-          const ty = ly * UNIT + 20;
-          return (
-            <text
-              key={d.key}
-              x={tx}
-              y={ty}
-              className="t-a-city__label"
-              transform={`rotate(30 ${tx} ${ty})`}
-              role="link"
-              tabIndex={0}
-              onClick={() => onOpenDomain?.(d.domain)}
-              onKeyDown={(e) => onKey(e, () => onOpenDomain?.(d.domain))}
-            >
-              {d.label}
-            </text>
-          );
-        })}
-      </svg>
-      <div
-        className="t-a-citymap__tools t-raised"
-        role="toolbar"
-        aria-label={t("ui.screens-frame.productpage-map-controls")}
-      >
-        <IconButton
-          icon="zoomIn"
-          label={t("ui.screens-frame.productpage-zoom")}
-          size="small"
-          data-testid="city-zoom-in"
-          disabled={zoom >= ZOOM_IN_MAX - 0.01}
-          onClick={() => zoomBy(BUTTON_ZOOM)}
-        />
-        <IconButton
-          icon="zoomOut"
-          label={t("ui.screens-frame.productpage-zoom-out")}
-          size="small"
-          data-testid="city-zoom-out"
-          disabled={zoom <= 1 / ZOOM_OUT_MAX + 0.01}
-          onClick={() => zoomBy(1 / BUTTON_ZOOM)}
-        />
-        <IconButton
-          icon="rotateLeft"
-          label={t("ui.screens-frame.productpage-turn-left")}
-          size="small"
-          data-testid="city-turn-left"
-          onClick={() => setQuarter((q) => (q + 3) % 4)}
-        />
-        <IconButton
-          icon="rotateRight"
-          label={t("ui.screens-frame.productpage-turn-right")}
-          size="small"
-          data-testid="city-turn-right"
-          onClick={() => setQuarter((q) => (q + 1) % 4)}
-        />
-        <IconButton
-          icon="fit"
-          label={t("ui.screens-frame.productpage-show-whole-city")}
-          size="small"
-          data-testid="city-fit"
-          onClick={() => update((_, b) => b)}
-        />
-      </div>
-      <p id="t-a-city-keys" className="t-sr">
-        {t("ui.screens-frame.productpage-drag-turn-shift-drag-right-drag")}
-      </p>
-    </div>
-  );
-}
-
-function Tower({
-  b,
-  lens,
-  selected,
-  onSelect,
-}: {
-  b: Building;
-  lens: StoreyLens;
-  selected: boolean;
-  onSelect?: (id: string | null) => void;
-}) {
-  const text = useText();
-  const { t } = text;
-  const { x, y, w, h, feature: f } = b;
-  const p = pct(f.proven, f.scenarios);
-  const fill =
-    lens !== "tests"
-      ? storeyFill(f, lens)
-      : f.lifecycle === "planned"
-        ? "var(--t-plan-wash)"
-        : shareFill(p);
-  const top = quad(
-    [
-      [x, y, h],
-      [x + w, y, h],
-      [x + w, y + w, h],
-      [x, y + w, h],
-    ],
-    UNIT,
-  );
-  const left = quad(
-    [
-      [x, y + w, 0],
-      [x + w, y + w, 0],
-      [x + w, y + w, h],
-      [x, y + w, h],
-    ],
-    UNIT,
-  );
-  const right = quad(
-    [
-      [x + w, y, 0],
-      [x + w, y + w, 0],
-      [x + w, y + w, h],
-      [x + w, y, h],
-    ],
-    UNIT,
-  );
-  const [mx, my] = iso(x + w / 2, y + w / 2, h);
-  return (
-    <g
-      className="t-a-tower"
-      role="button"
-      tabIndex={0}
-      aria-pressed={selected}
-      aria-label={
-        lens !== "tests"
-          ? storeyLabel(f, lens, text)
-          : t(
-              f.drift
-                ? "ui.screens-frame.productpage-id-scenarios-scenarios-share-test-named"
-                : "ui.screens-frame.productpage-id-scenarios-scenarios-share-test-named-tower",
-              {
-                id: f.id,
-                scenarios: f.scenarios,
-                share: pctText(p, t),
-              },
-            )
-      }
-      data-planned={(lens === "tests" && f.lifecycle === "planned") || undefined}
-      data-selected={selected || undefined}
-      data-testid={`tower-${f.id}`}
-      onClick={() => onSelect?.(selected ? null : f.id)}
-      onKeyDown={(e) => onKey(e, () => onSelect?.(selected ? null : f.id))}
-      style={{ ["--t-a-fill" as string]: fill }}
-    >
-      <polygon points={right} className="t-a-tower__r" />
-      <polygon points={left} className="t-a-tower__l" />
-      <polygon points={top} className="t-a-tower__t" />
-      {f.drift ? <circle cx={mx * UNIT} cy={my * UNIT} r="3" className="t-a-tower__drift" /> : null}
-      <title>{lens === "tests" ? f.id : storeyLabel(f, lens, text)}</title>
-    </g>
-  );
 }
 
 function CitySkeleton() {
@@ -839,7 +583,7 @@ function CitySkeleton() {
   );
 }
 
-function Legend({ view }: { view: "city" | "treemap" }) {
+function Legend() {
   const { t } = useText();
   return (
     <div className="t-a-legend t-meta" aria-label={t("ui.screens-frame.productpage-legend")}>
@@ -853,11 +597,7 @@ function Legend({ view }: { view: "city" | "treemap" }) {
         <span className="t-dot t-dot--warn" /> {t("ui.screens-frame.productpage-drift")}
       </span>
       <span data-testid="product-legend-size">
-        {t(
-          view === "treemap"
-            ? "ui.screens-frame.productpage-area-scenarios"
-            : "ui.screens-frame.productpage-height-scenarios",
-        )}
+        {t("ui.screens-frame.productpage-area-scenarios")}
       </span>
     </div>
   );
@@ -992,7 +732,7 @@ function Treemap({
                           lens !== "tests"
                             ? storeyLabel(f, lens, text)
                             : t("ui.screens-frame.productpage-id-share-test-named", {
-                                id: f.id,
+                                id: f.label ?? f.id,
                                 share: pctText(p, t),
                               })
                         }
@@ -1003,7 +743,7 @@ function Treemap({
                             lens !== "tests"
                               ? storeyFill(f, lens)
                               : f.lifecycle === "planned"
-                                ? "var(--t-plan-wash)"
+                                ? "var(--t-intent-plan-wash)"
                                 : shareFill(p),
                         }}
                         onClick={() => onSelect?.(selected === f.id ? null : f.id)}
@@ -1030,8 +770,13 @@ function Treemap({
 
 const LIFE_RANK = { active: 0, planned: 1, deprecated: 2 } as const;
 
-/** Sorted by one column; equal values fall back to the id so the order never looks random. */
-function sorted(features: FeatureView[], sort?: { key: string; dir: SortDir }) {
+/** Sorted by one column; equal values fall back to the id so the order never
+ * looks random. The record column sorts by the name it shows. */
+export function sorted(
+  features: FeatureView[],
+  sort?: { key: string; dir: SortDir },
+  locale?: string,
+) {
   if (!sort) return features;
   const val = (f: FeatureView): string | number => {
     switch (sort.key) {
@@ -1046,13 +791,20 @@ function sorted(features: FeatureView[], sort?: { key: string; dir: SortDir }) {
       case "lifecycle":
         return LIFE_RANK[f.lifecycle];
       default:
-        return f.id;
+        return f.label ?? f.slug;
     }
   };
   return [...features].sort((a, b) => {
     const x = val(a);
     const y = val(b);
-    const r = x < y ? -1 : x > y ? 1 : 0;
+    const r =
+      typeof x === "string" && typeof y === "string"
+        ? compareNames(x, y, locale)
+        : x < y
+          ? -1
+          : x > y
+            ? 1
+            : 0;
     if (r !== 0) return sort.dir === "asc" ? r : -r;
     return a.id < b.id ? -1 : a.id > b.id ? 1 : 0;
   });
@@ -1069,8 +821,8 @@ function FeatureTable({
   onSelect,
   selected,
 }: ProductPageProps) {
-  const { t, number: nf } = useText();
-  const rows = sorted(features, sort).slice((page - 1) * pageSize, page * pageSize);
+  const { t, number: nf, locale } = useText();
+  const rows = sorted(features, sort, locale).slice((page - 1) * pageSize, page * pageSize);
   const cols: Column<FeatureView>[] = [
     {
       key: "id",
@@ -1078,8 +830,8 @@ function FeatureTable({
       sortable: true,
       render: (f) => (
         <span className="t-stack" style={{ gap: 2 }}>
-          <span className="t-mono">{f.slug}</span>
-          <span className="t-meta">
+          <span className={f.label ? undefined : "t-mono"}>{f.label ?? f.slug}</span>
+          <span className="t-meta t-mono">
             {f.domain}/{f.capability}
           </span>
         </span>
@@ -1105,7 +857,7 @@ function FeatureTable({
               thin
               tone={f.proven === f.scenarios ? "ok" : "warn"}
               label={t("ui.screens-frame.productpage-title-test-named", {
-                title: f.slug,
+                title: f.label ?? f.slug,
               })}
             />
           </span>
@@ -1151,7 +903,7 @@ function FeatureTable({
         rows={rows}
         rowKey={(f) => f.id}
         sort={sort}
-        onSort={onSort}
+        onSortChange={(next) => onSort?.(next.key)}
         onRowClick={(f) => onSelect?.(selected === f.id ? null : f.id)}
         dense
       />
@@ -1160,7 +912,7 @@ function FeatureTable({
         pageSize={pageSize}
         total={features.length}
         compact={mobile}
-        onPage={onPage}
+        onPageChange={onPage}
       />
     </div>
   );
@@ -1216,7 +968,9 @@ function StoreyRanking({
               className="t-a-storey-ranking__row"
               onClick={() => onSelect?.(feature.id)}
             >
-              <span className="t-mono t-wrap">{feature.id}</span>
+              <span className={feature.label ? "t-wrap" : "t-mono t-wrap"}>
+                {feature.label ?? feature.id}
+              </span>
               <span className="t-num">{number(count)}</span>
               <span className="t-a-storey-ranking__bar" aria-hidden="true">
                 <span
@@ -1260,6 +1014,7 @@ function Selection({
   onOpenRecord,
   onOpenCapability,
   onSelect,
+  driftMeasured,
 }: ProductPageProps & { f: FeatureView; bare?: boolean }) {
   const text = useText();
   const { t, plural, number: nf } = text;
@@ -1278,7 +1033,14 @@ function Selection({
           />
         </div>
       ) : null}
-      {!bare ? <span className="t-h3 t-mono">{f.slug}</span> : null}
+      {!bare ? (
+        <span className="t-row" style={{ gap: 8 }}>
+          <span className={f.label ? "t-h3" : "t-h3 t-mono"}>{f.label ?? f.slug}</span>
+          {f.ownerConfirmed ? <RecordCheck /> : null}
+        </span>
+      ) : f.ownerConfirmed ? (
+        <RecordCheck />
+      ) : null}
       <span className="t-muted t-clamp-3">{f.summary}</span>
       <div className="t-row" style={{ gap: 14 }}>
         <Ring value={p} size={64} label={t("ui.screens-frame.productpage-test-named-selection")} />
@@ -1291,6 +1053,7 @@ function Selection({
           </span>
           <Mosaic
             cells={f.mosaic ?? Array.from({ length: f.scenarios }, (_, i) => i < f.proven)}
+            checks={f.confirmed}
             label={t("ui.screens-frame.productpage-promises")}
           />
         </div>
@@ -1320,7 +1083,9 @@ function Selection({
         <dd className={f.drift ? "t-warn" : undefined}>
           {f.drift
             ? plural("ui.screens-frame.productpage-count-files", f.drift)
-            : t("ui.screens-frame.productpage-none")}
+            : driftMeasured === false
+              ? t("ui.screens-frame.productpage-not-measured")
+              : t("ui.screens-frame.productpage-none")}
         </dd>
         <dt>{t("ui.screens-frame.productpage-knowledge-open")}</dt>
         <dd>{t("ui.screens-frame.productpage-count-5", { count: f.knowledgeOpen })}</dd>
@@ -1329,6 +1094,55 @@ function Selection({
       </dl>
       <Button variant="primary" iconAfter="forward" onClick={() => onOpenRecord?.(f.id)}>
         {t("ui.screens-frame.productpage-open-record")}
+      </Button>
+    </div>
+  );
+}
+
+/** A scenario chosen on a tower's storey: the scenario as the record page
+ * shows it, its record, and the way back to the record. */
+function ScenarioSelection({
+  f,
+  s,
+  bare,
+  onSelect,
+  onOpenRecord,
+}: ProductPageProps & { f: FeatureView; s: RecordScenario; bare?: boolean }) {
+  const { t } = useText();
+  return (
+    <div className="t-stack t-a-sel" style={{ gap: 14 }} data-testid="selection-scenario">
+      {!bare ? (
+        <div className="t-row t-row--between">
+          <span className="t-eyebrow">{t("ui.screens-frame.productpage-scenario")}</span>
+          <Button
+            size="small"
+            variant="quiet"
+            icon="close"
+            aria-label={t("ui.screens-frame.productpage-clear-selection")}
+            onClick={() => onSelect?.(null)}
+          />
+        </div>
+      ) : null}
+      <ScenarioCard s={s} render={(text) => text} />
+      <dl className="t-a-kv">
+        <dt>{t("ui.screens-frame.productpage-record")}</dt>
+        <dd className="t-stack" style={{ gap: 2 }}>
+          <span className="t-row" style={{ gap: 8 }}>
+            <button
+              type="button"
+              className={f.label ? "t-a-link" : "t-a-link t-mono"}
+              data-testid="selection-scenario-record"
+              onClick={() => onOpenRecord?.(f.id)}
+            >
+              {f.label ?? f.id}
+            </button>
+            {f.ownerConfirmed ? <RecordCheck /> : null}
+          </span>
+          <span className="t-muted t-clamp-3">{f.summary}</span>
+        </dd>
+      </dl>
+      <Button variant="quiet" icon="back" onClick={() => onSelect?.(f.id)}>
+        {t("ui.screens-frame.productpage-back-record")}
       </Button>
     </div>
   );

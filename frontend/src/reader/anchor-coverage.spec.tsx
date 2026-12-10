@@ -1,6 +1,6 @@
 /** The anchors and files out of step with the records, on the developer's
  * Overview of the real Atlas (the role a first visit reads under). TaskFlow sends one orphaned anchor and a
- * file list without line counts; each case changes the scan where it needs
+ * file list without aggregate line counts; each case changes the scan where it needs
  * something else and checks first that the change is there. */
 
 import { render, screen, within } from "@testing-library/react";
@@ -43,21 +43,25 @@ describe("anchors and files on the developer's overview", () => {
     expect(row).toHaveTextContent(`${"@"}facet: tasks/edit/inline-edit`);
   });
 
-  it("counts files and says so where the run counted no lines", () => {
-    const model = withScan({ totalLoc: undefined, anchoredLoc: undefined });
+  it("reports unavailable line totals alongside individual file line counts", () => {
+    const model = withScan({
+      totalLoc: undefined,
+      anchoredLoc: undefined,
+      unanchoredFiles: [{ path: "src/fixture.ts", loc: 21837 }],
+    });
     const files = anchorCoverage(model).undescribed!;
     // Precondition: a file list without a line total.
     expect(files.length).toBeGreaterThan(0);
     expect(anchorCoverage(model).measure.unit).toBe("files");
     const sheet = developerOverview(model);
     expect(within(sheet).getByTestId("coverage-files-head")).toHaveTextContent(
-      `${files.length} files · lines not counted`,
+      `1 file · total line count unavailable`,
     );
-    expect(
-      within(within(sheet).getByRole("list", { name: "Files without an anchor" })).getAllByRole(
-        "listitem",
-      )[0],
-    ).toHaveTextContent(files[0].path);
+    const file = within(
+      within(sheet).getByRole("list", { name: "Files without an anchor" }),
+    ).getByRole("listitem");
+    expect(file).toHaveTextContent(files[0].path);
+    expect(file).toHaveTextContent("21,837 lines");
   });
 
   it("measures the undescribed part in lines against the lines read", () => {
@@ -74,7 +78,7 @@ describe("anchors and files on the developer's overview", () => {
       "Every file read is described.",
     );
     expect(within(clean).getByTestId("coverage-files-head")).toHaveTextContent(
-      "0 files · lines not counted",
+      "0 files · total line count unavailable",
     );
   });
 

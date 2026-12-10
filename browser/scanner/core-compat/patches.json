@@ -1,0 +1,18 @@
+{
+  "version": "v0.1.0-rc.8",
+  "sources": [
+    {"version": "v0.1.0-rc.8", "sum": "h1:THKaNzEacHV26h2ML9aNJyFrjC1YHxM5OZJJ67rdx3Y="}
+  ],
+  "excludeJS": {
+    "registry/test_execution_unix.go": "f76b4819427f18ef847f07a5fa7599a2565110be2c81c35243a9e2a8d7f5cdd9",
+    "registry/test_safety_unix.go": "1bc074155dcbd1c76fc629d800be7b947297653ccac2897370ab736b23f0730d",
+    "pkg/filelock/lock_unix.go": "7ba7d80cc09eabc4cdea9813266e7bfcba2fb621898401096b78644f1aa20ed0",
+    "pkg/productplugin/process_unix.go": "bb0c6ac0b419352fb124d53366b0dfc1e99dcddf800ad2aa69313c181a030988"
+  },
+  "add": [
+    "registry/snapshot_changes.go",
+    "registry/test_process_js.go",
+    "pkg/filelock/lock_js.go",
+    "pkg/productplugin/process_js.go"
+  ]
+}

@@ -4,6 +4,26 @@
  * design system (`facet-ui/styles.css`) or from a surface's own sheet beside
  * its component, each reading only `--t-` tokens. */
 
+/** Atlas's own values, in its own namespace. */
+:root {
+  /* How far a layer behind the chosen one recedes (unchosen treemap cells,
+     record tiles behind an open one). */
+  --atlas-recede: 0.42;
+  /* Geometry, not spacing: the room a page leaves at its end for the
+     floating Ask Atlas control. */
+  --atlas-ask-clearance: 88px;
+  /* Loop periods of Atlas's own progress and attention animations. The motion
+     roles time transitions; a loop that ran at 120-360 ms would flicker. */
+  /* stylelint-disable-next-line facet/no-raw-duration -- loop period, see above. */
+  --atlas-loop-short: 1s;
+  /* stylelint-disable-next-line facet/no-raw-duration -- loop period, see above. */
+  --atlas-loop: 1.6s;
+  /* stylelint-disable-next-line facet/no-raw-duration -- loop period, see above. */
+  --atlas-loop-long: 2.4s;
+  /* stylelint-disable-next-line facet/no-raw-duration -- the logo's one-time drawing on the start screen. */
+  --atlas-mark-draw: 7.2s;
+}
+
 /** The reader fills the window. */
 html,
 body,
@@ -26,5 +46,25 @@ html[data-atlas="reader"] #atlas {
   padding-bottom: 0;
 }
 .overview-tail {
-  padding-top: var(--t-s-6);
+  padding-top: var(--t-space-2xl);
+}
+.overview-tail > .t-section + .overview-coverage {
+  margin-top: var(--t-space-2xl);
+}
+
+/* Use the active palette for selections in the extension and in dark mode. */
+html[data-atlas-host="extension"] ::selection {
+  background-color: var(--t-intent-signal);
+  color: var(--t-fg-on-fill);
+}
+html[data-t-mode="dark"] ::selection {
+  background-color: color-mix(in srgb, var(--t-intent-signal) 70%, var(--t-fg-default));
+  color: var(--t-bg-ground);
+}
+@media (forced-colors: active) {
+  html[data-atlas-host="extension"] ::selection,
+  html[data-t-mode="dark"] ::selection {
+    background-color: Highlight !important;
+    color: HighlightText !important;
+  }
 }

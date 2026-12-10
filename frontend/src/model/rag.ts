@@ -1,3 +1,4 @@
+import { workspaceAddress } from "@/workspace-address";
 /**
  * The search index — questions that name no record.
  *
@@ -106,7 +107,7 @@ export async function queryIndex(
   if (options.limit) params.set("n", String(options.limit));
 
   try {
-    const response = await get(`${RAG_PATH}?${params.toString()}`, {
+    const response = await get(workspaceAddress(`${RAG_PATH}?${params.toString()}`), {
       headers: { accept: "application/json" },
       signal: options.signal,
     });

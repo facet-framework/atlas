@@ -29,7 +29,7 @@ One Go module contains the server, composed command and sidecars. The module use
 `frontend` contains editable browser sources, styles, translations and tests.
 `backend` contains the Go HTTP server, composed command and release tooling.
 `plugins` contains the bundled plugins and their sidecars.
-The browser consumes `@facet-tools/ui@0.1.0-rc.3` under Apache-2.0.
+The browser consumes `@facet-tools/ui@0.1.0-rc.4` under Apache-2.0.
 The registry engine is the Apache-2.0 Core module.
 
 `sh scripts/build.sh reader` rebuilds the browser, checks its declared outputs
@@ -88,10 +88,37 @@ and sign the CLA. An automated agent cannot sign on your behalf or supply
 employer authorization. Review generated changes, identify their sources and
 licenses, and take responsibility for the submitted patch.
 
+## User interface changes
+
+A pull request that changes what the reader sees shows the change with
+screenshots in its description: the affected view before and after, in the
+same viewport and theme. Include the states the change touches, such as
+empty, selected or error states, and a narrow viewport when the layout
+differs there.
+
 ## FACET records
 
 Keep Atlas capability records in `docs/facets`. Add `@facet:` and
 `@facet-role:` comments at the implementing symbols for active records.
 When behavior changes, update its record and any affected anchors in the same
-change. Run `npx --yes facet-framework@0.1.0-rc.2 lint` from the repository
+change. Run `npx --yes facet-framework@0.1.0-rc.8 lint` from the repository
 root and fix any errors before submitting.
+
+
+## Browser extension
+
+`browser/` owns the extension, forge adapters, snapshot download and browser-native WASM
+runtime. It imports the shared reader from `frontend/` and uses the published UI
+package. After installing frontend dependencies, run:
+
+```sh
+npm ci --prefix browser
+npm test --prefix browser
+npm run build --prefix browser
+```
+
+The scanner build uses an isolated, version-checked Core compatibility copy;
+see [the compatibility notes](browser/scanner/core-compat/README.md). The normal
+Go server build does not use these patches. The automated tests run in Node with
+jsdom. Load the built extension in Chromium and in Firefox (`about:debugging`)
+to check it manually.

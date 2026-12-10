@@ -3,9 +3,10 @@ import type { KeyboardEvent } from "react";
 import { Badge, Button, Tabs, Icon } from "@facet-tools/ui";
 
 import { useText } from "../text";
-import { KNOWLEDGE_SLOTS, type RecordRow } from "./model";
+import { KNOWLEDGE_SLOTS, idFont, type RecordRow } from "./model";
 import { LifecycleBadge, ProofBar, cx } from "./parts";
 import { ScenarioSteps } from "./RecordExtras";
+import { CheckGlyph, useConfirmedText } from "./ConfirmedMark";
 import type { RecordDetails } from "./RecordDetailsPage";
 import type { FieldGroup, FieldTile } from "./RecordsPage";
 
@@ -85,6 +86,7 @@ function Sheet({
   onUnfold?: (index: number) => void;
 }) {
   const { t } = useText();
+  const confirmedText = useConfirmedText();
   const answered = r.knowledge.filter((k) => k.answer).length;
   const tabs: { value: LensTab; label: string; count: number }[] = [
     {
@@ -131,7 +133,7 @@ function Sheet({
               icon="document"
               onClick={() => onFocus?.(d.id)}
             >
-              <span className="t-mono t-wrap">{d.id}</span>
+              <span className={cx(idFont(d.label), "t-wrap")}>{d.label ?? d.id}</span>
             </Button>
           ))}
         </span>
@@ -143,19 +145,26 @@ function Sheet({
   return (
     <>
       <header className="t-b-lens__head">
-        <span className="t-meta t-mono t-wrap">
-          {r.kind === "assumption" ? t("ui.screens-records.recordslens-assumption") : r.domain} /{" "}
-          {r.capability}
+        <span className="t-meta t-wrap">
+          {r.kind === "assumption" ? (
+            t("ui.screens-records.recordslens-assumption")
+          ) : (
+            <span className="t-mono">{r.domain}</span>
+          )}{" "}
+          / <span className="t-mono">{r.capability}</span>
         </span>
-        <h2 className="t-b-lens__name t-mono t-wrap" data-testid="lens-focus-name">
-          {r.slug}
+        <h2
+          className={cx("t-b-lens__name", idFont(r.label), "t-wrap")}
+          data-testid="lens-focus-name"
+        >
+          {r.label ?? r.slug}
         </h2>
         <span className="t-row t-row--wrap" style={{ gap: 10 }}>
           <LifecycleBadge lifecycle={r.lifecycle} />
           {r.kind === "assumption" ? (
             <Badge tone="signal">{t("ui.screens-records.recordslens-assumption")}</Badge>
           ) : null}
-          <ProofBar proven={r.provenCount} total={r.scenarioCount} />
+          <ProofBar proven={r.provenCount} total={r.scenarioCount} confirmed={r.confirmed} />
           {r.drift.length ? (
             <Badge tone="warn" plain>
               <Icon name="offsetBlocks" size={12} /> {r.drift.length}
@@ -176,7 +185,7 @@ function Sheet({
             label={t("ui.screens-records.recordslens-record-focus")}
             value={lens.tab}
             items={tabs.map((x) => ({ value: x.value, label: x.label, count: x.count }))}
-            onChange={onTab}
+            onValueChange={onTab}
           />
         </div>
       </header>
@@ -201,9 +210,15 @@ function Sheet({
                     >
                       <span
                         className={cx("t-b-lens__mark", !s.proven && "t-b-lens__mark--open")}
-                        aria-hidden="true"
-                      />
-                      <span className="t-mono t-wrap">{s.id}</span>
+                        data-confirmed={s.confirmed || undefined}
+                        data-testid={`lens-mark-${s.id}`}
+                        role={s.confirmed ? "img" : undefined}
+                        aria-label={s.confirmed ? confirmedText.scenario : undefined}
+                        aria-hidden={s.confirmed ? undefined : "true"}
+                      >
+                        {s.confirmed ? <CheckGlyph /> : null}
+                      </span>
+                      <span className={cx(idFont(s.label), "t-wrap")}>{s.label ?? s.id}</span>
                       <span className={s.proven ? "t-ok t-meta" : "t-warn t-meta"}>
                         {s.proven
                           ? t("ui.screens-records.recordslens-test-named")
@@ -291,6 +306,7 @@ export function RecordsLens({
   onUnfold,
 }: RecordsLensProps) {
   const { t, number } = useText();
+  const confirmedText = useConfirmedText();
   const searching = query.trim().length > 0;
   const r = lens.focus;
   const focusId = r?.id ?? null;
@@ -324,17 +340,20 @@ export function RecordsLens({
     focusDot(e.currentTarget.closest(".t-b-lens__field"), order[to]);
   };
 
-  const label = (tile: FieldTile, state: DotState) => {
+  // A dot's name is the record's label where it declares one; its tooltip keeps the id beside it.
+  const label = (tile: FieldTile, state: DotState, withId = false) => {
+    const id = tile.label ? (withId ? `${tile.label} · ${tile.id}` : tile.label) : tile.id;
     const proof = tile.scenarios
       ? t("ui.screens-records.recordslens-id-proven-total-test-named", {
-          id: tile.id,
+          id,
           proven: tile.proven,
           total: tile.scenarios,
         })
-      : `${tile.id} · ${t("ui.screens-records.recordslens-no-promises")}`;
+      : `${id} · ${t("ui.screens-records.recordslens-no-promises")}`;
+    const named = tile.confirmed ? `${proof} · ${confirmedText.record}` : proof;
     return state === "neighbour"
-      ? `${proof} · ${t("ui.screens-records.recordslens-neighbour")}`
-      : proof;
+      ? `${named} · ${t("ui.screens-records.recordslens-neighbour")}`
+      : named;
   };
 
   const field = (
@@ -393,10 +412,12 @@ export function RecordsLens({
                       tabIndex={tile.id === tabStop ? 0 : -1}
                       aria-pressed={state === "focus"}
                       aria-label={label(tile, state)}
-                      title={label(tile, state)}
+                      title={label(tile, state, true)}
                       onClick={() => pick(tile.id)}
                       onKeyDown={(e) => onDotKey(e, tile.id)}
-                    />
+                    >
+                      {tile.confirmed ? <CheckGlyph /> : null}
+                    </button>
                   );
                 })}
               </span>
@@ -432,6 +453,12 @@ export function RecordsLens({
           <span className="t-b-dot t-b-dot--proven" data-state="neighbour" aria-hidden="true" />{" "}
           {t("ui.screens-records.recordslens-neighbour")}
         </li>
+        <li>
+          <span className="t-b-dot t-b-dot--proven" aria-hidden="true">
+            <CheckGlyph />
+          </span>{" "}
+          {confirmedText.record}
+        </li>
       </ul>
     </section>
   );
@@ -448,7 +475,7 @@ export function RecordsLens({
             aria-current={h.id === focusId ? "true" : undefined}
             onClick={() => pick(h.id)}
           >
-            <span className="t-mono t-wrap">{h.slug}</span>
+            <span className={cx(idFont(h.label), "t-wrap")}>{h.label ?? h.slug}</span>
             <span className="t-meta t-mono t-wrap">
               {h.domain} / {h.capability}
             </span>
@@ -463,7 +490,7 @@ export function RecordsLens({
     // eslint-disable-next-line jsx-a11y/no-noninteractive-element-interactions
     <article
       className="t-b-lens__sheet t-surface"
-      aria-label={r ? r.id : t("ui.screens-records.recordslens-no-record-focus")}
+      aria-label={r ? (r.label ?? r.id) : t("ui.screens-records.recordslens-no-record-focus")}
       data-testid="lens-sheet"
       onKeyDown={(e) => {
         // Esc leaves the sheet for the dot of the record in focus.

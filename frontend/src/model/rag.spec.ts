@@ -69,7 +69,7 @@ describe("Unit tests for shouldConsultIndex", () => {
     );
     expect(shouldConsultIndex(model, "Why was the limit set to five?")).toBe(true);
     // The same holds for a German question.
-    expect(shouldConsultIndex(model, germanText.t("elements.roleGate.headline"))).toBe(true);
+    expect(shouldConsultIndex(model, germanText.t("core.companion.follow.coupled"))).toBe(true);
   });
 
   it("does not ask the index when the question names a record", () => {

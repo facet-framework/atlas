@@ -4,6 +4,7 @@
  */
 import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { de as uiDe, en as uiEn } from "@facet-tools/ui";
 import { MoreSheet, TopBar } from "./Shell";
 import { NAV } from "../fixtures/shell";
 import { renderInGerman } from "../component-text/testing";
@@ -17,31 +18,35 @@ function bar(settingsFresh?: boolean, onSettings = jest.fn()) {
       canForward={false}
       stats={{ features: 3, provenPct: null, drift: 0 }}
       roleName="Development"
-      theme={{ label: "Light", icon: "sun" }}
+      mode="dark"
       onSettings={onSettings}
       settingsFresh={settingsFresh}
     />
   );
 }
 
+// The door is facet-ui's: the note of a new page comes from the design system's catalogue.
+const NEW_EN = uiEn["primitives.appbar.settingsNew"];
+const NEW_DE = uiDe["primitives.appbar.settingsNew"];
+
 describe("the settings door", () => {
-  it("carries a dot named as a new settings page while one waits, and still opens the settings", async () => {
+  it("is described as leading to a new settings page while one waits, and still opens the settings", async () => {
     const onSettings = jest.fn();
     render(bar(true, onSettings));
-    const dot = screen.getByRole("img", { name: en["shell.top.settingsNew"] });
     const gear = screen.getByRole("button", { name: en["shell.top.settings"] });
-    expect(dot.parentElement).toBe(gear.parentElement);
+    expect(gear).toHaveAccessibleDescription(NEW_EN);
     await userEvent.click(gear);
     expect(onSettings).toHaveBeenCalledTimes(1);
   });
 
-  it("carries no dot when nothing waits", () => {
+  it("carries no note when nothing waits", () => {
     render(bar(false));
-    expect(screen.getByRole("button", { name: en["shell.top.settings"] })).toBeInTheDocument();
-    expect(screen.queryByRole("img", { name: en["shell.top.settingsNew"] })).toBeNull();
+    expect(
+      screen.getByRole("button", { name: en["shell.top.settings"] }),
+    ).not.toHaveAccessibleDescription(NEW_EN);
   });
 
-  it("puts the same dot on the More sheet's settings button", () => {
+  it("puts the same note on the More sheet's settings button", () => {
     const { rerender } = render(
       <MoreSheet
         open
@@ -52,16 +57,15 @@ describe("the settings door", () => {
       />,
     );
     const sheet = screen.getByRole("dialog");
-    expect(within(sheet).getByTestId("more-settings-fresh")).toHaveAccessibleName(
-      en["shell.top.settingsNew"],
-    );
+    expect(within(sheet).getByRole("button", { name: /Settings/ })).toHaveTextContent(NEW_EN);
     rerender(<MoreSheet open items={NAV} roleName="Development" onSettings={() => undefined} />);
-    expect(screen.queryByTestId("more-settings-fresh")).toBeNull();
+    expect(screen.getByRole("button", { name: /Settings/ })).not.toHaveTextContent(NEW_EN);
   });
 
-  it("names the dot in German under the German locale", () => {
+  it("names the note in German under the German locale", () => {
     renderInGerman(bar(true));
-    expect(screen.getByRole("img", { name: de["shell.top.settingsNew"] })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: de["shell.top.settings"] })).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: de["shell.top.settings"] }),
+    ).toHaveAccessibleDescription(NEW_DE);
   });
 });

@@ -85,7 +85,7 @@ describe.each(["/records", "/contents/promises", "/contents/anchor", "/settings"
 describe("a records query", () => {
   it("narrows the collection to what it matches", () => {
     mount("/records");
-    expect(screen.getAllByText("quick-add").length).toBeGreaterThan(0);
+    expect(screen.getByTestId("lens-focus-name")).toHaveTextContent("list-store");
     const field = screen.getByPlaceholderText("Id, name, file or team …");
     fireEvent.change(field, { target: { value: "last-write" } });
     // A hit is highlighted, so the name is split across elements.
@@ -94,6 +94,6 @@ describe("a records query", () => {
         (_, el) => el?.tagName !== "BODY" && el?.textContent === "last-write-wins",
       ).length,
     ).toBeGreaterThan(0);
-    expect(screen.queryByText("quick-add")).not.toBeInTheDocument();
+    expect(screen.getByTestId("lens-focus-name")).toHaveTextContent("last-write-wins");
   });
 });

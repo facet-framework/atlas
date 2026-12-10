@@ -21,6 +21,7 @@ import {
   type SortValue,
   Breadcrumbs,
   Sheet,
+  Select,
 } from "@facet-tools/ui";
 import {
   Bars,
@@ -185,7 +186,7 @@ export function WikiRail({
         label={t("ui.wiki-src-views.wiki-filter-pages")}
         value={query}
         placeholder={t("ui.wiki-src-views.wiki-title-path-tag")}
-        onChange={onQuery}
+        onValueChange={onQuery}
       />
       {hits != null ? (
         <span className="t-meta" data-testid="wiki-rail-hits">
@@ -195,7 +196,7 @@ export function WikiRail({
       <Segment<WikiRailView>
         label={t("ui.wiki-src-views.wiki-outline")}
         value={view}
-        onChange={onView}
+        onValueChange={onView}
         options={[
           {
             value: "tree",
@@ -301,7 +302,14 @@ export function WikiWorkspace({
           </Button>
         </div>
         {children}
-        <Sheet open={!!railOpen} side="bottom" title={label} onClose={onRail}>
+        <Sheet
+          open={!!railOpen}
+          side="bottom"
+          title={label}
+          onOpenChange={(open) => {
+            if (!open) onRail?.();
+          }}
+        >
           {rail}
         </Sheet>
       </div>
@@ -827,30 +835,22 @@ export function WikiCreateForm({
         </Field>
         <Field label={t("ui.wiki-src-views.wiki-place-tree")}>
           {(id) => (
-            <select
+            <Select
               id={id}
-              className="t-select"
               value={location}
-              onChange={(e) => onChange("location", e.target.value)}
-            >
-              {locations.map((l) => (
-                <option key={l}>{l}</option>
-              ))}
-            </select>
+              onValueChange={(v) => onChange("location", v)}
+              options={locations.map((l) => ({ value: l, label: l }))}
+            />
           )}
         </Field>
         <Field label={t("ui.wiki-src-views.wiki-category")}>
           {(id) => (
-            <select
+            <Select
               id={id}
-              className="t-select"
               value={category}
-              onChange={(e) => onChange("category", e.target.value)}
-            >
-              {categories.map((c) => (
-                <option key={c}>{c}</option>
-              ))}
-            </select>
+              onValueChange={(v) => onChange("category", v)}
+              options={categories.map((c) => ({ value: c, label: c }))}
+            />
           )}
         </Field>
         <div className="t-field">
@@ -894,7 +894,7 @@ export function WikiCreateForm({
         <Segment<"text" | "preview">
           label={t("ui.wiki-src-views.wiki-view")}
           value={preview ? "preview" : "text"}
-          onChange={(v) => onPreview(v === "preview")}
+          onValueChange={(v) => onPreview(v === "preview")}
           options={[
             { value: "text", label: "Text" },
             { value: "preview", label: t("ui.wiki-src-views.wiki-preview") },
@@ -1006,7 +1006,7 @@ export function WikiEditor({
         <Segment<WikiEditorMode>
           label={t("ui.wiki-src-views.wiki-view")}
           value={effective}
-          onChange={onMode}
+          onValueChange={onMode}
           options={[
             { value: "text", label: "Text", icon: "code" },
             ...(mobile
@@ -1189,7 +1189,9 @@ export function WikiProposeSheet({
       meta={plural("ui.wiki-src-views.wiki-count-files-target", files.length, {
         target,
       })}
-      onClose={onClose}
+      onOpenChange={(open) => {
+        if (!open) onClose?.();
+      }}
       footer={footer}
       width={520}
     >
@@ -1240,7 +1242,7 @@ export function WikiProposeSheet({
                 {t("ui.wiki-src-views.wiki-grant-terminal")}
               </span>
               <div className="t-d-cmd">
-                <span className="t-mono">$ {denied.command}</span>
+                <span className="t-mono t-wrap">$ {denied.command}</span>
                 <span className="t-spacer" />
                 <IconButton
                   icon="copy"
@@ -1676,7 +1678,7 @@ export function WikiHits({
           rowKey={(r) => r.path}
           onRowClick={(r) => onOpen(r.path)}
           sort={sort}
-          onSort={toggleSort}
+          onSortChange={(next) => toggleSort?.(next.key)}
           columns={[
             {
               key: "title",
@@ -1743,7 +1745,7 @@ export function WikiHits({
         pageSize={pageSize}
         total={hitCount}
         compact={mobile}
-        onPage={onPage}
+        onPageChange={onPage}
       />
     </section>
   );
@@ -1864,7 +1866,7 @@ export function ConfluenceSetup({
           <Segment<ConfluenceSetupProps["direction"]>
             label={t("ui.wiki-src-views.wiki-direction")}
             value={direction}
-            onChange={(v) => onChange("direction", v)}
+            onValueChange={(v) => onChange("direction", v)}
             options={[
               { value: "to Confluence", label: "Atlas → Confluence" },
               { value: "from Confluence", label: "Confluence → Atlas" },
@@ -1879,7 +1881,7 @@ export function ConfluenceSetup({
             label={t(
               "ui.wiki-src-views.wiki-import-pull-request-instead-directly",
             )}
-            onChange={onImportAsPr}
+            onCheckedChange={onImportAsPr}
           />
         </div>
       </div>
@@ -2043,8 +2045,11 @@ export function ConfluenceMapping({
                 <Icon name="globe" size={14} />
                 <span className="t-wrap">{m.remote.title}</span>
               </span>
-              <span className="t-meta t-mono">
-                {m.remote.space} · {m.remote.id} · {m.remote.updatedAt}
+              <span className="t-meta">
+                <span className="t-mono">
+                  {m.remote.space} · {m.remote.id}
+                </span>{" "}
+                · {m.remote.updatedAt}
               </span>
             </div>
             <span className="t-d-map__link" data-how={m.how} aria-hidden="true">
@@ -2093,7 +2098,7 @@ export function ConfluenceMapping({
         pageSize={pageSize}
         total={filter === "all" ? total : counts[filter]}
         compact={mobile}
-        onPage={onPage}
+        onPageChange={onPage}
       />
     </section>
   );
@@ -2132,11 +2137,11 @@ export function ConfluenceStatus({
   const labels = useWikiLabels();
   const total = Object.values(counts).reduce((a, b) => a + b, 0);
   const tones: Record<ConfluenceSync, string> = {
-    synced: "var(--t-ok)",
-    "local-newer": "var(--t-signal)",
-    "remote-newer": "var(--t-plan)",
-    disconnected: "var(--t-faint)",
-    conflict: "var(--t-bad)",
+    synced: "var(--t-intent-ok)",
+    "local-newer": "var(--t-intent-signal)",
+    "remote-newer": "var(--t-intent-plan)",
+    disconnected: "var(--t-fg-faint)",
+    conflict: "var(--t-intent-bad)",
   };
   return (
     <section

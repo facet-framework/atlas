@@ -7,14 +7,31 @@ contract:
   scenarios:
     - id: contents
       statement: |
-        Given a contents catalogue with a Promises entry
+        Given a contents catalogue with a Scenarios entry
         When the reader opens that entry
-        Then the page lists promises across the registry
+        Then the page lists scenarios across the registry
     - id: read-a-catalogue-promise
       statement: |
-        Given the Contents Promises list is open
-        When the reader selects a promise
+        Given the Contents Scenarios list is open
+        When the reader selects a scenario
         Then its detail opens at the same address and offers a link to its record
+    - id: combine-promise-filters
+      statement: |
+        Given the catalogue's Promises page is open
+        When the reader selects several status or domain chips
+        Then the results match any selected value within each group and every active group
+        And toggling one chip removes only that selection
+    - id: say-fixes-not-measured
+      statement: |
+        Given no record keeps a defects register
+        When the reader opens the contents
+        Then the Fixed count, the feature's fix count and the ownership fix history carry no figure
+        And none of them shows zero
+    - id: count-fixes-from-records
+      statement: |
+        Given records whose defects register lists fixes, in the record or in its defects extension
+        When the reader opens the Fixed page
+        Then it counts each fix the registers list, leaving out commits a register excludes
 lineage:
   owner:
     team: atlas
@@ -25,5 +42,12 @@ verification:
         its Given/When/Then reader and leads to its record
       proves:
         - read-a-catalogue-promise
-
-
+    - id: frontend/src/reader/contents-pages.spec.tsx::combines promise filter chips and toggles each independently
+      proves:
+        - combine-promise-filters
+    - id: frontend/src/model/record-extensions.spec.ts::shows no zero when no record keeps a defects register
+      proves:
+        - say-fixes-not-measured
+    - id: frontend/src/model/record-extensions.spec.ts::shows the fixes view from a defects extension, without the excluded commit
+      proves:
+        - count-fixes-from-records

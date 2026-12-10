@@ -14,6 +14,8 @@ export type RecordKind = "feature" | "assumption";
 export type RecordRow = {
   id: string;
   slug: string;
+  /** The record's declared label; absent when it declares none, and its slug names it. */
+  label?: string;
   domain: string;
   capability: string;
   kind: RecordKind;
@@ -26,6 +28,8 @@ export type RecordRow = {
   drift: number;
   knowledgeOpen: number | null;
   changedAt: string | null;
+  /** The owner confirmed every scenario of the record. */
+  confirmed?: boolean;
 };
 
 /** The text function of `useText()`, which the label helpers below read through. */
@@ -143,6 +147,10 @@ export function parseSteps(text: string): GwtStep[] {
   }
   return steps;
 }
+
+/** The font of a name where an id or slug stood: a declared label reads as
+ * words, an id stays monospace. */
+export const idFont = (label?: string | null) => (label ? undefined : "t-mono");
 
 /** `navigation/atlas/adr-plugin` → `adr plugin`, for headings that read as words. */
 export const words = (slug: string) => slug.replace(/[-_]+/g, " ");

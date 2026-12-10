@@ -2,7 +2,7 @@
 .t-atlas-plugin-actions {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--t-space-sm);
 }
 .t-atlas-plugin-actions {
   flex-wrap: wrap;
@@ -15,7 +15,7 @@
 .t-shell .pluginslot[data-slot="header.action"] {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: var(--t-space-sm);
 }
 /* The host's dot beside a plugin place nobody has opened yet. */
 .t-shell .pluginslot > .glow {
@@ -25,8 +25,8 @@
   width: 7px;
   height: 7px;
   border-radius: 50%;
-  background: var(--t-signal);
-  animation: t-d-glow 1.8s ease-out infinite;
+  background: var(--t-intent-signal);
+  animation: t-d-glow var(--atlas-loop) ease-out infinite;
 }
 .t-shell[data-motion="reduced"] .pluginslot > .glow {
   animation: none;
@@ -37,44 +37,43 @@
 }
 .t-logo-mark rect {
   transition:
-    transform var(--t-dur-enter) var(--t-ease-out),
-    fill var(--t-dur-enter);
+    transform var(--t-motion-duration-enter) var(--t-motion-ease-out),
+    fill var(--t-motion-duration-enter);
 }
 .t-plugin-mark {
   display: block;
   width: 8px;
   height: 8px;
-  margin: 0 4px;
+  margin: 0 var(--t-space-xs);
   transform: rotate(45deg);
   border: 1.5px solid currentColor;
-  border-radius: 1px;
+  border-radius: var(--t-radius-control);
 }
 .t-shell [aria-current="page"] .t-plugin-mark {
-  background: var(--t-signal);
-  border-color: var(--t-signal);
+  background: var(--t-intent-signal);
+  border-color: var(--t-intent-signal);
 }
 
 .t-boot {
   position: fixed;
-  z-index: 100;
+  z-index: var(--t-layer-modal);
   inset: 0;
   display: grid;
   place-items: center;
-  padding: 24px;
-  background:
-    radial-gradient(60% 50% at 50% 40%, var(--t-signal-wash), transparent 70%), var(--t-ground);
-  color: var(--t-ink);
-  font-family: var(--t-font);
+  padding: var(--t-space-xl);
+  background: var(--t-bg-ground);
+  color: var(--t-fg-default);
+  font-family: var(--t-font-sans);
 }
 .t-boot__in {
   display: flex;
   flex-direction: column;
-  gap: 22px;
+  gap: var(--t-space-xl);
   width: min(420px, 100%);
 }
 .t-loadmark rect {
   transform-box: fill-box;
-  animation: t-wave 2s var(--t-ease-out) infinite;
+  animation: t-wave var(--atlas-loop-long) var(--t-motion-ease-out) infinite;
 }
 @keyframes t-wave {
   0%,
@@ -90,43 +89,66 @@
 }
 .t-boot__phase {
   margin: 0;
-  font-size: var(--t-fs-20);
-  font-weight: 600;
+  font-size: var(--t-text-heading-size);
+  font-weight: 500;
   letter-spacing: -0.01em;
 }
 .t-boot__file {
   margin: 0;
   min-height: 1.4em;
   overflow: hidden;
-  color: var(--t-muted);
-  font-family: var(--t-mono);
-  font-size: var(--t-fs-12);
+  color: var(--t-fg-muted);
+  font-family: var(--t-font-mono);
+  font-size: var(--t-text-meta-size);
   white-space: nowrap;
   text-overflow: ellipsis;
+}
+.t-boot__cache {
+  padding: var(--t-space-md) var(--t-space-lg);
+  border: 1px solid var(--t-border-strong);
+  border-radius: var(--t-radius-control);
+  background: var(--t-intent-signal-wash);
+  color: var(--t-fg-default);
+}
+.t-boot__cache p {
+  margin: 0 0 var(--t-space-sm);
+}
+.t-boot .t-boot__cache a:any-link {
+  color: var(--t-intent-signal-text);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.t-boot .t-boot__cache a:is(:hover, :focus-visible) {
+  background: var(--t-bg-sunken);
+  color: var(--t-fg-default);
+  text-decoration-thickness: 2px;
+}
+.t-boot .t-boot__cache a:focus-visible {
+  outline: 2px solid currentColor;
 }
 .t-boot__steps {
   display: grid;
   grid-template-columns: repeat(7, 1fr);
-  gap: 4px;
+  gap: var(--t-space-xs);
   margin: 0;
   padding: 0;
   list-style: none;
 }
 .t-boot__steps li {
   height: 3px;
-  border-radius: 2px;
-  background: var(--t-line);
-  transition: background var(--t-dur-enter);
+  border-radius: var(--t-radius-control);
+  background: var(--t-border-default);
+  transition: background var(--t-motion-duration-enter);
 }
 .t-boot__steps li[data-state="done"] {
-  background: var(--t-ink-2);
+  background: var(--t-fg-secondary);
 }
 .t-boot__steps li[data-state="now"] {
-  background: var(--t-signal);
-  animation: t-pulse 1.2s ease-in-out infinite;
+  background: var(--t-intent-signal);
+  animation: t-pulse var(--atlas-loop-short) ease-in-out infinite;
 }
 .t-boot [data-indeterminate] .t-meter__value {
-  animation: t-indeterminate 1.4s var(--t-ease-out) infinite;
+  animation: t-indeterminate var(--atlas-loop) var(--t-motion-ease-out) infinite;
 }
 @keyframes t-indeterminate {
   0% {
@@ -139,46 +161,46 @@
 .t-boot__counts {
   display: flex;
   flex-wrap: wrap;
-  gap: 6px 18px;
-  color: var(--t-muted);
-  font-size: var(--t-fs-12);
+  gap: var(--t-space-sm) var(--t-space-lg);
+  color: var(--t-fg-muted);
+  font-size: var(--t-text-meta-size);
 }
 .t-boot__counts b {
-  color: var(--t-ink);
-  font-family: var(--t-mono);
+  color: var(--t-fg-default);
+  font-family: var(--t-font-mono);
   font-weight: 500;
 }
 /* Leaving: the mark shrinks toward the logo's place, the ground fades. */
 .t-boot[data-leaving] {
-  animation: t-boot-out var(--t-dur-flight) var(--t-ease-out) forwards;
+  animation: t-boot-out var(--t-motion-duration-move) var(--t-motion-ease-out) forwards;
 }
 .t-boot {
   /* Where the top bar draws the logo: after the history group on desktop,
      after the back chevron on mobile. The mark lands there. */
-  --t-boot-target-x: 144px;
-  --t-boot-target-y: 32px;
+  --atlas-boot-target-x: 144px;
+  --atlas-boot-target-y: 32px;
 }
 @media (max-width: 767px) {
   .t-boot {
-    --t-boot-target-x: 62px;
-    --t-boot-target-y: 28px;
+    --atlas-boot-target-x: 62px;
+    --atlas-boot-target-y: 28px;
   }
 }
 /* Leaving: the mark leaves the flow and flies from the middle to the logo. */
 .t-boot[data-leaving] .t-loadmark {
   position: fixed;
-  left: 50%;
+  inset-inline-start: 50%;
   top: 40%;
   transform: translate(-50%, -50%);
-  animation: t-boot-fly var(--t-dur-flight) var(--t-ease-spring) forwards;
+  animation: t-boot-fly var(--t-motion-duration-move) var(--t-motion-ease-spring) forwards;
 }
 .t-boot[data-leaving] .t-boot__in > :not(.t-loadmark) {
-  animation: t-fade var(--t-dur-hit) reverse forwards;
+  animation: t-fade var(--t-motion-duration-hit) reverse forwards;
 }
 @keyframes t-boot-fly {
   to {
-    left: var(--t-boot-target-x);
-    top: var(--t-boot-target-y);
+    inset-inline-start: var(--atlas-boot-target-x);
+    top: var(--atlas-boot-target-y);
     transform: translate(-50%, -50%) scale(0.13);
   }
 }
@@ -240,7 +262,7 @@
   0%,
   10% {
     transform: translate(62px, 11px) scaleX(2);
-    fill: var(--signal);
+    fill: var(--t-intent-signal);
   }
   30%,
   40% {
@@ -250,25 +272,25 @@
     transform: translate(0, -16px) scaleX(1);
   }
   48.6% {
-    fill: var(--signal);
+    fill: var(--t-intent-signal);
   }
   49% {
     transform: translate(0, 0) scaleX(1);
-    fill: var(--ink);
+    fill: var(--t-fg-default);
   }
   74% {
-    fill: var(--ink);
+    fill: var(--t-fg-default);
   }
   76% {
     transform: translate(0, 0) scaleX(1);
   }
   82% {
-    fill: var(--signal);
+    fill: var(--t-intent-signal);
   }
   90%,
   100% {
     transform: translate(62px, 11px) scaleX(2);
-    fill: var(--signal);
+    fill: var(--t-intent-signal);
   }
 }
 
@@ -277,7 +299,7 @@
   10% {
     transform: translate(112px, 0);
     opacity: 0;
-    fill: var(--line-2);
+    fill: var(--t-border-strong);
   }
   13% {
     opacity: 1;
@@ -296,27 +318,27 @@
     transform: translate(0, -16px);
   }
   50.6% {
-    fill: var(--line-2);
+    fill: var(--t-border-strong);
   }
   51% {
     transform: translate(0, 0);
-    fill: var(--ink);
+    fill: var(--t-fg-default);
   }
   74% {
-    fill: var(--ink);
+    fill: var(--t-fg-default);
   }
   76% {
     transform: translate(0, 0);
     opacity: 1;
   }
   82% {
-    fill: var(--line-2);
+    fill: var(--t-border-strong);
   }
   88%,
   100% {
     transform: translate(112px, 0);
     opacity: 0;
-    fill: var(--line-2);
+    fill: var(--t-border-strong);
   }
 }
 
@@ -325,7 +347,7 @@
   10% {
     transform: translate(80px, 0);
     opacity: 0;
-    fill: var(--line-2);
+    fill: var(--t-border-strong);
   }
   14% {
     opacity: 1;
@@ -344,27 +366,27 @@
     transform: translate(0, -16px);
   }
   53.6% {
-    fill: var(--line-2);
+    fill: var(--t-border-strong);
   }
   54% {
     transform: translate(0, 0);
-    fill: var(--ink);
+    fill: var(--t-fg-default);
   }
   74% {
-    fill: var(--ink);
+    fill: var(--t-fg-default);
   }
   76% {
     transform: translate(0, 0);
     opacity: 1;
   }
   82% {
-    fill: var(--line-2);
+    fill: var(--t-border-strong);
   }
   88%,
   100% {
     transform: translate(80px, 0);
     opacity: 0;
-    fill: var(--line-2);
+    fill: var(--t-border-strong);
   }
 }
 
@@ -373,7 +395,7 @@
   10% {
     transform: translate(50px, 0);
     opacity: 0;
-    fill: var(--line-2);
+    fill: var(--t-border-strong);
   }
   15% {
     opacity: 1;
@@ -392,34 +414,34 @@
     transform: translate(0, -16px);
   }
   55.6% {
-    fill: var(--line-2);
+    fill: var(--t-border-strong);
   }
   56% {
     transform: translate(0, 0);
-    fill: var(--ink);
+    fill: var(--t-fg-default);
   }
   74% {
-    fill: var(--ink);
+    fill: var(--t-fg-default);
   }
   76% {
     transform: translate(0, 0);
     opacity: 1;
   }
   82% {
-    fill: var(--line-2);
+    fill: var(--t-border-strong);
   }
   88%,
   100% {
     transform: translate(50px, 0);
     opacity: 0;
-    fill: var(--line-2);
+    fill: var(--t-border-strong);
   }
 }
 
 @keyframes facet-mark-ldk {
   0% {
     transform: translate(0, 0);
-    fill: var(--ink);
+    fill: var(--t-fg-default);
   }
   6.25% {
     transform: translate(0, -2.34px);
@@ -443,11 +465,11 @@
     transform: translate(0, -2.34px);
   }
   49.6% {
-    fill: var(--ink);
+    fill: var(--t-fg-default);
   }
   50% {
     transform: translate(0, 0);
-    fill: var(--ink);
+    fill: var(--t-fg-default);
   }
   56.25% {
     transform: translate(0, -2.34px);
@@ -471,18 +493,18 @@
     transform: translate(0, -2.34px);
   }
   99.6% {
-    fill: var(--ink);
+    fill: var(--t-fg-default);
   }
   100% {
     transform: translate(0, 0);
-    fill: var(--ink);
+    fill: var(--t-fg-default);
   }
 }
 
 @keyframes facet-mark-ldb {
   0% {
     transform: translate(0, 0);
-    fill: var(--ink);
+    fill: var(--t-fg-default);
   }
   6.25% {
     transform: translate(0, -2.34px);
@@ -506,11 +528,11 @@
     transform: translate(0, -2.34px);
   }
   49.6% {
-    fill: var(--ink);
+    fill: var(--t-fg-default);
   }
   50% {
     transform: translate(0, 0);
-    fill: var(--signal);
+    fill: var(--t-intent-signal);
   }
   56.25% {
     transform: translate(0, -2.34px);
@@ -534,18 +556,18 @@
     transform: translate(0, -2.34px);
   }
   99.6% {
-    fill: var(--signal);
+    fill: var(--t-intent-signal);
   }
   100% {
     transform: translate(0, 0);
-    fill: var(--ink);
+    fill: var(--t-fg-default);
   }
 }
 
 @keyframes facet-mark-ldg {
   0% {
     transform: translate(0, 0);
-    fill: var(--ink);
+    fill: var(--t-fg-default);
   }
   6.25% {
     transform: translate(0, -2.34px);
@@ -569,11 +591,11 @@
     transform: translate(0, -2.34px);
   }
   49.6% {
-    fill: var(--ink);
+    fill: var(--t-fg-default);
   }
   50% {
     transform: translate(0, 0);
-    fill: var(--line-2);
+    fill: var(--t-border-strong);
   }
   56.25% {
     transform: translate(0, -2.34px);
@@ -597,11 +619,11 @@
     transform: translate(0, -2.34px);
   }
   99.6% {
-    fill: var(--line-2);
+    fill: var(--t-border-strong);
   }
   100% {
     transform: translate(0, 0);
-    fill: var(--ink);
+    fill: var(--t-fg-default);
   }
 }
 
@@ -611,38 +633,252 @@
 }
 
 [data-facet-mark-bar="open-1"] {
-  animation: facet-mark-w2 7.2s cubic-bezier(0.3, 0, 0.2, 1) 1 both;
+  animation: facet-mark-w2 var(--atlas-mark-draw) cubic-bezier(0.3, 0, 0.2, 1) 1 both;
 }
 [data-facet-mark-bar="open-2"] {
-  animation: facet-mark-w3 7.2s cubic-bezier(0.3, 0, 0.2, 1) 1 both;
+  animation: facet-mark-w3 var(--atlas-mark-draw) cubic-bezier(0.3, 0, 0.2, 1) 1 both;
 }
 [data-facet-mark-bar="open-3"] {
-  animation: facet-mark-w1 7.2s cubic-bezier(0.3, 0, 0.2, 1) 1 both;
+  animation: facet-mark-w1 var(--atlas-mark-draw) cubic-bezier(0.3, 0, 0.2, 1) 1 both;
 }
 [data-facet-mark-bar="open-4"] {
-  animation: facet-mark-w4 7.2s cubic-bezier(0.3, 0, 0.2, 1) 1 both;
+  animation: facet-mark-w4 var(--atlas-mark-draw) cubic-bezier(0.3, 0, 0.2, 1) 1 both;
 }
 [data-facet-mark-bar="open-5"] {
-  animation: facet-mark-w5 7.2s cubic-bezier(0.3, 0, 0.2, 1) 1 both;
+  animation: facet-mark-w5 var(--atlas-mark-draw) cubic-bezier(0.3, 0, 0.2, 1) 1 both;
 }
 [data-facet-mark-bar="load-1"] {
-  animation: facet-mark-ldk 2s linear -2s infinite;
+  animation: facet-mark-ldk var(--atlas-loop-long) linear calc(var(--atlas-loop-long) * -1) infinite;
 }
 [data-facet-mark-bar="load-2"] {
-  animation: facet-mark-ldb 2s linear -1.8s infinite;
+  animation: facet-mark-ldb var(--atlas-loop-long) linear calc(var(--atlas-loop-long) * -0.9)
+    infinite;
 }
 [data-facet-mark-bar="load-3"] {
-  animation: facet-mark-ldg 2s linear -1.6s infinite;
+  animation: facet-mark-ldg var(--atlas-loop-long) linear calc(var(--atlas-loop-long) * -0.8)
+    infinite;
 }
 [data-facet-mark-bar="load-4"] {
-  animation: facet-mark-ldg 2s linear -1.4s infinite;
+  animation: facet-mark-ldg var(--atlas-loop-long) linear calc(var(--atlas-loop-long) * -0.7)
+    infinite;
 }
 [data-facet-mark-bar="load-5"] {
-  animation: facet-mark-ldg 2s linear -1.2s infinite;
+  animation: facet-mark-ldg var(--atlas-loop-long) linear calc(var(--atlas-loop-long) * -0.6)
+    infinite;
 }
 
 @media (prefers-reduced-motion: reduce) {
   [data-facet-mark-bar] {
     animation: none;
   }
+}
+
+.t-appbar__title:has(.atlas-workspace-picker),
+.t-appbar__name:has(.atlas-workspace-picker) {
+  overflow: visible;
+  min-inline-size: 0;
+}
+
+.atlas-workspace-picker {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  min-inline-size: 0;
+}
+
+.atlas-workspace-trigger {
+  max-inline-size: clamp(5rem, 16vw, 15rem);
+}
+
+.atlas-workspace-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* The menu lists each workspace with its root path, so it is wider than a plain menu. */
+.atlas-workspace-picker .t-menubtn > .t-popover {
+  inline-size: min(22rem, 55vw);
+  max-block-size: min(25rem, 65vh);
+  overflow: auto;
+  white-space: normal;
+}
+
+.atlas-workspace-start {
+  max-inline-size: 44rem;
+  margin-inline: auto;
+  padding: clamp(1rem, 5vw, 4rem);
+}
+
+.atlas-workspace-form {
+  gap: var(--t-space-lg);
+  min-inline-size: 0;
+}
+
+.atlas-workspace-actions {
+  justify-content: flex-end;
+}
+
+@media (max-width: 767px) {
+  .t-appbar .atlas-workspace-picker .t-menubtn > .t-popover {
+    inset-inline: auto 0;
+  }
+}
+
+.atlas-pattern-entry,
+.atlas-pattern-row {
+  display: flex;
+  align-items: center;
+  gap: var(--t-space-sm);
+}
+
+.atlas-pattern-entry .t-input,
+.atlas-pattern-row code {
+  flex: 1;
+  min-inline-size: 0;
+}
+
+.atlas-pattern-list {
+  --atlas-pattern-row-size: 2.75rem;
+  box-sizing: content-box;
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  max-block-size: calc(8 * var(--atlas-pattern-row-size));
+  overflow-y: auto;
+  scrollbar-gutter: stable;
+}
+
+.atlas-pattern-row {
+  box-sizing: border-box;
+  block-size: var(--atlas-pattern-row-size);
+  padding: var(--t-space-xs) var(--t-space-sm);
+}
+
+.atlas-pattern-row + .atlas-pattern-row {
+  border-block-start: 1px solid var(--t-border-default);
+}
+
+.atlas-pattern-row code {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.atlas-pattern-status {
+  display: grid;
+  place-items: center;
+  flex: 0 0 1rem;
+}
+
+.atlas-pattern-status [role="img"] {
+  display: grid;
+}
+
+.atlas-pattern-size,
+.atlas-workspace-usage strong {
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.atlas-workspace-usage {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: var(--t-space-sm);
+}
+
+.atlas-workspace-limit-link {
+  align-self: center;
+}
+
+/* Workspace settings are a dialog above the error screen. */
+.t-boot:has(.atlas-workspace-picker) {
+  z-index: var(--t-layer-raised);
+}
+
+.atlas-workspace-content {
+  position: relative;
+}
+
+.atlas-workspace-content:has(.atlas-workspace-veil) {
+  min-block-size: min(60vh, 30rem);
+  isolation: isolate;
+}
+
+.atlas-workspace-veil {
+  position: absolute;
+  z-index: var(--t-layer-raised);
+  inset: 0 0 auto;
+}
+
+.t-boot[data-embedded] {
+  position: relative;
+  z-index: auto;
+  inset: auto;
+  min-block-size: min(60vh, 30rem);
+  background: radial-gradient(ellipse at center, var(--t-bg-ground) 38%, transparent 92%);
+}
+
+/* The review session's strip under the top bar. */
+.t-atlas-review {
+  display: flex;
+  align-items: center;
+  gap: var(--t-space-lg);
+  padding: var(--t-space-sm) var(--t-space-xl);
+  border-block-start: 2px solid var(--t-intent-signal);
+  background: var(--t-intent-signal-wash);
+}
+.t-atlas-review__title {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--t-space-sm);
+  color: var(--t-intent-signal-text);
+  font-size: var(--t-text-base-size);
+  font-weight: 500;
+  white-space: nowrap;
+}
+.t-atlas-review__scope,
+.t-atlas-review__figures {
+  overflow: hidden;
+  color: var(--t-fg-secondary);
+  font-size: var(--t-text-meta-size);
+  font-weight: 400;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.t-atlas-review__meter {
+  display: flex;
+  flex: 1 1 0;
+  align-items: center;
+  gap: var(--t-space-md);
+  min-inline-size: 0;
+}
+.t-atlas-review__meter > :first-child {
+  flex: 1 1 0;
+}
+.t-atlas-review__next {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--t-space-sm);
+  white-space: nowrap;
+}
+.t-atlas-review__command {
+  padding: var(--t-space-xs) var(--t-space-sm);
+  border-radius: var(--t-radius-control);
+  background: var(--t-bg-sunken);
+  color: var(--t-fg-default);
+  font-family: var(--t-font-mono);
+  font-size: var(--t-text-meta-size);
+  /* One press selects the whole command. */
+  user-select: all;
+}
+
+/* A review notice rises above the floating Ask Atlas control, which sits in
+ * the bottom-right corner, so a long message never runs under it. */
+.t-toast-region:has([data-testid="review-notice"]) {
+  bottom: calc(108px + env(safe-area-inset-bottom, 0px));
+}
+.t-shell[data-layout="mobile"] .t-toast-region:has([data-testid="review-notice"]) {
+  bottom: calc(var(--t-layout-chrome-height) + 16px + env(safe-area-inset-bottom, 0px));
 }

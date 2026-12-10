@@ -13,16 +13,16 @@ contract:
     - id: toggle-to-dark
       statement: |
         Given the reader uses light mode
-        When the reader presses the top-bar appearance button
-        Then Atlas uses dark mode and offers the switch back to light
+        When the reader turns on the top bar's dark-mode switch
+        Then Atlas uses dark mode and the switch offers the way back to light
 lineage:
   owner:
     team: atlas
   created_at: '2026-11-20'
 verification:
   unit_tests:
-    - id: frontend/src/reader/settings-language.spec.tsx::names the other scheme on the top-bar button,
-        and pressing it asks for that scheme
+    - id: "frontend/src/reader/settings-language.spec.tsx::turns dark mode on with the top bar's switch,
+        which then offers the way back to light"
       proves:
         - toggle-to-dark
 

@@ -9,6 +9,12 @@ import {
   EmptyState,
   Icon,
   type IconName,
+  Select,
+  SettingRow as UiSettingRow,
+  SettingsGroup,
+  SettingsLayout,
+  SettingsNav,
+  type SettingsNavItem,
 } from "@facet-tools/ui";
 
 import { useText } from "../text";
@@ -30,7 +36,7 @@ export const SETTINGS_SECTIONS: {
     key: "appearance",
     label: "ui.screens-contents.settings-appearance",
     icon: "theme",
-    sub: "ui.screens-contents.settings-palette-mode-density-motion",
+    sub: "ui.screens-contents.settings-mode-motion",
   },
   {
     key: "language",
@@ -72,6 +78,13 @@ export const SETTINGS_SECTIONS: {
   },
 ];
 
+export const WORKSPACE_SECTION: (typeof SETTINGS_SECTIONS)[number] = {
+  key: "workspaces",
+  label: "ui.screens-contents.settings-workspaces",
+  icon: "folder",
+  sub: "ui.screens-contents.settings-local-project-discovery",
+};
+
 /** The visible name of a settings section in the active language. */
 export function sectionLabel(
   s: (typeof SETTINGS_SECTIONS)[number] | undefined,
@@ -93,6 +106,7 @@ export type SettingsExtraSection = {
 export type SettingsPageProps = {
   /** A section's key, or the key of one of `pluginSections`. */
   active: SettingsSectionKey | (string & {});
+  workspaceMode?: boolean;
   mobile?: boolean;
   /** Mobile: the section is open (detail) instead of the list. */
   detailOpen?: boolean;
@@ -112,20 +126,43 @@ export type SettingsPageProps = {
 /** Settings: a list of sections beside the open section; on mobile list → detail. */
 export function SettingsPage(p: SettingsPageProps) {
   const { t } = useText();
-  const visible = p.results
-    ? SETTINGS_SECTIONS.filter((s) => p.results?.includes(s.key))
-    : SETTINGS_SECTIONS;
+  const sections = p.workspaceMode ? [...SETTINGS_SECTIONS, WORKSPACE_SECTION] : SETTINGS_SECTIONS;
+  const visible = p.results ? sections.filter((s) => p.results?.includes(s.key)) : sections;
   const noResults = p.results != null && p.results.length === 0;
-  const current = SETTINGS_SECTIONS.find((s) => s.key === p.active);
-  const extra = (p.pluginSections ?? []).filter((s) => !p.results || p.results.includes(s.key));
+  const current = sections.find((s) => s.key === p.active);
   const currentExtra = p.pluginSections?.find((s) => s.key === p.active);
+  const extra = (p.pluginSections ?? []).filter((s) => !p.results || p.results.includes(s.key));
+  const pluginsLabel = t("ui.screens-contents.settings-plugins-label");
+  const items: SettingsNavItem[] = [
+    ...visible.map((s) => {
+      const b = p.badges?.[s.key];
+      return {
+        key: s.key,
+        label: sectionLabel(s, t) ?? s.key,
+        sub: t(s.sub),
+        icon: s.icon,
+        badge: b ? { label: b.label, tone: b.tone } : undefined,
+      };
+    }),
+    ...extra.map((s) => ({
+      key: s.key,
+      label: s.name,
+      sub: s.sub,
+      icon: "plug" as const,
+      group: pluginsLabel,
+      fresh: s.fresh,
+    })),
+  ];
+  const builtIn = new Set<string>(sections.map((s) => s.key));
   const nav = (
-    <nav className="t-c-set__nav" aria-label={t("ui.screens-contents.settings-settings")}>
+    <div className="t-stack">
+      {/* Atlas searches the values of the settings too, so it keeps its own field and
+          hands the list only what matches. */}
       <SearchField
         label={t("ui.screens-contents.settings-search-settings")}
         value={p.query}
         placeholder={t("ui.screens-contents.settings-find-setting")}
-        onChange={p.onQuery}
+        onValueChange={p.onQuery}
       />
       {noResults ? (
         <div data-testid="settings-no-results">
@@ -149,106 +186,30 @@ export function SettingsPage(p: SettingsPageProps) {
           />
         </div>
       ) : (
-        <ul className="t-c-plain t-c-set__list">
-          {visible.map((s) => {
-            const b = p.badges?.[s.key];
-            return (
-              <li key={s.key}>
-                <button
-                  type="button"
-                  className="t-c-set__item"
-                  aria-current={!p.mobile && s.key === p.active ? "page" : undefined}
-                  onClick={() => p.onSection?.(s.key)}
-                >
-                  <span className="t-c-tile__icon">
-                    <Icon name={s.icon} size={16} />
-                  </span>
-                  <span className="t-stack" style={{ gap: 0, flex: 1, minWidth: 0 }}>
-                    <span>{sectionLabel(s, t)}</span>
-                    <span className="t-c-small t-muted t-ellipsis">{t(s.sub)}</span>
-                  </span>
-                  {b ? (
-                    <span className={`t-badge${b.tone ? ` t-badge--${b.tone}` : ""}`}>
-                      {b.label}
-                    </span>
-                  ) : null}
-                  {p.mobile ? <Icon name="chevronRight" size={14} /> : null}
-                </button>
-              </li>
-            );
-          })}
-        </ul>
+        <SettingsNav
+          label={t("ui.screens-contents.settings-settings")}
+          items={items}
+          current={p.mobile ? undefined : p.active}
+          onPick={(key) =>
+            builtIn.has(key) ? p.onSection?.(key as SettingsSectionKey) : p.onPluginSection?.(key)
+          }
+        />
       )}
-      {!noResults && extra.length ? (
-        <div className="t-stack" style={{ gap: 4 }} data-testid="settings-plugin-sections">
-          <span className="t-menu-label">{t("ui.screens-contents.settings-plugins-label")}</span>
-          <ul className="t-c-plain t-c-set__list">
-            {extra.map((s) => (
-              <li key={s.key}>
-                <button
-                  type="button"
-                  className="t-c-set__item"
-                  aria-current={!p.mobile && s.key === p.active ? "page" : undefined}
-                  onClick={() => p.onPluginSection?.(s.key)}
-                >
-                  <span className="t-c-tile__icon">
-                    <Icon name="plug" size={16} />
-                  </span>
-                  <span className="t-stack" style={{ gap: 0, flex: 1, minWidth: 0 }}>
-                    <span>{s.name}</span>
-                    <span className="t-c-small t-muted t-ellipsis">{s.sub}</span>
-                  </span>
-                  {s.fresh ? (
-                    <span
-                      className="t-d-glow"
-                      role="img"
-                      aria-label={t("ui.screens-contents.settings-new-settings-page")}
-                      data-testid={`settings-fresh-${s.key}`}
-                    />
-                  ) : null}
-                  {p.mobile ? <Icon name="chevronRight" size={14} /> : null}
-                </button>
-              </li>
-            ))}
-          </ul>
-        </div>
-      ) : null}
-    </nav>
-  );
-  if (p.mobile) {
-    return (
-      <div className="t-page t-c-set t-c-set--mobile" data-testid="settings-page">
-        {p.detailOpen ? (
-          <>
-            <button type="button" className="t-c-back" onClick={p.onBack}>
-              <Icon name="back" size={14} /> {t("ui.screens-contents.settings-settings")}
-            </button>
-            <div className="t-anim-rise">{p.children}</div>
-          </>
-        ) : (
-          <>
-            <h1 className="t-h1">{t("ui.screens-contents.settings-settings")}</h1>
-            {nav}
-          </>
-        )}
-      </div>
-    );
-  }
-  return (
-    <div className="t-page t-c-set" data-testid="settings-page">
-      <div className="t-c-set__layout">
-        <div className="t-stack">
-          <h1 className="t-h1">{t("ui.screens-contents.settings-settings")}</h1>
-          {nav}
-        </div>
-        <div
-          className="t-c-set__main t-anim-rise"
-          aria-label={currentExtra?.name ?? sectionLabel(current, t)}
-        >
-          {noResults ? null : p.children}
-        </div>
-      </div>
     </div>
+  );
+  return (
+    <SettingsLayout
+      className="t-page t-c-set"
+      data-testid="settings-page"
+      title={t("ui.screens-contents.settings-settings")}
+      nav={p.mobile && p.detailOpen ? null : nav}
+      open={!!(p.mobile && p.detailOpen)}
+      onBack={p.onBack}
+    >
+      {noResults || (p.mobile && !p.detailOpen) ? null : (
+        <div aria-label={currentExtra?.name ?? sectionLabel(current, t)}>{p.children}</div>
+      )}
+    </SettingsLayout>
   );
 }
 
@@ -279,7 +240,7 @@ export function SettingsSection({
   );
 }
 
-/** One setting: label and description on the left, control on the right. */
+/** One setting: label and description at the start, control at the end. */
 export function SettingRow({
   label,
   desc,
@@ -291,24 +252,11 @@ export function SettingRow({
   control: ReactNode;
   stacked?: boolean;
 }) {
-  return (
-    <div className={stacked ? "t-c-setrow t-c-setrow--stacked" : "t-c-setrow"}>
-      <div className="t-stack" style={{ gap: 2, minWidth: 0 }}>
-        <span className="t-c-setrow__label">{label}</span>
-        {desc ? <span className="t-c-small t-muted">{desc}</span> : null}
-      </div>
-      <div className="t-c-setrow__control">{control}</div>
-    </div>
-  );
+  return <UiSettingRow label={label} description={desc} control={control} stacked={stacked} />;
 }
 
 function Group({ children, title }: { children: ReactNode; title?: string }) {
-  return (
-    <div className="t-surface t-c-setgroup">
-      {title ? <div className="t-c-setgroup__title t-label">{title}</div> : null}
-      {children}
-    </div>
-  );
+  return <SettingsGroup title={title}>{children}</SettingsGroup>;
 }
 
 function Command({
@@ -338,11 +286,10 @@ function Command({
 /** Appearance -------------------------------------------------------------------- */
 
 export type Appearance = {
-  /** FACET, Paper, or a plugin's theme as `<plugin>:<name>`. */
+  /** FACET, or a plugin's theme as `<plugin>:<name>`. */
   theme: string;
   mode: "dark" | "light";
   followSystem: boolean;
-  density: "compact" | "normal" | "spacious";
   /** System follows `prefers-reduced-motion`; reduced holds whatever the system says. */
   motion: "system" | "reduced";
   /** Focus mode: what has neither pointer nor focus blurs. Absent where the app has none. */
@@ -352,45 +299,8 @@ export type Appearance = {
 /** A palette a plugin contributed: its `data-t-theme` value and the name it gave. */
 export type PluginPalette = { id: string; label: string };
 
-/** Built-in palette names are translated when the cards are rendered. */
-const PALETTES: { theme: Appearance["theme"]; mode: Appearance["mode"]; name: string }[] = [
-  { theme: "facet", mode: "dark", name: "FACET" },
-  { theme: "facet", mode: "light", name: "FACET" },
-  { theme: "paper", mode: "dark", name: "Paper" },
-  { theme: "paper", mode: "light", name: "Paper" },
-];
-const MODE_LABEL: Record<Appearance["mode"], TextKey> = {
-  dark: "ui.screens-contents.settings-dark",
-  light: "ui.screens-contents.settings-light",
-};
-
-/** A live preview: the palette is applied to a nested scope, so all four render at once. */
-function PalettePreview({ theme, mode }: { theme: string; mode: string }) {
-  return (
-    <span className="t-c-palette" data-t-theme={theme} data-t-mode={mode} aria-hidden="true">
-      <span className="t-c-palette__bar">
-        <span className="t-c-palette__logo" />
-        <span className="t-c-palette__line" style={{ width: "34%" }} />
-        <span className="t-c-palette__pill" />
-      </span>
-      <span className="t-c-palette__body">
-        <span className="t-c-palette__big">94</span>
-        <span className="t-c-palette__card">
-          <span className="t-c-palette__line" style={{ width: "70%" }} />
-          <span className="t-c-palette__meter">
-            <span />
-          </span>
-          <span className="t-c-palette__dots">
-            <i style={{ background: "var(--t-ok)" }} />
-            <i style={{ background: "var(--t-warn)" }} />
-            <i style={{ background: "var(--t-plan)" }} />
-            <i style={{ background: "var(--t-bad)" }} />
-          </span>
-        </span>
-      </span>
-    </span>
-  );
-}
+/** Mode is one choice of three: following the system, or one of the two modes. */
+type ModeChoice = "system" | Appearance["mode"];
 
 export function ThemeSection({
   value,
@@ -399,63 +309,52 @@ export function ThemeSection({
 }: {
   value: Appearance;
   onChange?: (patch: Partial<Appearance>) => void;
-  /** Palettes the loaded plugins contributed, each offered in both versions after FACET and Paper. */
+  /** Palettes the loaded plugins contributed; with none, FACET is the only palette and no choice is shown. */
   pluginPalettes?: readonly PluginPalette[];
 }) {
   const { t } = useText();
-  const cards = [
-    ...PALETTES,
-    ...pluginPalettes.flatMap((p) =>
-      (["dark", "light"] as const).map((mode) => ({ theme: p.id, mode, name: p.label })),
-    ),
-  ];
+  const mode: ModeChoice = value.followSystem ? "system" : value.mode;
   return (
     <SettingsSection
       title={t("ui.screens-contents.settings-appearance")}
       sub={t("ui.screens-contents.settings-applies-browser")}
     >
-      <div
-        className="t-c-palettes"
-        role="radiogroup"
-        aria-label={t("ui.screens-contents.settings-palette")}
-        data-testid="theme-palettes"
-      >
-        {cards.map((pl) => {
-          const on = pl.theme === value.theme && pl.mode === value.mode;
-          return (
-            <button
-              key={`${pl.theme}-${pl.mode}`}
-              type="button"
-              role="radio"
-              aria-checked={on}
-              className="t-c-palette-opt"
-              data-testid={`theme-card-${pl.theme}-${pl.mode}`}
-              onClick={() => onChange?.({ theme: pl.theme, mode: pl.mode })}
-            >
-              <PalettePreview theme={pl.theme} mode={pl.mode} />
-              <span className="t-row">
-                <span className="t-c-radio" aria-hidden="true" data-on={on || undefined} />
-                <span>
-                  {pl.theme === "paper" ? t("ui.screens-contents.settings-paper") : pl.name} ·{" "}
-                  {t(MODE_LABEL[pl.mode])}
-                </span>
-              </span>
-            </button>
-          );
-        })}
-      </div>
       <Group>
         <SettingRow
-          label={t("ui.screens-contents.settings-follow-system")}
-          desc={t("ui.screens-contents.settings-light-dark-switch-operating-system")}
+          label={t("ui.screens-contents.settings-mode")}
           control={
-            <Switch
-              label={t("ui.screens-contents.settings-follow-system")}
-              checked={value.followSystem}
-              onChange={(v) => onChange?.({ followSystem: v })}
+            <Segment
+              label={t("ui.screens-contents.settings-mode")}
+              value={mode}
+              data-testid="theme-mode"
+              options={[
+                { value: "system", label: "System" },
+                { value: "dark", label: t("ui.screens-contents.settings-dark") },
+                { value: "light", label: t("ui.screens-contents.settings-light") },
+              ]}
+              onValueChange={(v: ModeChoice) =>
+                onChange?.(v === "system" ? { followSystem: true } : { mode: v })
+              }
             />
           }
         />
+        {pluginPalettes.length > 0 ? (
+          <SettingRow
+            label={t("ui.screens-contents.settings-palette")}
+            control={
+              <Segment
+                label={t("ui.screens-contents.settings-palette")}
+                value={value.theme}
+                data-testid="theme-palette"
+                options={[
+                  { value: "facet", label: "FACET" },
+                  ...pluginPalettes.map((p) => ({ value: p.id, label: p.label })),
+                ]}
+                onValueChange={(v: string) => onChange?.({ theme: v })}
+              />
+            }
+          />
+        ) : null}
         {value.focus != null ? (
           <SettingRow
             label={t("ui.screens-contents.settings-focus-mode")}
@@ -464,26 +363,11 @@ export function ThemeSection({
               <Switch
                 label={t("ui.screens-contents.settings-focus-mode")}
                 checked={value.focus}
-                onChange={(v) => onChange?.({ focus: v })}
+                onCheckedChange={(v) => onChange?.({ focus: v })}
               />
             }
           />
         ) : null}
-        <SettingRow
-          label={t("ui.screens-contents.settings-density")}
-          control={
-            <Segment
-              label={t("ui.screens-contents.settings-density")}
-              value={value.density}
-              options={[
-                { value: "compact", label: t("ui.screens-contents.settings-compact") },
-                { value: "normal", label: "Normal" },
-                { value: "spacious", label: t("ui.screens-contents.settings-wide") },
-              ]}
-              onChange={(v) => onChange?.({ density: v })}
-            />
-          }
-        />
         <SettingRow
           label={t("ui.screens-contents.settings-motion")}
           desc={t("ui.screens-contents.settings-reduced-no-animation")}
@@ -495,7 +379,7 @@ export function ThemeSection({
                 { value: "system", label: "System" },
                 { value: "reduced", label: t("ui.screens-contents.settings-reduced") },
               ]}
-              onChange={(v) => onChange?.({ motion: v })}
+              onValueChange={(v: Appearance["motion"]) => onChange?.({ motion: v })}
             />
           }
         />
@@ -554,7 +438,7 @@ export function LanguageSection({
                 label={t("ui.screens-contents.settings-interface-language")}
                 value={value.ui}
                 options={languages.map((l) => ({ value: l.value, label: l.label }))}
-                onChange={(v) => onChange?.({ ui: v })}
+                onValueChange={(v) => onChange?.({ ui: v })}
               />
               {onAddFile ? (
                 <>
@@ -562,6 +446,7 @@ export function LanguageSection({
                     size="small"
                     icon="upload"
                     data-testid="language-add"
+                    data-facet-ref="customization/languages/language-switch#import-a-catalogue"
                     onClick={() => picker.current?.click()}
                   >
                     {t("ui.screens-contents.settings-add-language")}
@@ -602,7 +487,7 @@ export function LanguageSection({
                 { value: "de", label: t("ui.screens-contents.settings-german") },
                 { value: "en", label: t("ui.screens-contents.settings-english") },
               ]}
-              onChange={(v) => onChange?.({ content: v })}
+              onValueChange={(v) => onChange?.({ content: v })}
             />
           }
         />
@@ -619,7 +504,7 @@ export function LanguageSection({
                 },
                 { value: "absolute", label: t("ui.screens-contents.settings-11-10-2026") },
               ]}
-              onChange={(v) => onChange?.({ dates: v })}
+              onValueChange={(v) => onChange?.({ dates: v })}
             />
           }
         />
@@ -633,7 +518,7 @@ export function LanguageSection({
                 { value: "monday", label: t("ui.screens-contents.settings-monday") },
                 { value: "sunday", label: t("ui.screens-contents.settings-sunday") },
               ]}
-              onChange={(v) => onChange?.({ week: v })}
+              onValueChange={(v) => onChange?.({ week: v })}
             />
           }
         />
@@ -726,7 +611,7 @@ export function StorageSection({
             <Switch
               label={t("ui.screens-contents.settings-restore-place")}
               checked={value.restoreLast}
-              onChange={(v) => onChange?.({ restoreLast: v })}
+              onCheckedChange={(v) => onChange?.({ restoreLast: v })}
             />
           }
         />
@@ -737,7 +622,7 @@ export function StorageSection({
             <Switch
               label={t("ui.screens-contents.settings-keep-chat-sessions")}
               checked={value.keepChat}
-              onChange={(v) => onChange?.({ keepChat: v })}
+              onCheckedChange={(v) => onChange?.({ keepChat: v })}
             />
           }
         />
@@ -748,30 +633,34 @@ export function StorageSection({
             const contents =
               i.contents ?? plural("ui.screens-contents.settings-count-entries", i.entries);
             return (
-              <li key={i.key} className="t-c-setrow" data-testid="storage-item">
-                <div className="t-stack" style={{ gap: 2, minWidth: 0 }}>
-                  <span className="t-c-setrow__label t-wrap">{i.label}</span>
-                  <span className="t-row t-row--wrap" style={{ gap: 6 }}>
-                    <span className="t-badge t-badge--plain" data-testid="storage-item-contents">
-                      {contents}
+              <li key={i.key} data-testid="storage-item">
+                <UiSettingRow
+                  label={<span className="t-wrap">{i.label}</span>}
+                  description={
+                    <span className="t-row t-row--wrap" style={{ gap: 6 }}>
+                      <span className="t-badge t-badge--plain" data-testid="storage-item-contents">
+                        {contents}
+                      </span>
+                      <span className="t-meta t-wrap">
+                        {kb(i.bytes)} · <span className="t-mono">{i.key}</span>
+                      </span>
                     </span>
-                    <span className="t-meta t-wrap">
-                      {kb(i.bytes)} · <span className="t-mono">{i.key}</span>
-                    </span>
-                  </span>
-                </div>
-                <Button
-                  size="small"
-                  variant="quiet"
-                  icon="trash"
-                  aria-label={t("ui.screens-contents.settings-clear-what-contents", {
-                    what: i.label,
-                    contents,
-                  })}
-                  onClick={() => onClear?.(i.key)}
-                >
-                  {t("ui.screens-contents.settings-clear")}
-                </Button>
+                  }
+                  control={
+                    <Button
+                      size="small"
+                      variant="quiet"
+                      icon="trash"
+                      aria-label={t("ui.screens-contents.settings-clear-what-contents", {
+                        what: i.label,
+                        contents,
+                      })}
+                      onClick={() => onClear?.(i.key)}
+                    >
+                      {t("ui.screens-contents.settings-clear")}
+                    </Button>
+                  }
+                />
               </li>
             );
           })}
@@ -881,16 +770,12 @@ export function AiSection({
             <SettingRow
               label={t("ui.screens-contents.settings-model")}
               control={
-                <select
-                  className="t-select"
+                <Select
                   aria-label={t("ui.screens-contents.settings-model")}
                   value={value.model}
-                  onChange={(e) => onChange({ model: e.target.value })}
-                >
-                  {value.models.map((m) => (
-                    <option key={m}>{m}</option>
-                  ))}
-                </select>
+                  onValueChange={(model) => onChange({ model })}
+                  options={value.models.map((m) => ({ value: m, label: m }))}
+                />
               }
             />
             <SettingRow
@@ -903,7 +788,7 @@ export function AiSection({
                     { value: "read", label: t("ui.screens-contents.settings-read") },
                     { value: "explain", label: t("ui.screens-contents.settings-explain") },
                   ]}
-                  onChange={(v) => onChange({ mode: v })}
+                  onValueChange={(v) => onChange({ mode: v })}
                 />
               }
             />
@@ -1095,7 +980,7 @@ export function GitProviderSection({
                 { value: "gitea", label: "Gitea" },
                 { value: "other", label: t("ui.screens-contents.settings-other") },
               ]}
-              onChange={(v) => onChange?.({ provider: v })}
+              onValueChange={(v) => onChange?.({ provider: v })}
             />
           }
         />
@@ -1118,7 +1003,7 @@ export function GitProviderSection({
               label={t("ui.screens-contents.settings-draft")}
               disabled={none}
               checked={value.prDraft}
-              onChange={(v) => onChange?.({ prDraft: v })}
+              onCheckedChange={(v) => onChange?.({ prDraft: v })}
             />
           }
         />
@@ -1128,7 +1013,7 @@ export function GitProviderSection({
             <Switch
               label={t("ui.screens-contents.settings-link-code-references")}
               checked={value.codeLinks}
-              onChange={(v) => onChange?.({ codeLinks: v })}
+              onCheckedChange={(v) => onChange?.({ codeLinks: v })}
             />
           }
         />
@@ -1213,8 +1098,13 @@ export function PluginsSection({
                 <button type="button" className="t-c-linkish t-h3" onClick={() => onOpen?.(pl.id)}>
                   {pl.name}
                 </button>
-                <span className="t-meta">
-                  {pl.id} · {pl.version}
+                <span className="t-meta" data-testid="plugin-id-version">
+                  <span className="t-mono">{pl.id}</span> ·{" "}
+                  {pl.source === "bundled" ? (
+                    pl.version
+                  ) : (
+                    <span className="t-mono">{pl.version}</span>
+                  )}
                 </span>
               </div>
               <span className="t-c-small t-muted">{pl.desc}</span>
@@ -1266,7 +1156,7 @@ export function PluginsSection({
               <Switch
                 label={t("ui.screens-contents.settings-switch-name", { name: pl.name })}
                 checked={pl.enabled}
-                onChange={(v) => onToggle?.(pl.id, v)}
+                onCheckedChange={(v) => onToggle?.(pl.id, v)}
               />
             )}
           </li>
@@ -1343,7 +1233,7 @@ function GrantTable({
                           icon: "close",
                         },
                       ]}
-                      onChange={(v) => onDecide(i.key, v)}
+                      onValueChange={(v) => onDecide(i.key, v)}
                     />
                   ) : (
                     <span
@@ -1381,7 +1271,17 @@ export function PluginDetailSection({
   return (
     <SettingsSection
       title={plugin.name}
-      sub={`${plugin.id} · ${plugin.version} · ${t(SOURCE[plugin.source])}`}
+      sub={
+        <>
+          <span className="t-mono">{plugin.id}</span> ·{" "}
+          {plugin.source === "bundled" ? (
+            plugin.version
+          ) : (
+            <span className="t-mono">{plugin.version}</span>
+          )}{" "}
+          · {t(SOURCE[plugin.source])}
+        </>
+      }
       actions={
         <Button size="small" variant="quiet" icon="back" onClick={onBack}>
           {t("ui.screens-contents.settings-all-plugins")}
@@ -1505,7 +1405,7 @@ export function PluginGrantSection({
               : t("ui.screens-contents.settings-open-link-terminal")}
           </span>
           <span className="t-meta">
-            {token.origin} ·{" "}
+            <span className="t-mono">{token.origin}</span> ·{" "}
             {token.valid
               ? t("ui.screens-contents.settings-valid-until-until", { until: token.until })
               : t("ui.screens-contents.settings-no-one-time-token")}
@@ -1574,7 +1474,7 @@ export function GenUiSection({
             <Switch
               label={t("ui.screens-contents.settings-views-answers")}
               checked={value.enabled}
-              onChange={(v) => onChange?.({ enabled: v })}
+              onCheckedChange={(v) => onChange?.({ enabled: v })}
             />
           }
         />
@@ -1589,7 +1489,7 @@ export function GenUiSection({
                 { value: "components", label: t("ui.screens-contents.settings-blocks-only") },
                 { value: "free", label: t("ui.screens-contents.settings-free") },
               ]}
-              onChange={(v) => onChange?.({ scope: v })}
+              onValueChange={(v) => onChange?.({ scope: v })}
             />
           }
         />
@@ -1623,7 +1523,7 @@ export function GenUiSection({
                 label={s.label}
                 disabled={!value.enabled}
                 checked={value.enabled && s.on}
-                onChange={(v) =>
+                onCheckedChange={(v) =>
                   onChange?.({
                     surfaces: value.surfaces.map((x) => (x.key === s.key ? { ...x, on: v } : x)),
                   })

@@ -12,8 +12,10 @@ import { taskflowModel } from "@/model/fixtures";
 import Atlas from "./Atlas";
 import type { HostReaders } from "./host";
 import { atlasT, uiT } from "./testing";
+import { chooseOption, chosenLabel } from "@/screens/testing";
 import { HISTORY_KEY, trim, type Place } from "./history";
 import { PREFERENCES_KEY, parseHistoryLimit, readPreferences } from "./preferences";
+import { CITY_MODE_LABEL, CITY_MODE_NAMES, CITY_MODE_TIPS } from "@/screens/frame/cityMode";
 
 const model = taskflowModel();
 const t = atlasT("en");
@@ -83,35 +85,16 @@ afterEach(() => {
   window.matchMedia = realMatchMedia;
 });
 
-describe("settings, density", () => {
-  it("sets the whole shell compact or wide and keeps it on the next start", async () => {
-    const first = await mount("/settings");
-    expect(shell()).not.toHaveAttribute("data-density");
-    await userEvent.click(
-      within(segment(tt("ui.screens-contents.settings-density"))).getByRole("radio", {
-        name: tt("ui.screens-contents.settings-compact"),
-      }),
-    );
-    expect(shell()).toHaveAttribute("data-density", "compact");
-    first.unmount();
-
-    const again = await mount("/product");
-    expect(shell()).toHaveAttribute("data-density", "compact");
-    again.unmount();
-
+describe("settings, one density", () => {
+  it("offers no density and puts none on the shell, even for a stored one", async () => {
+    window.localStorage.setItem(PREFERENCES_KEY, JSON.stringify({ density: "compact" }));
     await mount("/settings");
-    await userEvent.click(
-      within(segment(tt("ui.screens-contents.settings-density"))).getByRole("radio", {
-        name: tt("ui.screens-contents.settings-wide"),
-      }),
-    );
-    expect(shell()).toHaveAttribute("data-density", "spacious");
-    await userEvent.click(
-      within(segment(tt("ui.screens-contents.settings-density"))).getByRole("radio", {
-        name: "Normal",
-      }),
-    );
     expect(shell()).not.toHaveAttribute("data-density");
+    expect(screen.queryByRole("radiogroup", { name: /Density/ })).not.toBeInTheDocument();
+    // The stored-state migration dropped the stored density.
+    expect(JSON.parse(window.localStorage.getItem(PREFERENCES_KEY) ?? "{}")).not.toHaveProperty(
+      "density",
+    );
   });
 });
 
@@ -141,19 +124,21 @@ describe("settings, product city", () => {
     const spy = withWebGl();
     const first = await mount("/product");
     // The precondition: by default the city follows the window and names by itself.
-    expect(screen.getByTestId("product").style.getPropertyValue("--t-a-city-min")).toBe("");
+    expect(screen.getByTestId("product").style.getPropertyValue("--atlas-city-min")).toBe("");
     expect(screen.getByTestId("city-map")).toHaveAttribute("data-names", "always");
     expect(screen.getByTestId("city-map")).toHaveAttribute("data-labels", "tag");
     first.unmount();
 
     const settings = await mount("/settings");
-    await userEvent.selectOptions(
+    await chooseOption(
+      userEvent,
       screen.getByRole("combobox", { name: t("ui.reader-pages.settings-product-city-height") }),
-      "800",
+      t("ui.reader-pages.settings-px-pixels", { px: 800 }),
     );
-    await userEvent.selectOptions(
+    await chooseOption(
+      userEvent,
       screen.getByRole("combobox", { name: t("ui.reader-pages.settings-city-name-style") }),
-      "pin",
+      t("ui.reader-pages.settings-pin-roof"),
     );
     await userEvent.click(
       screen.getByRole("switch", { name: t("ui.reader-pages.settings-names-only-hover") }),
@@ -161,25 +146,77 @@ describe("settings, product city", () => {
     settings.unmount();
 
     await mount("/product");
-    expect(screen.getByTestId("product").style.getPropertyValue("--t-a-city-min")).toBe("800px");
+    expect(screen.getByTestId("product").style.getPropertyValue("--atlas-city-min")).toBe("800px");
     expect(screen.getByTestId("city-map")).toHaveAttribute("data-names", "hover");
     expect(screen.getByTestId("city-map")).toHaveAttribute("data-labels", "pin");
     // The stylesheet gives that height to the page body and the canvas the city
     // fills; the city itself keeps its own floor, so the legend below it stays
     // inside the canvas instead of running over the time slider.
     const css = readFileSync(join(__dirname, "..", "screens", "styles", "frame.css"), "utf8");
-    expect(css.match(/min-height: var\(--t-a-city-min, max\(360px, 50vh\)\);/g) ?? []).toHaveLength(
-      2,
-    );
+    expect(
+      css.match(/min-height: var\(--atlas-city-min, max\(360px, 50vh\)\);/g) ?? [],
+    ).toHaveLength(2);
     expect(css).toMatch(/\.t-a-city3d \{\s*min-height: 320px;/);
-    // Each style has its own drawing: the pin stands above its point, the
-    // lettering drops the box.
+    // Each style has its own drawing: a pin stands above its roof; a name
+    // beside its block is drawn by the city itself, under the buildings in
+    // front, and the text over the scene is only there to be pointed at,
+    // followed and focused.
     expect(css).toMatch(
-      /\[data-labels="pin"\] \.t-a-city3d__label:not\(\.t-a-city3d__label--district\) \{\s*transform: translate\(-50%, calc\(-100% - 28px\)\);/,
+      /\.t-a-city3d__pin \{\s*position: absolute;\s*transform: translate\(-50%, calc\(-100% - 28px\)\);/,
     );
+    expect(css).toMatch(/\.t-a-city3d__names \{[^}]*position: absolute;[^}]*pointer-events: none;/);
+    // No name text takes the pointer: the scene finds the name under it, so a
+    // building in front of a name keeps its clicks, wheel and drags.
+    expect(css).not.toMatch(/\.t-a-city3d__names[^{]*\{[^}]*pointer-events: auto/);
     expect(css).toMatch(
-      /\[data-labels="map"\] \.t-a-city3d__label \{[^}]*background: none;[^}]*text-shadow:/,
+      /\.t-a-city3d__names text:focus-visible \{\s*fill: transparent;\s*stroke: none;/,
     );
+    spy.mockRestore();
+  });
+
+  it("switches the city between Buildings and Towers, by keyboard too, and keeps the mode across a reload", async () => {
+    const spy = withWebGl();
+    const first = await mount("/product");
+    const modes = () => screen.getByRole("radiogroup", { name: t(CITY_MODE_LABEL) });
+    const mode = (name: "buildings" | "towers") =>
+      within(modes()).getByRole("radio", { name: t(CITY_MODE_NAMES[name]) });
+    // The precondition: the city opens as buildings.
+    expect(mode("buildings")).toHaveAttribute("aria-checked", "true");
+    expect(screen.getByTestId("city-legend")).not.toHaveAttribute("data-level", "towers");
+    // Each mode's tooltip says what its storeys and windows are.
+    expect(mode("buildings").querySelector("[title]")).toHaveAttribute(
+      "title",
+      t(CITY_MODE_TIPS.buildings),
+    );
+    expect(mode("towers").querySelector("[title]")).toHaveAttribute(
+      "title",
+      t(CITY_MODE_TIPS.towers),
+    );
+    act(() => mode("buildings").focus());
+    await userEvent.keyboard("{ArrowRight}");
+    expect(mode("towers")).toHaveAttribute("aria-checked", "true");
+    expect(mode("towers")).toHaveFocus();
+    expect(screen.getByTestId("city-legend")).toHaveAttribute("data-level", "towers");
+    expect(JSON.parse(localStorage.getItem(PREFERENCES_KEY)!).cityMode).toBe("towers");
+    first.unmount();
+
+    const again = await mount("/product");
+    expect(mode("towers")).toHaveAttribute("aria-checked", "true");
+    await userEvent.click(mode("buildings"));
+    expect(mode("buildings")).toHaveAttribute("aria-checked", "true");
+    again.unmount();
+
+    // A stored value that is no mode opens Buildings.
+    localStorage.setItem(
+      PREFERENCES_KEY,
+      JSON.stringify({
+        ...JSON.parse(localStorage.getItem(PREFERENCES_KEY)!),
+        cityMode: "castles",
+      }),
+    );
+    expect(readPreferences().cityMode).toBe("buildings");
+    await mount("/product");
+    expect(mode("buildings")).toHaveAttribute("aria-checked", "true");
     spy.mockRestore();
   });
 });
@@ -210,6 +247,70 @@ describe("product view, names on hover", () => {
     expect(css).toMatch(
       /\.t-a-product__body\[data-names="hover"\] \.t-a-treemap__label,\s*\.t-a-product__body\[data-names="hover"\] \.t-a-city__label \{\s*opacity: 0;/,
     );
+  });
+});
+
+describe("product view, width", () => {
+  it("steps the page through Standard, Wide and Max and keeps the step across a reload", async () => {
+    const first = await mount("/product");
+    const page = () => screen.getByTestId("product");
+    const button = () => screen.getByTestId("product-width");
+    // The precondition: the page's own width.
+    expect(page()).toHaveAttribute("data-width", "standard");
+    expect(button()).toHaveAttribute("title", tt("ui.screens-frame.productwidth-width-standard"));
+    // It steps through three widths, so it has no pressed state.
+    expect(button()).not.toHaveAttribute("aria-pressed");
+    // Its name is the step it goes to, and the keyboard reaches it.
+    expect(
+      screen.getByRole("button", { name: tt("ui.screens-frame.productwidth-next-width-wide") }),
+    ).toBe(button());
+    act(() => button().focus());
+    expect(button()).toHaveFocus();
+    const seen: string[] = [];
+    for (let i = 0; i < 3; i += 1) {
+      await userEvent.keyboard("{Enter}");
+      seen.push(page().getAttribute("data-width")!);
+    }
+    expect(seen).toEqual(["wide", "max", "standard"]);
+    await userEvent.click(button());
+    await userEvent.click(button());
+    expect(page()).toHaveAttribute("data-width", "max");
+    expect(button()).not.toHaveAttribute("aria-pressed");
+    expect(button()).toHaveAttribute("title", tt("ui.screens-frame.productwidth-width-max"));
+    expect(button()).toHaveAccessibleName(tt("ui.screens-frame.productwidth-next-width-standard"));
+    // The step holds for every view of the page.
+    await userEvent.click(screen.getByRole("radio", { name: "Treemap" }));
+    expect(page()).toHaveAttribute("data-width", "max");
+    expect(button()).toBeInTheDocument();
+    first.unmount();
+
+    await mount("/product");
+    expect(page()).toHaveAttribute("data-width", "max");
+    expect(JSON.parse(localStorage.getItem(PREFERENCES_KEY)!).productWidth).toBe("max");
+    // The stylesheet draws each step on the page, also under the shell's
+    // focus mode, and hides the switch below 768 px.
+    const css = readFileSync(join(__dirname, "..", "screens", "styles", "frame.css"), "utf8");
+    expect(css).toMatch(
+      /\.t-page\.t-a-product\[data-width="wide"\] \{\s*max-width: max\(1600px, min\(2000px, 92vw\)\);/,
+    );
+    expect(css).toMatch(
+      /\.t-page\.t-a-product\[data-width="max"\] \{\s*max-width: none;\s*padding-inline: var\(--t-space-md\);/,
+    );
+    expect(css).toMatch(
+      /\[data-focus="on"\]\[data-layout="desktop"\]\)\s*\.t-page\.t-a-product\[data-width="max"\]/,
+    );
+    expect(css).toMatch(/@media \(max-width: 767px\) \{\s*\.t-a-width-switch \{\s*display: none;/);
+    // The city and the treemap grow in height with the width: at Wide the
+    // city and the slider fill the window under the bars, at Max the city
+    // alone; never below the city's least height.
+    const flat = css.replace(/\s+/g, " ").replace(/\( /g, "(").replace(/ \)/g, ")");
+    expect(flat).toContain(
+      '[data-width="wide"] :is(.t-a-product__body, .t-a-product__canvas) { min-height: max(var(--atlas-city-min, max(360px, 50vh)), calc(var(--atlas-stage-most) - var(--atlas-time-room))); }',
+    );
+    expect(flat).toContain(
+      '[data-width="max"] :is(.t-a-product__body, .t-a-product__canvas) { min-height: max(var(--atlas-city-min, max(360px, 50vh)), var(--atlas-stage-most)); }',
+    );
+    expect(flat).toContain("--atlas-stage-most: calc(100dvh - var(--t-layout-chrome-height));");
   });
 });
 
@@ -380,7 +481,6 @@ describe("preferences store", () => {
     const store = {
       getItem: () =>
         JSON.stringify({
-          density: "huge",
           motion: "full",
           historyLimit: 5000,
           keepChat: "yes",
@@ -389,10 +489,11 @@ describe("preferences store", () => {
           cityNames: "never",
           cityLabels: "neon",
           storeyLens: "invalid",
+          productWidth: "huge",
+          cityMode: "castles",
         }),
     };
     expect(readPreferences(store)).toEqual({
-      density: "normal",
       motion: "system",
       restoreLast: false,
       keepChat: true,
@@ -402,13 +503,22 @@ describe("preferences store", () => {
       cityNames: "always",
       cityLabels: "tag",
       storeyLens: "tests",
+      productWidth: "standard",
+      cityMode: "buildings",
     });
     expect(readPreferences({ getItem: () => "[1]" }).historyLimit).toBe(200);
     expect(
+      readPreferences({ getItem: () => JSON.stringify({ productWidth: "max" }) }).productWidth,
+    ).toBe("max");
+    expect(
       readPreferences({
-        getItem: () => JSON.stringify({ cityHeight: 800, cityNames: "hover", cityLabels: "map" }),
+        getItem: () => JSON.stringify({ cityHeight: 800, cityNames: "hover", cityLabels: "pin" }),
       }),
-    ).toMatchObject({ cityHeight: 800, cityNames: "hover", cityLabels: "map" });
+    ).toMatchObject({ cityHeight: 800, cityNames: "hover", cityLabels: "pin" });
+    // A name style Atlas does not offer reads as the default.
+    expect(
+      readPreferences({ getItem: () => JSON.stringify({ cityLabels: "map" }) }).cityLabels,
+    ).toBe("tag");
   });
 
   it("takes only whole numbers from 1 to 1000 as a maximum", () => {
@@ -438,10 +548,10 @@ describe("preferences store", () => {
 it("shares the saved storey lens between Appearance and Product", async () => {
   const settings = await mount("/settings");
   const select = within(screen.getByTestId("city-settings")).getByRole("combobox", {
-    name: "Storeys show",
+    name: "Colour shows",
   });
-  expect(select).toHaveValue("tests");
-  await userEvent.selectOptions(select, "fixes");
+  expect(chosenLabel(select)).toBe(t("ui.screens-frame.storeylens-test-coverage"));
+  await chooseOption(userEvent, select, t("ui.screens-frame.storeylens-bug-fixes"));
   expect(readPreferences().storeyLens).toBe("fixes");
   settings.unmount();
 
@@ -453,7 +563,9 @@ it("shares the saved storey lens between Appearance and Product", async () => {
   product.unmount();
 
   await mount("/settings");
-  expect(screen.getByTestId("storey-lens-setting")).toHaveValue("deviations");
+  expect(chosenLabel(screen.getByTestId("storey-lens-setting"))).toBe(
+    t("ui.screens-frame.storeylens-deviations"),
+  );
 });
 
 it.each([
@@ -519,16 +631,28 @@ it.each([
       const slider = screen.getByRole("slider");
       expect(slider).toHaveAttribute("aria-valuetext", latest);
       expect(slider).toHaveAttribute("max", max);
-      expect(screen.getByTestId("tower-" + second.id)).toBeInTheDocument();
+      expect(
+        within(screen.getByTestId("treemap")).getByRole("button", {
+          name: new RegExp(`^${second.id}:`),
+        }),
+      ).toBeInTheDocument();
       expect(screen.getByTestId("storey-total")).toHaveTextContent(/^1 fix$/);
 
       fireEvent.change(slider, { target: { value: pastIndex } });
       expect(slider).toHaveAttribute("aria-valuetext", past);
-      expect(screen.queryByTestId("tower-" + second.id)).not.toBeInTheDocument();
+      expect(
+        within(screen.getByTestId("treemap")).queryByRole("button", {
+          name: new RegExp(`^${second.id}:`),
+        }),
+      ).not.toBeInTheDocument();
       expect(screen.getByTestId("storey-total")).toHaveTextContent(emptyLabel);
       fireEvent.click(screen.getByRole("button", { name: "Today" }));
       expect(slider).toHaveAttribute("aria-valuetext", latest);
-      expect(screen.getByTestId("tower-" + second.id)).toBeInTheDocument();
+      expect(
+        within(screen.getByTestId("treemap")).getByRole("button", {
+          name: new RegExp(`^${second.id}:`),
+        }),
+      ).toBeInTheDocument();
     } finally {
       offset.mockRestore();
       jest.useRealTimers();

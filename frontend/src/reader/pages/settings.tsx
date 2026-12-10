@@ -1,14 +1,15 @@
+import { WorkspaceSettings, useWorkspaceControls } from "../global-workspaces";
 /** Settings share browser state — palette and mode on the container's theme, language on the shared
  * i18n choice, history on the `‹ ›` store, Atlas AI on the companion state.
  * Generative UI uses shared browser settings.
- * Density, motion, the history limit, restoring the last place and keeping
+ * Motion, the history limit, restoring the last place and keeping
  * chat sessions act on this reader's own choices (`preferences`), which the
  * shell, the history and the chat read.
  * Sections without a source in this reader say so instead of showing values. */
 
 import { PluginDraw } from "../plugin-guard";
 import { useEffect, useState } from "react";
-import { EmptyState, Select, Switch } from "@facet-tools/ui";
+import { EmptyState, Select, SettingsGroup, Switch } from "@facet-tools/ui";
 
 import { useSurfaceText as useText, type FacetText } from "@/screens/text";
 import { contents } from "@/screens";
@@ -22,13 +23,14 @@ import { SEEN_KEY, placeKey } from "@/plugin/seen";
 import type { PageContext } from "../context";
 import type { T } from "../text";
 import { FOCUS_KEY, THEME_KEY } from "../useAtlas";
+import { STATE_VERSION_KEY } from "../storedState";
 import type { HostInfo } from "../host";
 import type { SourceViewSummary } from "@/chrome/source-view";
 import { SourceViewSection } from "@/chrome/source-view-section";
 import { modelLabel, modelName } from "../chat";
 import { href } from "../route";
 import { HISTORY_KEY } from "../history";
-import { forgetSessions } from "../chat";
+import { forgetAllSessions } from "../chat";
 import { reloadDocument } from "../reload";
 import {
   CITY_HEIGHTS,
@@ -75,15 +77,21 @@ export function searchSections(
   query: string,
   tt: FacetText["t"],
   words: Partial<Record<Section, readonly string[]>> = {},
+  workspaceMode = false,
 ): Section[] | null {
   const q = query.trim().toLowerCase();
   if (!q) return null;
-  return contents.SETTINGS_SECTIONS.filter(
-    (s) =>
-      (contents.sectionLabel(s, tt) ?? "").toLowerCase().includes(q) ||
-      tt(s.sub).toLowerCase().includes(q) ||
-      (words[s.key] ?? []).some((w) => w.toLowerCase().includes(q)),
-  ).map((s) => s.key);
+  const sections = workspaceMode
+    ? [...contents.SETTINGS_SECTIONS, contents.WORKSPACE_SECTION]
+    : contents.SETTINGS_SECTIONS;
+  return sections
+    .filter(
+      (s) =>
+        (contents.sectionLabel(s, tt) ?? "").toLowerCase().includes(q) ||
+        tt(s.sub).toLowerCase().includes(q) ||
+        (words[s.key] ?? []).some((w) => w.toLowerCase().includes(q)),
+    )
+    .map((s) => s.key);
 }
 
 type StoredKind = {
@@ -126,6 +134,10 @@ function storedKinds(t: T): Record<string, StoredKind> {
           ? `${p.theme} · ${p.mode}`
           : undefined;
       },
+    },
+    [STATE_VERSION_KEY]: {
+      label: t("ui.reader-pages.settings-version-stored-settings"),
+      contents: (_v, raw) => raw || undefined,
     },
     [FOCUS_KEY]: {
       label: t("ui.reader-pages.settings-focus-mode"),
@@ -333,7 +345,7 @@ export function gitProviderSettings(host: HostInfo): contents.GitProviderSetting
   const r = host.repo;
   const forge = (r?.forge ?? "").toLowerCase();
   return {
-    state: !r ? "unanswered" : r.remote ? "ok" : "no-remote",
+    state: !r || r.global ? "unanswered" : r.remote ? "ok" : "no-remote",
     remote: r?.remote ?? "",
     provider: (PROVIDERS as readonly string[]).includes(forge)
       ? (forge as contents.GitProviderSettings["provider"])
@@ -427,7 +439,13 @@ export function SettingsPlace({
   const pluginPage = section?.startsWith(PLUGIN_SECTION)
     ? (ctx.plugins?.host.settings.find(section.slice(PLUGIN_SECTION.length)) ?? null)
     : null;
-  const active: Section = isSection(section) ? section : "appearance";
+  const workspace = useWorkspaceControls();
+  const workspaceSection = section === "workspaces" && !!workspace;
+  const active: Section = workspaceSection
+    ? "workspaces"
+    : isSection(section)
+      ? section
+      : "appearance";
   // Opening a plugin's page is having seen it: its dot goes out, here and on the gear.
   const seen = ctx.plugins?.host.seen;
   useEffect(() => {
@@ -499,6 +517,15 @@ export function SettingsPlace({
 
   let body;
   switch (active) {
+    case "workspaces":
+      if (workspace) {
+        body = (
+          <contents.SettingsSection title={ctx.t("ui.reader-pages.settings-workspaces")}>
+            <WorkspaceSettings catalogue={workspace.catalogue} />
+          </contents.SettingsSection>
+        );
+      }
+      break;
     case "appearance":
       body = (
         <>
@@ -508,7 +535,6 @@ export function SettingsPlace({
               theme: ctx.theme.theme,
               mode: ctx.theme.mode,
               followSystem: ctx.theme.system === true,
-              density: prefs.density,
               motion: prefs.motion,
               focus: ctx.focus,
             }}
@@ -526,12 +552,11 @@ export function SettingsPlace({
                   mode: patch.followSystem ? systemMode() : ctx.theme.mode,
                   system: patch.followSystem,
                 });
-              if (patch.density) prefer({ density: patch.density });
               if (patch.motion) prefer({ motion: patch.motion });
               if (patch.focus != null) ctx.setFocus(patch.focus);
             }}
           />
-          <div className="t-surface t-c-setgroup" data-testid="city-settings">
+          <SettingsGroup data-testid="city-settings">
             <contents.SettingRow
               label={ctx.t(STOREY_LENS_LABEL)}
               control={
@@ -572,16 +597,18 @@ export function SettingsPlace({
             />
             <contents.SettingRow
               label={ctx.t("ui.reader-pages.settings-city-name-style")}
-              desc={ctx.t("ui.reader-pages.settings-how-product-city-draws-names-areas")}
+              desc={ctx.t("ui.reader-pages.settings-where-product-city-names-its-capabilities")}
               control={
                 <Select
                   aria-label={ctx.t("ui.reader-pages.settings-city-name-style")}
                   data-testid="city-labels"
                   value={prefs.cityLabels}
                   options={[
-                    { value: "tag", label: ctx.t("ui.reader-pages.settings-tag-foundation") },
+                    {
+                      value: "tag",
+                      label: ctx.t("ui.reader-pages.settings-beside-block-plan"),
+                    },
                     { value: "pin", label: ctx.t("ui.reader-pages.settings-pin-roof") },
-                    { value: "map", label: ctx.t("ui.reader-pages.settings-map-lettering") },
                   ]}
                   onValueChange={(v) =>
                     prefer({ cityLabels: CITY_LABELS.find((l) => l === v) ?? "tag" })
@@ -596,11 +623,11 @@ export function SettingsPlace({
                 <Switch
                   label={ctx.t("ui.reader-pages.settings-names-only-hover")}
                   checked={prefs.cityNames === "hover"}
-                  onChange={(on) => prefer({ cityNames: on ? "hover" : "always" })}
+                  onCheckedChange={(on) => prefer({ cityNames: on ? "hover" : "always" })}
                 />
               }
             />
-          </div>
+          </SettingsGroup>
         </>
       );
       break;
@@ -668,7 +695,7 @@ export function SettingsPlace({
               if (patch.restoreLast != null) prefer({ restoreLast: patch.restoreLast });
               if (patch.keepChat != null && prefer({ keepChat: patch.keepChat })) {
                 // Off ends the stored sessions now; the open ones stay for this page.
-                if (!patch.keepChat) forgetSessions();
+                if (!patch.keepChat) forgetAllSessions();
                 set({ tick: s.tick + 1 });
               }
             }}
@@ -711,7 +738,7 @@ export function SettingsPlace({
           {body}
           {/** i18n-spacing: joined */}
           {refusal}
-          <div className="t-surface t-c-setgroup" data-testid="chat-follow">
+          <SettingsGroup data-testid="chat-follow">
             <contents.SettingRow
               label={ctx.t("ui.reader-pages.settings-scroll-along-while-answering")}
               desc={ctx.t("ui.reader-pages.settings-view-follows-end-answer-instead-keeping")}
@@ -719,11 +746,11 @@ export function SettingsPlace({
                 <Switch
                   label={ctx.t("ui.reader-pages.settings-scroll-along-while-answering")}
                   checked={prefs.followAnswer}
-                  onChange={(on) => prefer({ followAnswer: on })}
+                  onCheckedChange={(on) => prefer({ followAnswer: on })}
                 />
               }
             />
-          </div>
+          </SettingsGroup>
         </>
       );
       break;
@@ -762,7 +789,7 @@ export function SettingsPlace({
           sub={ctx.t("ui.reader-pages.settings-switchable-per-role-tiles-appear-overview")}
         >
           {refusal}
-          <div className="t-surface t-c-setgroup" data-testid="genui-roles">
+          <SettingsGroup data-testid="genui-roles">
             {ROLE_LIST.map((role) => (
               <contents.SettingRow
                 key={role.key}
@@ -772,14 +799,14 @@ export function SettingsPlace({
                   <Switch
                     label={role.label}
                     checked={shared.generativeOn.includes(role.key)}
-                    onChange={(on) =>
+                    onCheckedChange={(on) =>
                       share({ generativeOn: withRole(shared.generativeOn, role.key, on) })
                     }
                   />
                 }
               />
             ))}
-          </div>
+          </SettingsGroup>
           <p className="t-c-small t-muted">
             {ctx.t("ui.reader-pages.settings-every-generated-tile-model-call-time")}
           </p>
@@ -813,20 +840,26 @@ export function SettingsPlace({
         )
         .map((p) => `${PLUGIN_SECTION}${p.id}`)
     : [];
-  const results = searchSections(s.query, tt, {
-    plugins: [
-      ...rows.flatMap((r) => [r.name, r.id]),
-      ...ctx
-        .t("ui.reader-pages.settings-plugin-plugins-extension-extensions-switch-off")
-        .split(" "),
-    ],
-  });
+  const results = searchSections(
+    s.query,
+    tt,
+    {
+      plugins: [
+        ...rows.flatMap((r) => [r.name, r.id]),
+        ...ctx
+          .t("ui.reader-pages.settings-plugin-plugins-extension-extensions-switch-off")
+          .split(" "),
+      ],
+    },
+    !!workspace,
+  );
 
   return (
     <contents.SettingsPage
       active={pluginPage ? `${PLUGIN_SECTION}${pluginPage.id}` : active}
       mobile={ctx.mobile}
-      detailOpen={isSection(section) || !!pluginPage}
+      workspaceMode={!!workspace}
+      detailOpen={workspaceSection || isSection(section) || !!pluginPage}
       query={s.query}
       results={results ? [...results, ...pluginResults] : null}
       pluginSections={pluginPages.map((p) => ({

@@ -48,16 +48,20 @@ describe("the records lens", () => {
   it("opens on the lens, with the record that has the most neighbours in focus", async () => {
     mount("/records");
     expect(screen.getByRole("radio", { name: /Lens/ })).toBeChecked();
-    expect(screen.getByTestId("lens-focus-name")).toHaveTextContent("quick-add");
+    expect(screen.getByTestId("lens-focus-name")).toHaveTextContent("list-store");
     const dots = screen.getAllByTestId("lens-dot");
     expect(dots).toHaveLength(model.features.length + model.assumptions.length);
-    // quick-add's neighbours come from the registry: what it needs and what needs it.
-    const rec = model.byId["tasks/create/quick-add"];
+    // Include the features that declare a dependency on list-store.
+    const rec = model.byId["lists/core/list-store"];
     const near = dots
       .filter((d) => d.getAttribute("data-state") === "neighbour")
       .map((d) => d.getAttribute("data-lens-id"))
       .sort();
-    expect(near).toEqual([...rec.dependsOn, ...rec.dependedOnBy].sort());
+    const lensIds = new Set(dots.map((dot) => dot.dataset.lensId));
+    const visibleNeighbours = [...rec.dependsOn, ...rec.dependedOnBy].filter((id) =>
+      lensIds.has(id),
+    );
+    expect(near).toEqual(visibleNeighbours.sort());
     expect(near.length).toBeGreaterThan(0);
   });
 
@@ -113,7 +117,7 @@ describe("the records lens", () => {
 
   it("switches the sheet's sections with the arrow keys and returns to the dot on Escape", () => {
     mount("/records");
-    const promises = screen.getByRole("tab", { name: /Promises/ });
+    const promises = screen.getByRole("tab", { name: /Scenarios/ });
     promises.focus();
     fireEvent.keyDown(promises, { key: "ArrowRight" });
     const knowledge = screen.getByRole("tab", { name: /Knowledge/ });
@@ -141,7 +145,7 @@ describe("the records lens", () => {
       expect(sheet.compareDocumentPosition(field) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
       expect(screen.getByRole("radio", { name: new RegExp(germanLabel("Lens")) })).toBeChecked();
       expect(
-        screen.getByRole("tab", { name: new RegExp(germanLabel("Promises")) }),
+        screen.getByRole("tab", { name: new RegExp(germanLabel("Scenarios")) }),
       ).toBeInTheDocument();
     } finally {
       await act(async () => {

@@ -36,6 +36,7 @@ export type {
   RecordExamples,
   RecordCaseOf,
   RecordBusinessRule,
+  RecordProcessRef,
   RecordDecision,
 } from "./RecordExtras";
 export type {

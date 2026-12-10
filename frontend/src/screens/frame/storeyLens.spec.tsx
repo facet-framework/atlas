@@ -28,17 +28,19 @@ const features = Array.from({ length: 10 }, (_, i) => ({
 
 it("offers storey lenses on both maps and updates the legend and cell colours", async () => {
   const props = { domains: DOMAINS, features, onStoreyLens: jest.fn() };
-  const { rerender } = render(<ProductPage {...props} view="city" />);
+  const { rerender } = render(<ProductPage {...props} view="treemap" />);
   const control = () => within(screen.getByTestId("storey-lens"));
   expect(control().getByRole("radio", { name: "Test coverage" })).toBeChecked();
   await userEvent.click(control().getByRole("radio", { name: "Bug fixes" }));
   expect(props.onStoreyLens).toHaveBeenCalledWith("fixes");
 
-  rerender(<ProductPage {...props} view="city" storeyLens="fixes" />);
+  rerender(<ProductPage {...props} view="treemap" storeyLens="fixes" />);
   expect(screen.getByTestId("storey-legend")).toHaveTextContent("01–23–78–1920+");
-  expect(screen.getByTestId("tower-" + features[0].id).style.getPropertyValue("--t-a-fill")).toBe(
-    "var(--t-storey-fixes-peak)",
-  );
+  expect(
+    within(screen.getByTestId("treemap")).getByRole("button", {
+      name: new RegExp(`^${features[0].id}:`),
+    }),
+  ).toHaveStyle({ fill: "var(--atlas-storey-fixes-peak)" });
 
   rerender(<ProductPage {...props} view="treemap" storeyLens="deviations" />);
   expect(control().getByRole("radio", { name: "Deviations" })).toBeChecked();
@@ -46,7 +48,7 @@ it("offers storey lenses on both maps and updates the legend and cell colours", 
   const cell = within(screen.getByTestId("treemap")).getByRole("button", {
     name: features[0].id + ": 10 deviations",
   });
-  expect(cell).toHaveStyle({ fill: "var(--t-storey-deviations-present)" });
+  expect(cell).toHaveStyle({ fill: "var(--atlas-storey-deviations-present)" });
 
   rerender(<ProductPage {...props} view="list" storeyLens="deviations" />);
   expect(screen.queryByTestId("storey-lens")).not.toBeInTheDocument();
@@ -108,7 +110,7 @@ it("shows unmeasured fixes in the legend, ranking and selection", () => {
     within(screen.getByTestId("treemap")).getByRole("button", {
       name: feature.id + ": Not measured",
     }),
-  ).toHaveStyle({ fill: "var(--t-storey-unmeasured)" });
+  ).toHaveStyle({ fill: "var(--atlas-storey-unmeasured)" });
 
   rerender(<ProductPage {...props} selected={feature.id} />);
   expect(screen.getByTestId("selected-fix-count")).toHaveTextContent(/^Not measured$/);
@@ -218,7 +220,7 @@ it("updates the ranking total, row order and treemap band when the time slider m
     first.id + "3",
     second.id + "3",
   ]);
-  expect(cell("3 fixes")).toHaveStyle({ fill: "var(--t-storey-fixes-medium)" });
+  expect(cell("3 fixes")).toHaveStyle({ fill: "var(--atlas-storey-fixes-medium)" });
   fireEvent.change(screen.getByRole("slider"), { target: { value: "1" } });
   expect(screen.getByRole("slider")).toHaveAttribute("aria-valuetext", past);
   expect(ranking.getByTestId("storey-total")).toHaveTextContent(/^3 fixes$/);
@@ -226,5 +228,19 @@ it("updates the ranking total, row order and treemap band when the time slider m
     second.id + "2",
     first.id + "1",
   ]);
-  expect(cell("1 fix")).toHaveStyle({ fill: "var(--t-storey-fixes-low)" });
+  expect(cell("1 fix")).toHaveStyle({ fill: "var(--atlas-storey-fixes-low)" });
+});
+
+it("does not say a selected feature has no drift where drift was not measured", () => {
+  const feature = { ...source, drift: 0 };
+  const props = {
+    domains: DOMAINS,
+    features: [feature],
+    view: "treemap" as const,
+    selected: feature.id,
+  };
+  const { rerender } = render(<ProductPage {...props} driftMeasured />);
+  expect(screen.getByTestId("selection")).toHaveTextContent("Driftnone");
+  rerender(<ProductPage {...props} driftMeasured={false} />);
+  expect(screen.getByTestId("selection")).toHaveTextContent("Driftnot measured");
 });

@@ -10,6 +10,11 @@ contract:
         Given an available companion and a repository open in Atlas
         When a reader submits a question
         Then the host runs the agent in the repository
+    - id: text-blocks-become-paragraphs
+      statement: |
+        Given an agent that writes a sentence, calls a tool and then answers
+        When its prose reaches the reader
+        Then each text block after the first begins a new paragraph
 lineage:
   owner:
     team: atlas

@@ -9,10 +9,13 @@ import (
 	"strings"
 )
 
+// @facet: customization/documents/bpmn-plugin
+// @facet-role: related
+
 // RenderSVG draws the complete geometry vocabulary emitted by Parse, including
 // glyphs, activity markers, collection markers, rings and every flow decoration.
-// It shares the Atlas drawing conventions (src/Zeichnung.tsx) without needing a
-// browser runtime. Unknown vocabulary is an error rather than an omitted icon.
+// It follows the Atlas drawing conventions and runs without a browser.
+// Unknown drawing vocabulary causes an error.
 // prefix scopes SVG marker ids when several diagrams share an HTML page.
 func RenderSVG(d Diagram, prefix string) (string, error) {
 	if !svgPrefix.MatchString(prefix) {
@@ -26,8 +29,9 @@ func RenderSVG(d Diagram, prefix string) (string, error) {
 	if name == "" {
 		name = d.ID
 	}
-	w.raw(`<svg xmlns="http://www.w3.org/2000/svg" role="img" data-testid="bpmn-svg" aria-label="` + escape(name) + `" viewBox="` + nums(d.Bounds.X, d.Bounds.Y, d.Bounds.W, d.Bounds.H) + `" font-family="IBM Plex Sans, system-ui, sans-serif">`)
+	w.raw(`<svg xmlns="http://www.w3.org/2000/svg" role="img" data-testid="bpmn-svg" aria-label="` + escape(name) + `" viewBox="` + nums(d.Bounds.X, d.Bounds.Y, d.Bounds.W, d.Bounds.H) + `" width="` + n(d.Bounds.W) + `" height="` + n(d.Bounds.H) + `" font-family="system-ui, sans-serif" color="#182230">`)
 	w.raw(`<title>` + escape(name) + `</title>`)
+	w.rect(d.Bounds.X, d.Bounds.Y, d.Bounds.W, d.Bounds.H, 0, ` fill="`+paper+`"`)
 	w.defs()
 	for _, s := range d.Shapes {
 		w.shape(s)
@@ -41,7 +45,7 @@ func RenderSVG(d Diagram, prefix string) (string, error) {
 
 var svgPrefix = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9_-]*$`)
 
-const paper = `var(--bpmn-paper, var(--surface, #fff))`
+const paper = "#fff"
 
 var escape = html.EscapeString
 

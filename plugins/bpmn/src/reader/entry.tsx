@@ -8,7 +8,8 @@ import { SettingsSection } from "../../../../frontend/src/plugin/components";
 import { tx } from "../../../../frontend/src/i18n";
 import type { AtlasApi } from "../../../../frontend/src/plugin/host";
 import { DirectorySettings } from "../../../shared/DirectorySettings";
-import { ProcessFiles, ProcessesPlace } from "./Processes";
+import { ProcessFiles, ProcessesPlace, splitAddress } from "./Processes";
+import type { ProcessRecord } from "./model";
 
 /** The area this plugin registers; the host addresses it under the plugin's id. */
 export const AREA = "processes";
@@ -48,6 +49,9 @@ function ProcessesArea({
         mobile,
         open: (path) => atlas.verbs.openArea(AREA, path),
         openRecord: (id) => atlas.verbs.open(id),
+        records: () => recordsOf(atlas),
+        openDecision: (model, decision) =>
+          atlas.verbs.openArea("dmn", `${model}/-/${decision}`),
       }}
       rest={state.path ?? ""}
       call={atlas.bus.call}
@@ -56,6 +60,16 @@ function ProcessesArea({
       store={store}
     />
   );
+}
+
+/** Every record of the corpus, as the reverse index reads it. Before the host
+ * has a corpus there is none to read. */
+function recordsOf(atlas: AtlasApi): ProcessRecord[] {
+  try {
+    return atlas.data.v.model.recs;
+  } catch {
+    return [];
+  }
 }
 
 export default function bpmnEntry(atlas: AtlasApi): void {
@@ -71,7 +85,13 @@ export default function bpmnEntry(atlas: AtlasApi): void {
       />
     ),
     {
-      initial: (arg) => ({ path: arg }),
+      // `<file>/-/<element>` opens the file on that element, the way a
+      // record links the step it describes.
+      initial: (arg) => {
+        if (!arg) return { path: arg };
+        const { path, element } = splitAddress(arg);
+        return element ? { path, selected: element } : { path };
+      },
       place: (state) => (state as AreaState).path,
     },
   );

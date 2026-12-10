@@ -5,6 +5,23 @@ import { parseYaml, YamlError, yamlErrorText } from "./yaml";
 const germanText = createText("de");
 
 describe("Unit tests for parseYaml", () => {
+  it("reads a sequence of sequences written in block style", () => {
+    expect(parseYaml("rows:\n  - - a\n    - b\n  - - c\n    - d\n")).toEqual({
+      rows: [
+        ["a", "b"],
+        ["c", "d"],
+      ],
+    });
+    expect(parseYaml("rows:\n  -   - a\n      - b\n  - - c\n")).toEqual({
+      rows: [["a", "b"], ["c"]],
+    });
+    expect(parseYaml("rows:\n  - - - deep\n  - x\n")).toEqual({ rows: [[["deep"]], "x"] });
+  });
+
+  it("reads block rows and flow rows alike", () => {
+    expect(parseYaml('rows:\n  - - "!a"\n    - b\n')).toEqual(parseYaml('rows:\n  - ["!a", b]\n'));
+  });
+
   it("reads nested block maps", () => {
     expect(parseYaml("intent:\n  summary: Creates a task\n")).toEqual({
       intent: { summary: "Creates a task" },

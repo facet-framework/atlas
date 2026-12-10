@@ -21,6 +21,7 @@ import { useText, type FacetText } from "../text";
 import {
   LIFECYCLE,
   dateText,
+  idFont,
   pctText,
   share,
   type Lifecycle,
@@ -30,6 +31,7 @@ import {
 import { LifecycleBadge, ProofBar, cx } from "./parts";
 import { DependencyNetwork, type NetworkGraph } from "./DependencyNetwork";
 import { RecordsLens, type LensState, type LensTab } from "./RecordsLens";
+import { RecordCheck } from "./ConfirmedMark";
 import { shareTone } from "../frame/charts";
 
 export type RecordsView = "lens" | "field" | "list" | "table" | "matrix" | "network";
@@ -37,10 +39,14 @@ export type RecordsView = "lens" | "field" | "list" | "table" | "matrix" | "netw
 export type FieldTile = {
   id: string;
   slug: string;
+  /** The record's declared label; absent when it declares none. */
+  label?: string;
   lifecycle: Lifecycle;
   scenarios: number;
   proven: number;
   drift: number;
+  /** The owner confirmed every scenario of the record. */
+  confirmed?: boolean;
   /** Whether the tile matches the current search; non-matching tiles recede. */
   match: boolean;
 };
@@ -229,12 +235,15 @@ function Place({ r }: { r: RecordRow }) {
   const { t } = useText();
   return r.kind === "assumption" ? (
     <>
-      {t("ui.screens-records.recordspage-assumption")} · {r.capability}
+      {t("ui.screens-records.recordspage-assumption")} ·{" "}
+      <span className="t-mono" data-testid="record-place">
+        {r.capability}
+      </span>
     </>
   ) : (
-    <>
+    <span className="t-mono" data-testid="record-place">
       {r.domain} / {r.capability}
-    </>
+    </span>
   );
 }
 
@@ -258,7 +267,7 @@ function RowTrail({ r }: { r: RecordRow }) {
       <span className="t-meta t-hide-mobile" title={t("ui.screens-records.recordspage-anchors")}>
         <Icon name="anchor" size={12} /> {r.anchors}
       </span>
-      <ProofBar proven={r.proven} total={r.scenarios} />
+      <ProofBar proven={r.proven} total={r.scenarios} confirmed={r.confirmed} aligned />
     </>
   );
 }
@@ -290,8 +299,8 @@ function RecordList({
             }
             title={
               <span className="t-row" style={{ gap: 8 }}>
-                <span className="t-mono">
-                  <Hit text={r.slug} query={query} />
+                <span className={idFont(r.label)}>
+                  <Hit text={r.label ?? r.slug} query={query} />
                 </span>
                 {r.lifecycle !== "active" ? <LifecycleBadge lifecycle={r.lifecycle} /> : null}
                 {r.kind === "assumption" ? (
@@ -322,7 +331,7 @@ const columnsOf = ({ t, number }: FacetText): Column<RecordRow>[] => [
     sortable: true,
     render: (r) => (
       <span className="t-stack" style={{ gap: 2 }}>
-        <span className="t-mono">{r.slug}</span>
+        <span className={idFont(r.label)}>{r.label ?? r.slug}</span>
         <span className="t-meta">
           <Place r={r} />
         </span>
@@ -347,7 +356,9 @@ const columnsOf = ({ t, number }: FacetText): Column<RecordRow>[] => [
     label: t("ui.screens-records.recordspage-promises"),
     sortable: true,
     numeric: true,
-    render: (r) => <ProofBar proven={r.proven} total={r.scenarios} />,
+    render: (r) => (
+      <ProofBar proven={r.proven} total={r.scenarios} confirmed={r.confirmed} aligned />
+    ),
   },
   {
     key: "anchors",
@@ -456,6 +467,7 @@ function SharpnessField({
                       searching && tile.match && "t-b-tile--hit",
                     )}
                     data-depth={searching && !tile.match ? "1" : undefined}
+                    data-named={tile.label ? "" : undefined}
                     title={t("ui.screens-records.recordspage-id-proven-total-test-named", {
                       id: tile.id,
                       proven: tile.proven,
@@ -467,15 +479,16 @@ function SharpnessField({
                       className="t-b-tile__proof"
                       style={
                         {
-                          "--t-value": tile.scenarios ? tile.proven / tile.scenarios : 0,
+                          "--atlas-value": tile.scenarios ? tile.proven / tile.scenarios : 0,
                         } as CSSProperties
                       }
                       aria-hidden="true"
                     />
                     <span className="t-b-tile__name">
-                      <Hit text={tile.slug} query={query} />
+                      <Hit text={tile.label ?? tile.slug} query={query} />
                     </span>
                     {tile.drift ? <Icon name="offsetBlocks" size={11} className="t-warn" /> : null}
+                    {tile.confirmed ? <RecordCheck /> : null}
                   </button>
                 ))}
               </div>
@@ -490,7 +503,7 @@ function SharpnessField({
 function heat(p: number | null): CSSProperties {
   if (p == null) return {};
   return {
-    background: `color-mix(in srgb, var(--t-ok) ${Math.round(4 + p * 0.22)}%, transparent)`,
+    background: `color-mix(in srgb, var(--t-intent-ok) ${Math.round(4 + p * 0.22)}%, transparent)`,
   };
 }
 
@@ -573,7 +586,7 @@ function Matrix({
         >
           <span
             className={cx("t-b-matrix__bar", `t-b-matrix__bar--${lc}`)}
-            style={{ "--t-value": n / max } as CSSProperties}
+            style={{ "--atlas-value": n / max } as CSSProperties}
           />
           <span>{n || "·"}</span>
         </button>
@@ -709,7 +722,7 @@ export function RecordsPage(p: RecordsPageProps) {
         rows={p.rows}
         rowKey={(r) => r.id}
         sort={p.sort}
-        onSort={p.onSort}
+        onSortChange={(next) => p.onSort?.(next.key)}
         onRowClick={(r) => p.onOpen?.(r.id)}
       />
     );
@@ -746,9 +759,9 @@ export function RecordsPage(p: RecordsPageProps) {
                       })
                     : undefined
                 }
-                onQuery={p.onQuery}
+                onQueryChange={p.onQuery}
                 onFacet={p.onFacet}
-                onView={p.onView}
+                onViewChange={p.onView}
                 onSortOpen={p.sort ? () => p.onSort?.(p.sort!.key) : undefined}
                 onReset={p.onReset}
               />
@@ -792,8 +805,8 @@ export function RecordsPage(p: RecordsPageProps) {
                 pageSize={p.pageSize}
                 total={p.matched}
                 compact={p.mobile}
-                onPage={p.onPage}
-                onPageSize={p.onPageSize}
+                onPageChange={p.onPage}
+                onPageSizeChange={p.onPageSize}
               />
             ) : null
           }
@@ -824,7 +837,7 @@ export function RecordsPage(p: RecordsPageProps) {
                     icon="document"
                     onClick={() => p.onOpen?.(s.id)}
                   >
-                    {s.id}
+                    {s.label ?? s.id}
                   </Button>
                 ))}
               </div>

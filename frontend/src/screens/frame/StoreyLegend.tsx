@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import { useText } from "../text";
 import type { FeatureView } from "./model";
 import {
@@ -10,7 +11,16 @@ import {
 
 export const STOREY_NONE = "ui.screens-frame.storeylegend-none";
 
-export function StoreyLegend({ features, lens }: { features: FeatureView[]; lens: CountLens }) {
+export function StoreyLegend({
+  features,
+  lens,
+  children,
+}: {
+  features: FeatureView[];
+  lens: CountLens;
+  /** What the map adds after the bands, as the city its drift dot. */
+  children?: ReactNode;
+}) {
   const { t } = useText();
   const steps: [number, string][] =
     lens === "fixes"
@@ -43,6 +53,7 @@ export function StoreyLegend({ features, lens }: { features: FeatureView[]; lens
           {label}
         </span>
       ))}
+      {children}
     </div>
   );
 }

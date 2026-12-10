@@ -122,7 +122,9 @@ describe("the sibling list of a path segment", () => {
     await userEvent.click(caret()[1]);
     await userEvent.type(screen.getByRole("searchbox"), "zzz");
     expect(screen.queryAllByRole("menuitem")).toHaveLength(0);
-    expect(within(screen.getByRole("menu")).getByRole("status")).toHaveTextContent("No match");
+    // A list without entries is no menu; the popup says why it is empty.
+    expect(screen.queryByRole("menu")).not.toBeInTheDocument();
+    expect(screen.getByRole("status")).toHaveTextContent("No match");
   });
 
   it("closes on a press outside it, and on Esc with the focus back on the caret", async () => {

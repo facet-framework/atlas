@@ -1,0 +1,15 @@
+//go:build js && wasm
+
+package facet
+
+import (
+	"context"
+	"github.com/facet-framework/core/pkg/filelock"
+	"os"
+	"os/exec"
+)
+
+func acquireTestLock(ctx context.Context, file *os.File) error { return filelock.Acquire(ctx, file) }
+func releaseTestLock(file *os.File)                            { filelock.Release(file) }
+func configureTestProcess(*exec.Cmd)                           {}
+func runnerExitCode(exit *exec.ExitError) int                  { return exit.ExitCode() }

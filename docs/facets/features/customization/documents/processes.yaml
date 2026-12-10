@@ -15,6 +15,72 @@ contract:
         Given the configured process directory has no BPMN files
         When the reader opens the gallery
         Then the gallery reports that the directory has no BPMN files
+    - id: open-gallery-with-base64-bpmn
+      statement: |
+        Given repo.read supplies a BPMN file as Base64 and the sidecar can draw it
+        When the reader opens the process gallery
+        Then the reader forwards the Base64 bytes unchanged as xml_base64
+        And the gallery shows the process name from the drawing model
+    - id: count-files-records-link
+      statement: |
+        Given one listed process file has an element that a record's contract.processes names and another file has none
+        When the reader opens the gallery
+        Then the records filter counts one file
+        And choosing that filter shows only the linked file
+    - id: open-a-step-from-its-address
+      statement: |
+        Given a record names a drawn element of a process file
+        When the reader opens the address of the file followed by /-/ and the element
+        Then the workspace opens with that element selected
+        And the element detail lists the record with what the step states
+        And selecting the record opens its record page
+    - id: hint-at-a-step-no-feature-describes
+      statement: |
+        Given no record names a task of the open process
+        When the reader selects that task
+        Then the element detail says that no feature describes this step yet
+        And an event without a record shows no such hint
+    - id: link-a-called-decision
+      statement: |
+        Given a business rule task calls a decision that a DMN model in the configured DMN directory defines
+        When the reader selects the task
+        Then the element detail names the decision as a link
+        And following the link opens the DMN page on that model and decision
+    - id: name-an-unknown-decision-without-link
+      statement: |
+        Given a business rule task calls a decision that no readable DMN model defines
+        When the reader selects the task
+        Then the element detail names the decision without a link
+    - id: read-decision-models-only-when-called
+      statement: |
+        Given no drawn step calls a decision
+        When the reader opens the gallery
+        Then no DMN model is listed or read
+    - id: list-where-models-are-maintained
+      statement: |
+        Given .facetrc.yaml declares a bpmn or dmn section
+        When the matching model plugin lists its configured directory
+        Then the answer carries maintained_by with the modeler default, and tool and url when set
+        And the answer carries no maintenance when the section is absent or the plugin reads no model kind
+    - id: read-the-decision-models
+      statement: |
+        Given the configured DMN directory differs from the BPMN directory
+        When the processes reader lists or reads with kind dmn
+        Then it receives only the .dmn files of the configured DMN directory
+        And its own listing contains only BPMN files
+    - id: say-where-processes-are-maintained
+      statement: |
+        Given the bpmn section declares <declaration>
+        When the reader opens the gallery
+        Then the page head shows <line>
+      examples:
+        - name: Maintenance lines
+          columns: [declaration, line]
+          rows:
+            - ["a tool and an https url", "Maintained in followed by the tool, linked to the url"]
+            - ["maintenance in the modeler without a tool", "Maintained in the modeler"]
+            - ["maintenance with the records", "Maintained with the records"]
+            - ["no section", "no maintenance line"]
 lineage:
   owner:
     team: atlas
@@ -23,11 +89,60 @@ knowledge:
   discoverability:
     question: Where does Atlas look for process files?
     answer: The BPMN plugin uses `docs/bpmn` by default. Set `bpmn.directory` in `.facetrc.yaml` to
-      use another repository directory.
+      use another repository directory. A record links a step with `contract.processes`, naming the
+      model path from the repository root and the element id.
 verification:
   unit_tests:
     - id: frontend/src/reader/processes.spec.tsx::says why when there is no .bpmn file
       proves:
         - show-an-empty-directory
+    - id: frontend/src/reader/processes.spec.tsx::forwards base64 BPMN bytes unchanged and shows the returned process name
+      proves:
+        - open-gallery-with-base64-bpmn
+    - id: frontend/src/reader/processes.spec.tsx::counts only the files a record links a drawn step of, and filters the gallery to them
+      proves:
+        - count-files-records-link
+    - id: plugins/bpmn/src/reader/model.spec.ts::counts distinct records linking a drawn element, and no link to an element the file lacks
+      proves:
+        - count-files-records-link
+    - id: frontend/src/reader/processes.spec.tsx::opens a file on the step an address names, and the step carries its record
+      proves:
+        - open-a-step-from-its-address
+    - id: plugins/bpmn/src/plugin.spec.tsx::opens a file on the element its address names after the mark
+      proves:
+        - open-a-step-from-its-address
+    - id: frontend/src/reader/processes.spec.tsx::tells a step no record describes that no feature describes it yet, and an event nothing
+      proves:
+        - hint-at-a-step-no-feature-describes
+    - id: frontend/src/reader/processes.spec.tsx::links the decision a step calls to the DMN page when a model defines it
+      proves:
+        - link-a-called-decision
+    - id: frontend/src/reader/processes.spec.tsx::names a decision no model defines without a link
+      proves:
+        - name-an-unknown-decision-without-link
+    - id: frontend/src/reader/processes.spec.tsx::reads no decision model when no step calls a decision
+      proves:
+        - read-decision-models-only-when-called
+    - id: backend/server/repo_read_ext_test.go::TestModelPluginsListWhereTheirModelsAreMaintained
+      proves:
+        - list-where-models-are-maintained
+    - id: backend/server/repo_read_ext_test.go::TestOtherPluginsListNoMaintenance
+      proves:
+        - list-where-models-are-maintained
+    - id: backend/server/repo_read_ext_test.go::TestTheProcessesReaderReadsTheDecisionModelsAndNothingElse
+      proves:
+        - read-the-decision-models
+    - id: backend/server/repo_read_ext_test.go::TestSharedModelDirectoryKeepsTheProcessListingClean
+      proves:
+        - read-the-decision-models
+    - id: frontend/src/reader/processes.spec.tsx::names the tool and links where it is kept
+      proves:
+        - say-where-processes-are-maintained
+    - id: frontend/src/reader/processes.spec.tsx::says the modeler without a tool, and the records when they keep the models
+      proves:
+        - say-where-processes-are-maintained
+    - id: frontend/src/reader/processes.spec.tsx::says nothing when the project does not say
+      proves:
+        - say-where-processes-are-maintained
 
 

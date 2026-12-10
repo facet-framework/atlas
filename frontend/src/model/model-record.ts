@@ -1,7 +1,7 @@
 /** Normalize a single parsed record; registry-wide aggregation stays in model.ts. */
 
 import { parseGherkin } from "./gherkin";
-import { asArray, asRecord, asString, humanize } from "./model-values";
+import { asArray, asRecord, asString, declaredLabel, humanize } from "./model-values";
 import type {
   Alert,
   Anchor,
@@ -61,12 +61,24 @@ export function recordKindOf(id: string): RecordKind {
   return "feature";
 }
 
+const sameCommit = (a: string, b: string): boolean => {
+  const x = a.toLowerCase();
+  const y = b.toLowerCase();
+  return x.startsWith(y) || y.startsWith(x);
+};
+
 /** Normalize recorded fixes while preserving the distinction between an absent register and an empty one. */
 export function shapeDefects(value: YamlValue | undefined): Defects {
   const empty: Defects = { present: false, fixes: [], total: 0, byFile: [], lastFix: "" };
   if (value == null || typeof value !== "object" || Array.isArray(value)) return empty;
 
   const block = asRecord(value);
+  // `excluded` names commits a reviewer ruled out of this record's ledger. A
+  // fix that is also excluded does not count; hashes match by prefix, as Core
+  // matches them, since either side may be abbreviated.
+  const excluded = asArray<Record<string, YamlValue>>(block.excluded)
+    .map((x) => asString(x.commit).toLowerCase())
+    .filter((c) => c !== "");
   const fixes: DefectFix[] = asArray<Record<string, YamlValue>>(block.fixes)
     .map((f) => ({
       commit: asString(f.commit),
@@ -76,7 +88,7 @@ export function shapeDefects(value: YamlValue | undefined): Defects {
       issue: asString(f.issue),
       recordedBy: asString(f.recorded_by),
     }))
-    .filter((f) => f.commit !== "");
+    .filter((f) => f.commit !== "" && !excluded.some((x) => sameCommit(x, f.commit)));
 
   // Newest fixes first; the commit orders fixes with the same date deterministically.
   fixes.sort((a, b) =>
@@ -99,6 +111,10 @@ export function shapeDefects(value: YamlValue | undefined): Defects {
 }
 
 /** Normalize one record and associate its declared tests and source anchors with its scenarios. */
+const relationshipIds = (value: YamlValue | undefined): string[] => [
+  ...new Set(asArray<string>(value).map(String)),
+];
+
 export function shapeRecord(raw: RawRecord, scan: RepoScan | undefined): FacetRecord {
   const doc = raw.doc ?? {};
   const id = asString(doc.id) || raw.path;
@@ -141,6 +157,7 @@ export function shapeRecord(raw: RawRecord, scan: RepoScan | undefined): FacetRe
     const backingDoc = asRecord(s.backing);
     return {
       id: sid,
+      label: declaredLabel(s.label),
       steps: parseGherkin(asString(s.statement)),
       pre: s.pre_state ?? null,
       post: s.post_state ?? null,
@@ -253,13 +270,15 @@ export function shapeRecord(raw: RawRecord, scan: RepoScan | undefined): FacetRe
   return {
     path: raw.path,
     raw: raw.raw,
+    extensions: raw.extensions ?? [],
     doc,
     id,
     kind,
     seg,
     domain: seg[0],
     capability: seg[1] ?? "",
-    label: humanize(seg[seg.length - 1]),
+    declaredLabel: declaredLabel(doc.label),
+    label: declaredLabel(doc.label) ?? humanize(seg[seg.length - 1]),
     lifecycle: asString(doc.lifecycle) || "—",
     variants,
     activeAnywhere,
@@ -284,10 +303,10 @@ export function shapeRecord(raw: RawRecord, scan: RepoScan | undefined): FacetRe
     individual: asString(owner.individual),
     createdAt: asString(lineage.created_at) || asString(doc.created_at),
     supersededBy: lineage.superseded_by ? String(lineage.superseded_by) : null,
-    dependsOn: asArray<string>(lineage.depends_on).map(String),
-    dependedOnBy: asArray<string>(lineage.depended_on_by).map(String),
-    relatedPolicies: asArray<string>(lineage.related_policies).map(String),
-    relatedAssumptions: asArray<string>(lineage.related_assumptions).map(String),
+    dependsOn: relationshipIds(lineage.depends_on),
+    dependedOnBy: relationshipIds(lineage.depended_on_by),
+    relatedPolicies: relationshipIds(lineage.related_policies),
+    relatedAssumptions: relationshipIds(lineage.related_assumptions),
     relatedEntities: asArray<string>(lineage.related_data_entities).map(String),
     changeRef: asString(lineage.change_history_ref),
     clauses: asArray<Clause>(contract.clauses),
@@ -300,7 +319,7 @@ export function shapeRecord(raw: RawRecord, scan: RepoScan | undefined): FacetRe
     readBy: asArray<string>(doc.read_by).map(String),
     mutatedBy: asArray<string>(doc.mutated_by).map(String),
     evidence: asArray<Evidence>(doc.evidence),
-    referencedBy: asArray<string>(doc.referenced_by).map(String),
+    referencedBy: relationshipIds(doc.referenced_by),
     criticality: asString(doc.criticality),
     risk: asString(doc.risk_if_false).trim(),
     anchors,

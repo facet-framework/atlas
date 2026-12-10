@@ -270,3 +270,25 @@ describe("Unit tests for agentPlan", () => {
     });
   });
 });
+
+describe("the code answer where drift was not measured", () => {
+  const scanned = (scan: object) =>
+    ({
+      ...model,
+      scan: { ...model.scan, ...scan },
+    }) as unknown as typeof model;
+  const changed = (m: typeof model) =>
+    companionAnswer(m, "Which features are not anchored in the code?").facts.find(
+      (f) => f.label === "CHANGED",
+    )!;
+
+  it("says not measured instead of 0 changed when no baseline was compared", () => {
+    const fact = changed(scanned({ drift: [], driftBaseline: { status: "no-baseline" } }));
+    expect(fact.value).toBe("Drift not measured");
+    expect(fact.meaning).toBe("neutral");
+  });
+
+  it("states 0 once a comparison was made", () => {
+    expect(changed(scanned({ drift: [], driftBaseline: { status: "ok" } })).value).toBe("0");
+  });
+});

@@ -10,6 +10,7 @@ import {
   isColour,
   isPluginThemeId,
   isShadow,
+  LEGACY_THEME_TOKENS,
   PALETTE_TOKENS,
   THEME_TOKENS,
   themeId,
@@ -20,8 +21,8 @@ import {
 
 const THEME: PluginTheme = {
   label: "Ocean",
-  light: { "--t-ground": "#e6f4f1", "--t-ink": "#0b2a33" },
-  dark: { "--t-ground": "#06222a", "--t-ink": "#d8f1f5" },
+  light: { "--t-bg-ground": "#e6f4f1", "--t-fg-default": "#0b2a33" },
+  dark: { "--t-bg-ground": "#06222a", "--t-fg-default": "#d8f1f5" },
 };
 
 /** A base standing in for FACET's measured palette: one value per token, named by mode. */
@@ -62,16 +63,14 @@ describe("the tokens a plugin may set", () => {
       join(__dirname, "../../node_modules/@facet-tools/ui/dist/styles.css"),
       "utf8",
     );
+    // The palette blocks: the rules that give the ground a colour of the
+    // palette. Component rules under the same selector set other tokens, and
+    // the forced-colours block names system colours.
     const blocks = [
       ...css.matchAll(/\[data-t-theme="([a-z]+)"\]\[data-t-mode="([a-z]+)"\]\s*\{([^}]*)\}/g),
-    ];
-    // The precondition: the file really carries the four palettes.
-    expect(blocks.map((b) => `${b[1]}/${b[2]}`).sort()).toEqual([
-      "facet/dark",
-      "facet/light",
-      "paper/dark",
-      "paper/light",
-    ]);
+    ].filter(([, , , body]) => /--t-bg-ground:\s*oklch\(/.test(body));
+    // The precondition: the file really carries the palette in both modes.
+    expect(blocks.map((b) => `${b[1]}/${b[2]}`).sort()).toEqual(["facet/dark", "facet/light"]);
     for (const [, , , body] of blocks) {
       const declared = [...body.matchAll(/(--t-[a-z0-9-]+)\s*:/g)].map((m) => m[1]).sort();
       expect([...PALETTE_TOKENS].sort()).toEqual(declared);
@@ -87,8 +86,8 @@ describe("what a theme turns into", () => {
     expect(css.split("\n")).toHaveLength(2);
     expect(css).toContain('[data-t-theme="probe:ocean"][data-t-mode="light"]{');
     expect(css).toContain('[data-t-theme="probe:ocean"][data-t-mode="dark"]{');
-    expect(block(css, "light")["--t-ground"]).toBe("#e6f4f1");
-    expect(block(css, "dark")["--t-ground"]).toBe("#06222a");
+    expect(block(css, "light")["--t-bg-ground"]).toBe("#e6f4f1");
+    expect(block(css, "dark")["--t-bg-ground"]).toBe("#06222a");
     expect(block(css, "light")["color-scheme"]).toBe("light");
     expect(block(css, "dark")["color-scheme"]).toBe("dark");
   });
@@ -117,8 +116,8 @@ describe("what a theme turns into", () => {
       expect(light[token]).toBeDefined();
       expect(dark[token]).toBeDefined();
     }
-    expect(light["--t-surface"]).toBe("base-light-surface");
-    expect(dark["--t-surface"]).toBe("base-dark-surface");
+    expect(light["--t-bg-surface"]).toBe("base-light-bg-surface");
+    expect(dark["--t-bg-surface"]).toBe("base-dark-bg-surface");
     expect(css).not.toContain("undefined");
   });
 
@@ -127,20 +126,25 @@ describe("what a theme turns into", () => {
       themeSheetCSS(
         "probe",
         "ocean",
-        { light: { "--t-signal": "#ff0000" }, dark: { "--t-signal": "#00ff00" } },
+        { light: { "--t-intent-signal": "#ff0000" }, dark: { "--t-intent-signal": "#00ff00" } },
         BASE,
       ),
     );
 
-    expect(block(css, "light")["--t-signal-wash"]).toBe(
-      "color-mix(in srgb,#ff0000 10%,transparent)",
+    expect(block(css, "light")["--t-intent-signal-wash"]).toBe(
+      "color-mix(in srgb,#ff0000 12%,transparent)",
     );
-    expect(block(css, "dark")["--t-signal-wash"]).toBe(
-      "color-mix(in srgb,#00ff00 14%,transparent)",
+    expect(block(css, "dark")["--t-intent-signal-wash"]).toBe(
+      "color-mix(in srgb,#00ff00 16%,transparent)",
     );
-    expect(block(css, "light")["--t-glow"]).toContain("#ff0000");
+    // The text tone and the focus ring take the colour itself, the selection a wash of it.
+    expect(block(css, "light")["--t-intent-signal-text"]).toBe("#ff0000");
+    expect(block(css, "dark")["--t-focus-ring"]).toBe("#00ff00");
+    expect(block(css, "light")["--t-bg-selected"]).toBe(
+      "color-mix(in srgb,#ff0000 11%,transparent)",
+    );
     // A tone the plugin did not compute from stays the base's.
-    expect(block(css, "light")["--t-ok-wash"]).toBe("base-light-ok-wash");
+    expect(block(css, "light")["--t-intent-ok-wash"]).toBe("base-light-intent-ok-wash");
   });
 
   it("keeps a tone the plugin set itself", () => {
@@ -149,13 +153,82 @@ describe("what a theme turns into", () => {
         "probe",
         "ocean",
         {
-          light: { "--t-signal": "#ff0000", "--t-signal-wash": "#ffeeee" },
-          dark: { "--t-signal": "#00ff00" },
+          light: { "--t-intent-signal": "#ff0000", "--t-intent-signal-wash": "#ffeeee" },
+          dark: { "--t-intent-signal": "#00ff00" },
         },
         BASE,
       ),
     );
-    expect(block(css, "light")["--t-signal-wash"]).toBe("#ffeeee");
+    expect(block(css, "light")["--t-intent-signal-wash"]).toBe("#ffeeee");
+  });
+});
+
+describe("a theme written with the names before the role contract", () => {
+  const LEGACY = {
+    light: { "--t-ground": "#e6f4f1", "--t-ink": "#0b2a33", "--t-shadow-1": "none" },
+    dark: { "--t-ground": "#06222a", "--t-signal": "#00ff00" },
+  } as unknown as PluginTheme;
+
+  it("still applies: every legacy name is read as its role and reported", () => {
+    const out = themeSheetCSS("probe", "ocean", LEGACY, BASE);
+    if ("refused" in out) throw new Error(out.refused);
+    expect(block(out.css, "light")["--t-bg-ground"]).toBe("#e6f4f1");
+    expect(block(out.css, "light")["--t-fg-default"]).toBe("#0b2a33");
+    expect(block(out.css, "light")["--t-shadow-raised"]).toBe("none");
+    expect(block(out.css, "dark")["--t-intent-signal-wash"]).toBe(
+      "color-mix(in srgb,#00ff00 16%,transparent)",
+    );
+    expect(out.css).not.toMatch(/--t-(ground|ink|signal|shadow-1):/);
+    expect(out.renamed).toEqual([
+      { from: "--t-ground", to: "--t-bg-ground" },
+      { from: "--t-ink", to: "--t-fg-default" },
+      { from: "--t-shadow-1", to: "--t-shadow-raised" },
+      { from: "--t-signal", to: "--t-intent-signal" },
+    ]);
+  });
+
+  it("lets a role the theme sets win over a legacy name for the same role", () => {
+    const out = themeSheetCSS(
+      "probe",
+      "ocean",
+      {
+        light: { "--t-bg-ground": "#111111", "--t-ground": "#222222" },
+        dark: { "--t-bg-ground": "#333333" },
+      } as unknown as PluginTheme,
+      BASE,
+    );
+    if ("refused" in out) throw new Error(out.refused);
+    expect(block(out.css, "light")["--t-bg-ground"]).toBe("#111111");
+  });
+
+  it("maps every legacy name onto a role this host defines", () => {
+    for (const role of Object.values(LEGACY_THEME_TOKENS)) expect(THEME_TOKENS).toContain(role);
+  });
+
+  it("warns on the console and hands the renames back on the handle", () => {
+    const warn = jest.spyOn(console, "warn").mockImplementation(() => {});
+    const registry = new ThemeRegistry(undefined, () => () => {}, BASE);
+    const handle = registry.contribute("probe", "ocean", LEGACY);
+    expect("renamed" in handle && handle.renamed?.map((r) => r.from)).toEqual([
+      "--t-ground",
+      "--t-ink",
+      "--t-shadow-1",
+      "--t-signal",
+    ]);
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining("--t-ground → --t-bg-ground"));
+    warn.mockRestore();
+  });
+
+  it("refuses the names that have no role", () => {
+    for (const token of ["--t-glow", "--t-dots"]) {
+      const out = themeSheetCSS(
+        "probe",
+        "ocean",
+        { light: { [token]: "#fff" }, dark: { "--t-bg-ground": "#000" } } as unknown as PluginTheme,
+        BASE,
+      );
+      expect(out).toEqual({ refused: `${token} is not a token this host defines` });
+    }
   });
 });
 
@@ -164,29 +237,31 @@ describe("what is refused", () => {
     const out = themeSheetCSS(
       "probe",
       "ocean",
-      { light: { "--t-font": "#fff" } as never, dark: { "--t-ink": "#000" } },
+      { light: { "--t-font": "#fff" } as never, dark: { "--t-fg-default": "#000" } },
       BASE,
     );
     expect(out).toEqual({ refused: "--t-font is not a token this host defines" });
   });
 
   it("refuses a value that is not a colour, and one that is not a shadow", () => {
-    for (const bad of ["url(https://x.test/a)", "var(--t-ink)", "red;}body{color:red", ""]) {
+    for (const bad of ["url(https://x.test/a)", "var(--t-fg-default)", "red;}body{color:red", ""]) {
       const out = themeSheetCSS(
         "probe",
         "ocean",
-        { light: { "--t-ink": bad }, dark: { "--t-ink": "#000" } },
+        { light: { "--t-fg-default": bad }, dark: { "--t-fg-default": "#000" } },
         BASE,
       );
-      expect("refused" in out && out.refused).toBe("the value of --t-ink is not a colour");
+      expect("refused" in out && out.refused).toBe("the value of --t-fg-default is not a colour");
     }
     const shadow = themeSheetCSS(
       "probe",
       "ocean",
-      { light: { "--t-shadow-1": "0 1px url(x)" }, dark: { "--t-ink": "#000" } },
+      { light: { "--t-shadow-raised": "0 1px url(x)" }, dark: { "--t-fg-default": "#000" } },
       BASE,
     );
-    expect("refused" in shadow && shadow.refused).toBe("the value of --t-shadow-1 is not a shadow");
+    expect("refused" in shadow && shadow.refused).toBe(
+      "the value of --t-shadow-raised is not a shadow",
+    );
   });
 
   it("takes the colour and shadow forms a theme is actually written in", () => {
@@ -222,7 +297,7 @@ describe("what is refused", () => {
   // A base value comes from a stylesheet, but it still goes into a rule.
   it("leaves out a base value that could end the rule", () => {
     const css = cssOf(
-      themeSheetCSS("probe", "ocean", THEME, () => ({ "--t-surface": "red}body{color:red" })),
+      themeSheetCSS("probe", "ocean", THEME, () => ({ "--t-bg-surface": "red}body{color:red" })),
     );
     expect(css).not.toContain("body{");
   });
@@ -246,7 +321,7 @@ describe("the palette the reader draws", () => {
     const has = (id: string) => id === "probe:ocean";
     expect(drawnPalette("probe:ocean", has)).toBe("probe:ocean");
     expect(drawnPalette("gone:ocean", has)).toBe("facet");
-    expect(drawnPalette("paper", has)).toBe("paper");
+    expect(drawnPalette("paper", has)).toBe("facet");
     expect(drawnPalette("vscode", has)).toBe("facet");
   });
 });

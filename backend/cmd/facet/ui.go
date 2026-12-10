@@ -4,21 +4,27 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log"
+	"net"
 	"net/http"
 	"os"
 	"os/exec"
 	"os/signal"
+	"path/filepath"
 	"regexp"
 	"runtime"
+	"strconv"
 	"strings"
 	"syscall"
 	"time"
 
 	"github.com/facet-framework/atlas/backend/internal/catalogue"
+	"github.com/facet-framework/atlas/backend/internal/review"
 	"github.com/facet-framework/atlas/backend/server"
 	"github.com/facet-framework/core/cli"
 	"github.com/facet-framework/core/registry"
 	"github.com/spf13/cobra"
+	"gopkg.in/yaml.v3"
 )
 
 // newUIServer wires the registry, Companion and shared plugin storage into
@@ -37,8 +43,22 @@ func newUIServer(reg facet.Registry, companion *server.Companion, testReport str
 			return cli.MCPToolNames(ctx, facet.RegistrySet(cfg.All()), cli.PluginsDir(), version)
 		},
 	}
+	// The reader's identifier lives with the user's configuration, never in
+	// the repository it reads. Without that directory it reports none, and the
+	// browser extension says so.
+	if dir, err := os.UserConfigDir(); err == nil {
+		server.InstanceDir = instanceDir(dir)
+	} else {
+		log.Printf("reader instance identifier: no user configuration directory: %v", err)
+	}
 	catalogue.Configure(server)
 	return server
+}
+
+// instanceDir is where readers keep their identifiers under the user's
+// configuration directory.
+func instanceDir(config string) string {
+	return filepath.Join(config, "facet", "atlas-instances")
 }
 
 // newCompanion uses the same plugin storage as the reader, so both resolve
@@ -69,15 +89,46 @@ func otherRegistries(cfg *facet.Config, served string) string {
 	return strings.Join(others, ", ") + " (open with --registry <name>)"
 }
 
+// atlasListenConfig reads atlas.host and atlas.port from the project
+// configuration at path. The host defaults to loopback; a nil port means the
+// configuration sets none.
+func atlasListenConfig(path string) (string, *int, error) {
+	var config struct {
+		Atlas struct {
+			Host string `yaml:"host"`
+			Port *int   `yaml:"port"`
+		} `yaml:"atlas"`
+	}
+	if path != "" {
+		data, err := os.ReadFile(path)
+		if err != nil {
+			return "", nil, err
+		}
+		if err := yaml.Unmarshal(data, &config); err != nil {
+			return "", nil, fmt.Errorf("%s: %w", path, err)
+		}
+	}
+	host := config.Atlas.Host
+	if host == "" {
+		host = "127.0.0.1"
+	}
+	return host, config.Atlas.Port, nil
+}
+
 // newUICmd wires the reader into the command surface.
+// @facet: workspace/hosting/workspace-catalogue
+// @facet-role: config
+
 func newUICmd() *cobra.Command {
 	var port int
-	var noOpen bool
+	var listenHost string
+	var noOpen, global bool
 	var registry string
 	var record string
 	var companionModel string
 	var companionBin string
 	var testReport string
+	var mcpPort int
 
 	cmd := &cobra.Command{
 		Use:   "ui",
@@ -100,80 +151,181 @@ should start it in the background and report the address it prints.
 
 '--record' opens straight at one record. The id ends up in the address, so the
 address that opens is the address to share.`,
+		PersistentPreRunE: func(cmd *cobra.Command, args []string) error {
+			if global {
+				for _, name := range []string{"root", "source-view", "registry", "test-report", "mcp-port", "host"} {
+					if cmd.Flags().Changed(name) {
+						return fmt.Errorf("--global cannot be combined with --%s", name)
+					}
+				}
+				return nil
+			}
+			return cmd.Root().PersistentPreRunE(cmd, args)
+		},
 		RunE: func(cmd *cobra.Command, args []string) error {
-
-			cfg, err := cli.ConfigForCommand(cmd)
-			if err != nil {
-				return err
-			}
-			reg, err := cfg.Select("")
-			if err != nil {
-				return err
-			}
-			root := reg.Root
-			var registryLabel, others string
+			var root, registryLabel, others string
 			var handler http.Handler
 			var companion *server.Companion
-			combined := len(cfg.Workspace) > 0 && registry == ""
-			if len(cfg.Workspace) > 0 {
-				products, err := cfg.WorkspaceRegistries()
-				if err != nil {
-					return err
-				}
-				if combined {
-					reader := newUIServer(reg, nil, "")
-					reader.Products = products
-					defer reader.StopPlugins()
-					handler = reader.Handler()
-				} else {
-					for _, p := range products {
-						if p.Product == registry {
-							reg, registryLabel = p.Registry, p.Product
-							break
-						}
-					}
-					if registryLabel == "" {
-						return fmt.Errorf("unknown workspace product %q", registry)
-					}
-				}
-			} else {
-				reg, err = cfg.Select(registry)
-				if err != nil {
-					return err
-				}
-				registryLabel, others = reg.Name, otherRegistries(cfg, reg.Name)
+			var combined bool
+			var reader *server.Server
+			// The global catalogue has no project configuration, so it keeps
+			// the loopback default; only --port moves it.
+			host, listenPort := "127.0.0.1", port
+			access := server.ReviewAccess{
+				ReadToken:  os.Getenv("FACET_ATLAS_MCP_READ_TOKEN"),
+				WriteToken: os.Getenv("FACET_ATLAS_MCP_WRITE_TOKEN"),
 			}
-			if !combined {
-				if !reg.Adopted() {
-					return fmt.Errorf("this project has no FACET records under %s — add records there or use --root to select a project with records", reg.Rel(reg.RecordsDir))
+			var reviewStore *review.Store
+			if !global {
+				if err := access.Validate(); err != nil {
+					return err
+				}
+			}
+			if global {
+				dir, err := os.UserConfigDir()
+				if err != nil {
+					return err
+				}
+				root = "local workspace catalogue"
+				var closeGlobal func()
+				handler, closeGlobal, err = server.NewGlobal(cmd.Context(), filepath.Join(dir, "facet", "atlas-workspaces.json"), func(reg facet.Registry) *server.Server {
+					return &server.Server{
+						Registry:  reg,
+						Companion: newCompanion(reg.Root, companionModel, companionBin),
+					}
+				}, server.WithInstanceDir(instanceDir(dir)))
+				if err != nil {
+					return err
+				}
+				defer closeGlobal()
+			} else {
+
+				cfg, err := cli.ConfigForCommand(cmd)
+				if err != nil {
+					return err
+				}
+				configuredHost, configuredPort, err := atlasListenConfig(cfg.Path)
+				if err != nil {
+					return err
+				}
+				host = configuredHost
+				if cmd.Flags().Changed("host") {
+					host = listenHost
+				}
+				if configuredPort != nil && !cmd.Flags().Changed("port") {
+					listenPort = *configuredPort
+				}
+				reg, err := cfg.Select("")
+				if err != nil {
+					return err
 				}
 				root = reg.Root
-				companion = newCompanion(root, companionModel, companionBin)
-				reader := newUIServer(reg, companion, testReport)
-				defer reader.StopPlugins()
-				handler = reader.Handler()
+				// Staged review changes belong to the project, whichever of
+				// its registries this reader shows.
+				if reviewStore, err = review.Open(reg.Root); err != nil {
+					return err
+				}
+				combined = len(cfg.Workspace) > 0 && registry == ""
+				if len(cfg.Workspace) > 0 {
+					products, err := cfg.WorkspaceRegistries()
+					if err != nil {
+						return err
+					}
+					if combined {
+						reader = newUIServer(reg, nil, "")
+						reader.Products = products
+						reader.ListenHost = host
+						defer reader.StopPlugins()
+						reader.ReviewAccess = access
+						reader.ReviewStore = reviewStore
+						handler = reader.Handler()
+					} else {
+						for _, p := range products {
+							if p.Product == registry {
+								reg, registryLabel = p.Registry, p.Product
+								break
+							}
+						}
+						if registryLabel == "" {
+							return fmt.Errorf("unknown workspace product %q", registry)
+						}
+					}
+				} else {
+					reg, err = cfg.Select(registry)
+					if err != nil {
+						return err
+					}
+					registryLabel, others = reg.Name, otherRegistries(cfg, reg.Name)
+				}
+				if !combined {
+					if !reg.Adopted() {
+						return fmt.Errorf("this project has no FACET records under %s — add records there or use --root to select a project with records", reg.Rel(reg.RecordsDir))
+					}
+					root = reg.Root
+					companion = newCompanion(root, companionModel, companionBin)
+					reader = newUIServer(reg, companion, testReport)
+					reader.ListenHost = host
+					defer reader.StopPlugins()
+					reader.ReviewAccess = access
+					reader.ReviewStore = reviewStore
+					handler = reader.Handler()
+				}
 			}
 
 			if record != "" && !recordIDRe.MatchString(record) {
 				return fmt.Errorf("%q is not a record id — expected three lowercase segments, as in tasks/create/quick-add", record)
 			}
 
-			listener, err := server.Listen(port)
+			listener, err := server.ListenOn(host, listenPort)
 			if err != nil {
 				return err
 			}
 
+			defer listener.Close()
+
+			errc := make(chan error, 2)
+			if reader != nil && access.MCPEnabled() {
+				// Review MCP stays on loopback whatever atlas.host says: its
+				// tokens are meant for agents on this machine.
+				mcpListener, err := net.Listen("tcp", fmt.Sprintf("127.0.0.1:%d", mcpPort))
+				if err != nil {
+					return fmt.Errorf("start Review MCP listener: %w", err)
+				}
+				defer mcpListener.Close()
+				mcpServer := &http.Server{
+					Handler:           reader.ReviewMCPHandler(),
+					ReadHeaderTimeout: 5 * time.Second,
+					ReadTimeout:       10 * time.Second,
+					WriteTimeout:      30 * time.Second,
+					IdleTimeout:       30 * time.Second,
+				}
+				defer mcpServer.Close()
+				fmt.Fprintf(cmd.OutOrStdout(), "Review MCP:  http://%s%s\n", mcpListener.Addr(), server.ReviewMCPPath)
+				go func() { errc <- mcpServer.Serve(mcpListener) }()
+			}
+
 			// The reader keeps the open record in the fragment, so the address
 			// that opens is the address that can be shared.
-			address := fmt.Sprintf("http://%s/", listener.Addr().String())
+			browserHost := host
+			if ip := net.ParseIP(host); ip != nil && ip.IsUnspecified() {
+				browserHost = "127.0.0.1"
+				if host == "::" {
+					browserHost = "::1"
+				}
+			}
+			address := "http://" + net.JoinHostPort(browserHost, strconv.Itoa(listener.Addr().(*net.TCPAddr).Port)) + "/"
 			if record != "" {
-				if combined {
+				if combined || global {
 					address += "record/" + record
 				} else {
 					address += "#" + record
 				}
 			}
 			fmt.Fprintln(cmd.OutOrStdout(), "FACET Atlas:", address)
+			if !loopbackHost(host) {
+				fmt.Fprintf(cmd.ErrOrStderr(), "Warning:     listening on %s, reachable from other machines. Anyone who reaches it can read the records and source, stage review changes, change directory settings, call plugins and start companion runs. Pass --host 127.0.0.1 to stay local.\n",
+					net.JoinHostPort(host, strconv.Itoa(listener.Addr().(*net.TCPAddr).Port)))
+			}
 			fmt.Fprintln(cmd.OutOrStdout(), "Reading:    ", root)
 			if registryLabel != "" {
 				fmt.Fprintln(cmd.OutOrStdout(), "Registry:   ", registryLabel)
@@ -183,6 +335,9 @@ address that opens is the address to share.`,
 			}
 			if record != "" {
 				fmt.Fprintln(cmd.OutOrStdout(), "Record:     ", record)
+			}
+			if reviewStore != nil {
+				fmt.Fprintln(cmd.OutOrStdout(), "Review:     ", reviewStore.Path())
 			}
 			fmt.Fprintln(cmd.OutOrStdout(), "Stop with Ctrl-C.")
 
@@ -206,7 +361,6 @@ address that opens is the address to share.`,
 			ctx, stop := signal.NotifyContext(cmd.Context(), os.Interrupt, syscall.SIGTERM)
 			defer stop()
 
-			errc := make(chan error, 1)
 			go func() { errc <- server.Serve(listener) }()
 
 			select {
@@ -225,7 +379,10 @@ address that opens is the address to share.`,
 		},
 	}
 
+	cmd.Flags().BoolVar(&global, "global", false, "open a local catalogue of FACET workspaces independently of the current directory")
+	cmd.Flags().StringVar(&listenHost, "host", "", "address to listen on (default: atlas.host in "+facet.ConfigName+", else 127.0.0.1)")
 	cmd.Flags().IntVar(&port, "port", 7317, "port to listen on; a taken port falls back to one the system picks")
+	cmd.Flags().IntVar(&mcpPort, "mcp-port", 0, "port for authenticated Review MCP (default: a free loopback port)")
 	cmd.Flags().BoolVar(&noOpen, "no-open", false, "do not open a browser, only print the address")
 	cmd.Flags().StringVar(&registry, "registry", "", "registry to read (default: the first declared in "+facet.ConfigName+")")
 	cmd.Flags().StringVar(&record, "record", "", "open straight at this record id, e.g. tasks/create/quick-add")
@@ -255,4 +412,15 @@ func openBrowser(address string) {
 		return
 	}
 	go func() { _ = cmd.Wait() }()
+}
+
+// loopbackHost reports whether host names this machine only: localhost or a
+// loopback address. Anything else, including 0.0.0.0, is reachable from
+// other machines.
+func loopbackHost(host string) bool {
+	if strings.EqualFold(host, "localhost") {
+		return true
+	}
+	ip := net.ParseIP(host)
+	return ip != nil && ip.IsLoopback()
 }

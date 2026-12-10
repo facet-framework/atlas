@@ -1,0 +1,8 @@
+//go:build js && wasm
+
+package productplugin
+
+import "os/exec"
+
+// os/exec itself rejects process creation on js/wasm.
+func configureProcess(*exec.Cmd) {}

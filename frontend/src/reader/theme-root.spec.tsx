@@ -7,10 +7,12 @@ import { fireEvent, render, screen, within } from "@testing-library/react";
 import { taskflowModel } from "@/model/fixtures";
 import Atlas from "./Atlas";
 import { THEME_KEY } from "./useAtlas";
+import { uiT } from "./testing";
 
 const script = readFileSync(join(__dirname, "../standalone/theme-init.js"), "utf8");
 const head = readFileSync(join(__dirname, "../standalone/index.html"), "utf8").split("</head>")[0];
 const root = document.documentElement;
+const tt = uiT("en");
 
 /** Run the head script as the browser does, at `path`, with the system preferring `light`. */
 function runHead(path: string, light = false) {
@@ -35,10 +37,25 @@ describe("the head script puts the Atlas palette on the root", () => {
   });
 
   it("sets the stored palette and mode before the surface exists", () => {
-    window.localStorage.setItem(THEME_KEY, JSON.stringify({ theme: "paper", mode: "light" }));
+    window.localStorage.setItem(THEME_KEY, JSON.stringify({ theme: "facet", mode: "light" }));
     runHead("/records");
-    expect(root).toHaveAttribute("data-t-theme", "paper");
+    expect(root).toHaveAttribute("data-t-theme", "facet");
     expect(root).toHaveAttribute("data-t-mode", "light");
+  });
+
+  it("rewrites a stored Paper choice to FACET in the same mode before the first paint", () => {
+    window.localStorage.setItem(
+      THEME_KEY,
+      JSON.stringify({ theme: "paper", mode: "light", system: false }),
+    );
+    runHead("/records");
+    expect(root).toHaveAttribute("data-t-theme", "facet");
+    expect(root).toHaveAttribute("data-t-mode", "light");
+    expect(JSON.parse(window.localStorage.getItem(THEME_KEY)!)).toEqual({
+      theme: "facet",
+      mode: "light",
+      system: false,
+    });
   });
 
   it("takes FACET in the system's mode for nothing stored or an unknown value", () => {
@@ -67,21 +84,26 @@ describe("the head script puts the Atlas palette on the root", () => {
 });
 
 describe("the running surface keeps the root in step", () => {
-  it("writes the chosen palette onto the root and adds no style element", () => {
+  it("writes the chosen mode onto the root and adds no style element", () => {
     window.localStorage.setItem(THEME_KEY, JSON.stringify({ theme: "facet", mode: "dark" }));
     window.history.replaceState(null, "", "/");
     render(<Atlas model={taskflowModel()} readers={null} />);
     expect(root).toHaveAttribute("data-t-mode", "dark");
     const styles = document.querySelectorAll("style").length;
-    fireEvent.keyDown(window, { key: "k", ctrlKey: true });
+    fireEvent.keyDown(document, { key: "k", ctrlKey: true });
     const dialog = screen.getByRole("dialog");
-    fireEvent.change(within(dialog).getByRole("combobox"), { target: { value: "/Paper" } });
-    fireEvent.click(within(dialog).getByRole("option", { name: /Paper/ }));
-    expect(root).toHaveAttribute("data-t-theme", "paper");
-    expect(screen.getByTestId("app-shell")).toHaveAttribute("data-t-theme", "paper");
-    expect(JSON.parse(window.localStorage.getItem(THEME_KEY)!)).toEqual({
-      theme: "paper",
-      mode: "dark",
+    fireEvent.change(within(dialog).getByRole("combobox"), { target: { value: "/" } });
+    fireEvent.click(
+      within(dialog).getByRole("option", {
+        name: new RegExp(tt("ui.reader.palette-switch-between-light-dark")),
+      }),
+    );
+    expect(root).toHaveAttribute("data-t-theme", "facet");
+    expect(root).toHaveAttribute("data-t-mode", "light");
+    expect(screen.getByTestId("app-shell")).toHaveAttribute("data-t-mode", "light");
+    expect(JSON.parse(window.localStorage.getItem(THEME_KEY)!)).toMatchObject({
+      theme: "facet",
+      mode: "light",
     });
     expect(document.querySelectorAll("style")).toHaveLength(styles);
   });

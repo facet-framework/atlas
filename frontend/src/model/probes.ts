@@ -8,6 +8,7 @@
  */
 
 import { ENGLISH_TEXT, type FacetText } from "../component-text/text";
+import { driftMeasured } from "./drift";
 import { testKindLabel } from "./labels";
 import { pct } from "./model";
 import type { AtlasModel } from "./types";
@@ -169,6 +170,7 @@ export function probeOf(
 
     case "anchors": {
       const drift = model.scan.drift ?? [];
+      const measured = driftMeasured(model);
       return {
         head: t("core.probes.head.anchors"),
         rows: [
@@ -179,7 +181,10 @@ export function probeOf(
             model.unanchored.length,
             gap(model.unanchored.length),
           ),
-          row(t("core.probes.moved"), drift.length, due(drift.length)),
+          // No comparison was made: "0 moved" would claim calm that was never measured.
+          measured
+            ? row(t("core.probes.moved"), drift.length, due(drift.length))
+            : row(t("core.probes.moved"), t("shell.mark.unmeasured")),
         ],
         note: drift.map((entry) => t("core.probes.movedLine", { id: entry.id })),
       };

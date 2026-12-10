@@ -8,7 +8,7 @@
   "description": "Read BPMN diagrams from the configured process directory.",
   "areas": ["processes"],
   "slots": [],
-  "tools": ["repo.list", "repo.read", "bpmn.diagram"],
+  "tools": ["repo.list", "repo.read", "bpmn.diagram", "bpmn.svg", "facet.lint"],
   "reads": [
     {
       "dir": "docs/bpmn",

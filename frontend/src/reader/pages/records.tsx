@@ -1,8 +1,9 @@
 /** Group B places: the Records collection and a record's record. */
 
-import { useRef, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { useSurfaceText as useText } from "@/screens/text";
 import { records } from "@/screens";
+import type { SourceFilter } from "@/screens/records/ScenarioSource";
 import {
   RECORDS_DEFAULT,
   byAreaLabel,
@@ -15,12 +16,15 @@ import {
   type RecordsQuery,
 } from "../derive-reader";
 import type { PageContext } from "../context";
-import { href } from "../route";
+import { FILES_KIND, href, inspectedScenarios } from "../route";
+import { impactFiles } from "../derive-file-impact";
 import { loadCodeZoom, readSource, saveCodeZoom } from "../source";
 import { knowledgePrompt } from "../knowledge-ask";
 import { useStuck } from "../stuck";
 import { lookupTarget, withDeclarations, type LookupRequest } from "../record-extras";
 import { proseRenderer } from "../prose";
+import { inScope, scenarioMark, toggleMark } from "../review-progress";
+import { withConfirmedScenarios } from "../confirmed";
 
 const SECTIONS: readonly records.RecordSectionKey[] = [
   "promises",
@@ -46,11 +50,17 @@ export function RecordsPlace({ ctx }: { ctx: PageContext }) {
     const r = ctx.model.byId[id];
     return r ? r.dependsOn.length + r.dependedOnBy.length : 0;
   };
-  const { focusId, lensHits, ...props } = recordsProps(ctx.rows, q, ctx.t, neighbours);
+  const { focusId, lensHits, ...props } = recordsProps(
+    ctx.rows,
+    q,
+    ctx.t,
+    neighbours,
+    ctx.language,
+  );
   // The lens reads the record's declarations too, so an Outline shows its cases there.
   const lensFocus = (id: string | null | undefined) => {
     const base = id ? recordOf(ctx.model, id, ctx.overview.history, ctx.overview) : null;
-    return base ? withDeclarations(ctx.model, base) : null;
+    return base ? withConfirmedScenarios(withDeclarations(ctx.model, base), ctx.confirmed) : null;
   };
   return (
     <records.RecordsPage
@@ -110,6 +120,8 @@ type RecordState = {
   scenarioFilter: "all" | "open" | "proven";
   /** The readership selection; absent in a state stored before it existed. */
   audienceFilter?: records.RecordAudienceFilter;
+  /** The source selection of a reader that can stage review changes. */
+  sourceFilter?: SourceFilter;
   /** A term or record looked up beside the page; it stays with the record it was opened on. */
   lookup: (LookupRequest & { on: string }) | null;
 };
@@ -140,13 +152,19 @@ export function RecordPlace({
     lookup: null,
   });
   const [stuck, stick] = useStuck();
+  // The element an inspection overlay opened this record from.
+  const inspected = useMemo(() => inspectedScenarios(id, window.location.search), [id]);
   // The code zoom belongs to this browser, not to one record.
   const [codeZoom, setCodeZoom] = useState(() => loadCodeZoom());
   // The open source file; the newest request wins over a slower older one.
   const [openFile, setOpenFile] = useState<records.SourceFile | null>(null);
   const request = useRef(0);
+  // The source view offers the file's place only when the file carries a counted feature.
+  const carriers = useMemo(() => new Set(impactFiles(ctx.model).map((f) => f.path)), [ctx.model]);
   const base = recordOf(ctx.model, id, ctx.overview.history, ctx.overview);
-  const record = base ? withDeclarations(ctx.model, base) : null;
+  const record = base
+    ? withConfirmedScenarios(withDeclarations(ctx.model, base), ctx.confirmed)
+    : null;
   const section = sectionOf(addressed);
   const index = ctx.derived.glossary?.index;
   // Terms in the record's prose open their lookup beside the page.
@@ -161,6 +179,7 @@ export function RecordPlace({
   );
   const lookup =
     s.lookup && s.lookup.on === id ? lookupTarget(ctx.model, ctx.derived, s.lookup) : null;
+  const review = ctx.review;
   if (!record)
     return (
       <records.RecordDetailsPage
@@ -204,6 +223,30 @@ export function RecordPlace({
       state="ready"
       mobile={ctx.mobile}
       record={record}
+      scenarioReview={
+        review
+          ? {
+              marks: Object.fromEntries(
+                record.scenarios.map((sc) => [sc.id, scenarioMark(review.state, id, sc)]),
+              ),
+              busy: review.busy,
+              onMark: (scenario) => {
+                const sc = record.scenarios.find((x) => x.id === scenario);
+                if (sc) toggleMark(review, id, scenario, scenarioMark(review.state, id, sc));
+              },
+              filter: s.sourceFilter ?? "all",
+              onFilter: (sourceFilter) => set({ sourceFilter }),
+            }
+          : undefined
+      }
+      reviewSession={
+        review
+          ? {
+              running: !!review.state?.session.active && inScope(id, review.state.session.scope),
+              onStart: () => review.startSession(id),
+            }
+          : undefined
+      }
       siblings={siblingsOf(ctx.model, ctx.domains, ctx.features, id)}
       siblingsOpen={ctx.crumb.open as records.CrumbLevel | null}
       siblingsQuery={ctx.crumb.query}
@@ -216,6 +259,7 @@ export function RecordPlace({
       section={section}
       collapsed={s.collapsed}
       scenarioFilter={s.scenarioFilter}
+      inspected={inspected}
       audienceFilter={s.audienceFilter ?? "all"}
       onAudienceFilter={(audienceFilter) => set({ audienceFilter })}
       now={new Date().toISOString().slice(0, 7)}
@@ -243,6 +287,11 @@ export function RecordPlace({
         request.current++;
         setOpenFile(null);
       }}
+      onOpenFileImpact={
+        openFile && carriers.has(openFile.path)
+          ? (file) => ctx.go(href({ area: "contents", kind: FILES_KIND, file }))
+          : undefined
+      }
       onToggleSection={(k) =>
         set({
           collapsed: s.collapsed.includes(k)
@@ -255,6 +304,9 @@ export function RecordPlace({
       onScenarioFilter={(scenarioFilter) => set({ scenarioFilter })}
       onOpenRule={(rid) => set({ lookup: { kind: "record", id: rid, on: id } })}
       onOpenDecision={(target) => ctx.go(href({ area: "plugin", plugin: "adr", rest: target }))}
+      onOpenProcess={(model, element) =>
+        ctx.go(href({ area: "plugin", plugin: "bpmn", rest: `${model}/-/${element}` }))
+      }
       renderProse={prose}
       lookup={lookup}
       onCloseLookup={() => set({ lookup: null })}

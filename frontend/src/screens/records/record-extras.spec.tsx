@@ -141,7 +141,7 @@ describe("an Outline reads as one", () => {
       "aria-expanded",
       "true",
     );
-    const tables = within(card).getAllByRole("table");
+    const tables = within(card).getAllByRole("grid");
     expect(tables.map((t) => t.getAttribute("aria-label"))).toEqual([
       "valid codes",
       "expired codes",
@@ -160,12 +160,12 @@ describe("an Outline reads as one", () => {
       ...tables[1].querySelectorAll("tbody tr"),
     ];
     expect(rows.map((r) => r.textContent)).toEqual(["1100TEN90", "250TEN45", "3100OLD100"]);
-    expect(rows.map((r) => r.getAttribute("aria-current"))).toEqual(["true", null, null]);
+    expect(rows.map((r) => r.getAttribute("aria-selected"))).toEqual(["true", "false", "false"]);
 
-    fireEvent.click(within(tables[1]).getByRole("button", { name: "Show example 3" }));
+    fireEvent.click(tables[1].querySelector('tr[data-row="2"]')!);
     expect(stepper.getByTestId("example-position")).toHaveTextContent("Example 3 of 3");
     expect(params(card)).toEqual(["100", "OLD", "100"]);
-    expect(rows.map((r) => r.getAttribute("aria-current"))).toEqual([null, null, "true"]);
+    expect(rows.map((r) => r.getAttribute("aria-selected"))).toEqual(["false", "false", "true"]);
 
     fireEvent.click(rows[1]);
     expect(params(card)).toEqual(["50", "TEN", "45"]);
@@ -251,7 +251,7 @@ describe("business rules on the record page", () => {
     render(<RecordDetailsPage {...props()} />);
     expect(
       within(screen.getByTestId("brule-rounding")).getByTestId("brule-no-case"),
-    ).toHaveTextContent("No promise is named as a case of it.");
+    ).toHaveTextContent("This rule has no links to scenarios.");
   });
 
   it("says an empty list and a missing field differently", () => {
@@ -272,10 +272,10 @@ describe("business rules on the record page", () => {
     );
     expect(within(line).getByRole("button", { name: "discount-table" })).toBeInTheDocument();
     expect(line).toHaveTextContent(
-      /^Case of\s*discount-table\s*which code lowers the price by how much$/,
+      /^Business rule\s*discount-table\s*which code lowers the price by how much$/,
     );
     expect(
-      within(screen.getByTestId(`scenario-${plain.id}`)).queryByText("Case of"),
+      within(screen.getByTestId(`scenario-${plain.id}`)).queryByText("Business rule"),
     ).not.toBeInTheDocument();
   });
 });
@@ -344,7 +344,7 @@ describe("prose and lookup", () => {
         })}
       />,
     );
-    expect(screen.getByRole("list", { name: "Tests naming this promise" })).toBeInTheDocument();
+    expect(screen.getByRole("list", { name: "Tests for this scenario" })).toBeInTheDocument();
     expect(screen.queryByText("Beweisende Tests")).not.toBeInTheDocument();
   });
 
@@ -390,9 +390,9 @@ describe("prose and lookup", () => {
   it("draws a term's category as declared, undeclared or unassigned", () => {
     const term = {
       kind: "term" as const,
-      term: "Promise",
-      definition: "a promise",
-      renderings: ["en: promise"],
+      term: "Scenario",
+      definition: "a Given/When/Then scenario",
+      renderings: ["en: scenario"],
       records: ["a/b/c"],
     };
     const { rerender } = render(
@@ -401,7 +401,7 @@ describe("prose and lookup", () => {
       />,
     );
     expect(screen.getByTestId("lookup-category")).toHaveTextContent("core");
-    expect(screen.getByTestId("lookup-renderings")).toHaveTextContent("en: promise");
+    expect(screen.getByTestId("lookup-renderings")).toHaveTextContent("en: scenario");
     rerender(
       <RecordDetailsPage
         {...props({ lookup: { ...term, category: { label: "tenancy", declared: false } } })}

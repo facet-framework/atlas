@@ -12,11 +12,11 @@ export const enCore = {
   "core.gherkin.then": "THEN",
   "core.gherkin.and": "AND",
   "core.gherkin.but": "BUT",
-  "core.gherkin.promise": "PROMISE",
+  "core.gherkin.promise": "SCENARIO",
 
   /* The seven FACET sections, as plain words. */
   "core.label.facet.intent": "Purpose",
-  "core.label.facet.contract": "Promise",
+  "core.label.facet.contract": "Scenario",
   "core.label.facet.verification": "Test coverage",
   "core.label.facet.observation": "Operations",
   "core.label.facet.knowledge": "Knowledge",
@@ -58,10 +58,10 @@ export const enCore = {
   "core.focus.alertWhy": "Alert without a runbook",
   "core.focus.runbookMissing": "missing — when the alert fires there is no described path",
   "core.focus.unanchoredWhy": "active, but no entry point in code",
-  "core.focus.promisesValue": "{{total}} · with a mapped test {{proven}}",
+  "core.focus.promisesValue": "{{total}} · with a test {{proven}}",
   "core.focus.unanchoredConsequence": "Code changes cannot be traced to this record.",
-  "core.focus.untestedWhy": "Promise without a test",
-  "core.focus.noTestNamed": "none named",
+  "core.focus.untestedWhy": "Scenario without a test",
+  "core.focus.noTestNamed": "no test",
   "core.focus.noOwnerWhy": "no owner",
   "core.focus.noOwnerConsequence": "Nobody decides about this record.",
   "core.focus.noIntentConsequence": "Why this behaviour exists is not recorded.",
@@ -84,9 +84,9 @@ export const enCore = {
   "core.focus.label.record": "Record",
   "core.focus.label.runbook": "Runbook",
   "core.focus.label.description": "Description",
-  "core.focus.label.promises": "Promises",
+  "core.focus.label.promises": "Scenarios",
   "core.focus.label.consequence": "Consequence",
-  "core.focus.label.promise": "Promise",
+  "core.focus.label.promise": "Scenario",
   "core.focus.label.state": "State",
   "core.focus.label.test": "Test",
   "core.focus.label.type": "Type",
@@ -96,23 +96,23 @@ export const enCore = {
   "core.lead.arch":
     "The inventory hangs together over {{edges}} edges, the longest chain is {{depth}} levels deep. {{ghosts}} references point into nothing, {{superseded}} records are superseded.",
   "core.lead.delivery":
-    "Of {{features}} features, {{complete}} are fully linked to tests, anchored and active. {{untested}} promises remain without a test, spread over {{teams}} teams.",
+    "Of {{features}} features, {{complete}} are fully linked to tests, anchored and active. {{untested}} scenarios remain without a test, spread over {{teams}} teams.",
   "core.lead.eng":
-    "There are {{anchors}} entry points in code to {{anchored}} features. {{unanchored}} active features have none, and {{untested}} promises have no test.",
+    "There are {{anchors}} entry points in code to {{anchored}} features. {{unanchored}} active features have none, and {{untested}} scenarios have no test.",
   "core.lead.qa":
-    "{{coverage}} of the promised behaviour has a mapped test: {{proven}} of {{total}} promises. {{untested}} remain without a mapped test.",
+    "Tests cover {{coverage}} of scenarios ({{proven}} of {{total}}). {{untested}} have no test.",
   "core.lead.po":
-    "{{live}} features are live, {{planned}} planned. {{answered}} of {{slots}} knowledge questions are answered, {{slos}} promises are measurable.",
+    "{{live}} features are live, {{planned}} planned. {{answered}} of {{slots}} knowledge questions are answered, {{slos}} service level objectives are defined.",
   "core.lead.gov":
     "{{clauses}} clauses apply, {{must}} of them mandatory. {{overdue}} reviews are overdue, {{pii}} fields are personal data and {{stale}} assumptions have long gone unreviewed.",
   "core.lead.ops":
     "{{slos}} SLOs and {{alerts}} alerts are on file. {{noRunbook}} alerts have no runbook, {{noObs}} active features are not measured at all.",
   "core.lead.default":
-    "This software consists of {{features}} features in {{domains}} areas. {{coverage}} of the promised behaviour has a mapped test, {{overdue}} reviews are overdue — and {{open}} items are waiting for someone.",
+    "This software consists of {{features}} features in {{domains}} areas. {{coverage}} of scenarios have a test, {{overdue}} reviews are overdue — and {{open}} items are waiting for someone.",
 
   /* Derivations behind the lead numbers (probes.ts) */
-  "core.probes.head.coverage": "TEST MAPPINGS",
-  "core.probes.testMapped": "TEST MAPPED",
+  "core.probes.head.coverage": "TEST LINKS",
+  "core.probes.testMapped": "WITH A TEST",
   "core.probes.noTest": "NO TEST",
   "core.probes.head.features": "INVENTORY",
   "core.probes.features": "FEATURES",
@@ -123,7 +123,7 @@ export const enCore = {
   "core.probes.head.open": "OPEN ITEMS",
   "core.probes.overdue": "OVERDUE",
   "core.probes.staleAssumptions": "UNREVIEWED ASSUMPTIONS",
-  "core.probes.promisesWithoutTest": "PROMISES WITHOUT A TEST",
+  "core.probes.promisesWithoutTest": "SCENARIOS WITHOUT A TEST",
   "core.probes.noRunbook": "NO RUNBOOK",
   "core.probes.noEntryPoint": "NO ENTRY POINT IN CODE",
   "core.probes.noOwner": "NO OWNER",
@@ -165,7 +165,7 @@ export const enCore = {
   /* Probe notes (probes.ts) */
   "core.probes.testCodeShare": "Test code share {{pct}}% · {{test}} of {{total}} lines",
   "core.probes.testFiles": "{{count}} test files · line coverage not connected",
-  "core.probes.domainCoverage": "{{name}} · {{proven}}/{{total}} with a mapped test",
+  "core.probes.domainCoverage": "{{name}} · {{proven}}/{{total}} with a test",
   "core.probes.dueLine": "{{label}} · {{id}} · due {{date}}",
   "core.probes.movedLine": "moved: {{id}}",
   "core.probes.entityLine": "{{label}} · {{fields}} fields · {{retention}}",
@@ -186,7 +186,7 @@ export const enCore = {
   "core.roles.eng.hint": "Entry points in code · Tests",
   "core.roles.qa.tag": "QUALITY",
   "core.roles.qa.title": "Quality assurance",
-  "core.roles.qa.hint": "Promises · Test coverage",
+  "core.roles.qa.hint": "Scenarios · Test coverage",
   "core.roles.po.tag": "PRODUCT",
   "core.roles.po.title": "Product",
   "core.roles.po.hint": "State · Knowledge · Rationale",
@@ -205,7 +205,7 @@ export const enCore = {
 
   /* Companion answers (companion.ts); route.* are comma-separated keyword stems */
   "core.companion.intro":
-    "Ask me about the loaded records: about a record by name, about open promises or about ownership.",
+    "Ask me about the loaded records: about a record by name, about scenarios without a test or about ownership.",
   "core.companion.foot":
     "answers from the records it read · with a search index also from their wording · with Claude Code in the repo also from the code",
   "core.companion.scope": "sees: {{records}} records · {{sources}} · {{lines}} lines",
@@ -234,14 +234,14 @@ export const enCore = {
   "core.companion.questions.other": "{{count}} questions",
   "core.companion.fact.state": "STATE",
   "core.companion.fact.team": "TEAM",
-  "core.companion.fact.promises": "PROMISES",
-  "core.companion.provenOf": "{{proven}}/{{total}} with a mapped test",
+  "core.companion.fact.promises": "SCENARIOS",
+  "core.companion.provenOf": "{{proven}}/{{total}} with a test",
   "core.companion.fact.code": "CODE",
   "core.companion.entryPoints.one": "{{count}} entry point",
   "core.companion.entryPoints.other": "{{count}} entry points",
   "core.companion.fact.fields": "FIELDS",
-  "core.companion.gap.untested.one": "one promise without a test",
-  "core.companion.gap.untested.other": "{{count}} promises without a test",
+  "core.companion.gap.untested.one": "one scenario without a test",
+  "core.companion.gap.untested.other": "{{count}} scenarios without a test",
   "core.companion.gap.unanchored": "no entry point in code",
   "core.companion.gap.unmeasured": "nothing is measured",
   "core.companion.gap.drift": "a file with an anchor has changed",
@@ -262,13 +262,12 @@ export const enCore = {
   "core.companion.fact.artifacts": "ARTIFACTS",
   "core.companion.follow.artifacts": "Which artifacts are missing?",
   "core.companion.follow.noPolicy": "Which features fall under no policy?",
-  "core.companion.tests.share":
-    "{{pct}}% of the promised behaviour has a mapped test — {{proven}} of {{total}} promises.",
+  "core.companion.tests.share": "Tests cover {{pct}}% of scenarios ({{proven}} of {{total}}).",
   "core.companion.tests.weakest": "Weakest area: {{area}}.",
   "core.companion.tests.area": "{{name}} with {{pct}}%",
   "core.companion.tests.lines":
     "In the code, {{test}} of {{total}} lines are in tests; line coverage is not connected.",
-  "core.companion.follow.untested": "Which promises have no test?",
+  "core.companion.follow.untested": "Which scenarios have no test?",
   "core.companion.follow.e2e": "Where are end-to-end tests missing?",
   "core.companion.open.single": "One item is open:",
   "core.companion.open.many.one": "Sorted by urgency, {{total}} items are open. The first is:",
@@ -283,7 +282,7 @@ export const enCore = {
   "core.companion.teams.noOwner": "No owner: {{list}}.",
   "core.companion.fact.teams": "TEAMS",
   "core.companion.fact.noTeam": "NO TEAM",
-  "core.companion.follow.teamMostOpen": "Which team has the most open promises?",
+  "core.companion.follow.teamMostOpen": "Which team has the most scenarios without a test?",
   "core.companion.data.head": "{{pii}} fields are marked as personal data, {{enc}} as encrypted.",
   "core.companion.data.entity": "{{label}} · {{count}} fields",
   "core.companion.follow.piiPolicies": "Which policies apply to personal-data fields?",
@@ -372,10 +371,10 @@ export const deCore: { readonly [K in keyof typeof enCore]: string } = {
   "core.gherkin.then": "ERGEBNIS",
   "core.gherkin.and": "UND",
   "core.gherkin.but": "ABER",
-  "core.gherkin.promise": "ZUSAGE",
+  "core.gherkin.promise": "SZENARIO",
 
   "core.label.facet.intent": "Zweck",
-  "core.label.facet.contract": "Zusage",
+  "core.label.facet.contract": "Szenario",
   "core.label.facet.verification": "Testabdeckung",
   "core.label.facet.observation": "Betrieb",
   "core.label.facet.knowledge": "Wissen",
@@ -413,11 +412,11 @@ export const deCore: { readonly [K in keyof typeof enCore]: string } = {
   "core.focus.alertWhy": "Alarm ohne Anleitung",
   "core.focus.runbookMissing": "fehlt — im Alarmfall gibt es keinen beschriebenen Weg",
   "core.focus.unanchoredWhy": "aktiv, aber kein Einstieg im Code",
-  "core.focus.promisesValue": "{{total}} · mit Testzuordnung {{proven}}",
+  "core.focus.promisesValue": "{{total}} · mit Test {{proven}}",
   "core.focus.unanchoredConsequence":
     "Änderungen am Code lassen sich diesem Record nicht zuordnen.",
-  "core.focus.untestedWhy": "Zusage ohne Test",
-  "core.focus.noTestNamed": "keiner benannt",
+  "core.focus.untestedWhy": "Szenario ohne Test",
+  "core.focus.noTestNamed": "kein Test",
   "core.focus.noOwnerWhy": "ohne Zuständigkeit",
   "core.focus.noOwnerConsequence": "Es gibt niemanden, der über diesen Record entscheidet.",
   "core.focus.noIntentConsequence": "Warum es dieses Verhalten gibt, ist nicht festgehalten.",
@@ -441,9 +440,9 @@ export const deCore: { readonly [K in keyof typeof enCore]: string } = {
   "core.focus.label.record": "Record",
   "core.focus.label.runbook": "Anleitung",
   "core.focus.label.description": "Beschreibung",
-  "core.focus.label.promises": "Zusagen",
+  "core.focus.label.promises": "Szenarien",
   "core.focus.label.consequence": "Folge",
-  "core.focus.label.promise": "Zusage",
+  "core.focus.label.promise": "Szenario",
   "core.focus.label.state": "Zustand",
   "core.focus.label.test": "Test",
   "core.focus.label.type": "Typ",
@@ -452,22 +451,22 @@ export const deCore: { readonly [K in keyof typeof enCore]: string } = {
   "core.lead.arch":
     "Der Bestand hängt über {{edges}} Kanten zusammen, die längste Kette ist {{depth}} Stufen tief. {{ghosts}} Verweise zeigen ins Leere, {{superseded}} Records sind abgelöst.",
   "core.lead.delivery":
-    "Von {{features}} Kernfunktionen sind {{complete}} vollständig mit Tests verknüpft, verankert und aktiv. Offen bleiben {{untested}} Zusagen ohne Test, verteilt auf {{teams}} Teams.",
+    "Von {{features}} Kernfunktionen sind {{complete}} vollständig mit Tests verknüpft, verankert und aktiv. {{untested}} Szenarien in {{teams}} Teams haben keinen Test.",
   "core.lead.eng":
-    "Es gibt {{anchors}} Einstiege im Code zu {{anchored}} Kernfunktionen. {{unanchored}} aktive Funktionen haben keinen, und {{untested}} Zusagen keinen Test.",
+    "Es gibt {{anchors}} Einstiege im Code zu {{anchored}} Kernfunktionen. {{unanchored}} aktive Funktionen haben keinen, und {{untested}} Szenarien keinen Test.",
   "core.lead.qa":
-    "{{coverage}} des zugesagten Verhaltens hat eine Testzuordnung: {{proven}} von {{total}} Zusagen. Ohne Testzuordnung bleiben {{untested}}.",
+    "Tests sichern {{coverage}} der Szenarien ab ({{proven}} von {{total}}). {{untested}} Szenarien haben keinen Test.",
   "core.lead.po":
-    "{{live}} Kernfunktionen sind live, {{planned}} geplant. {{answered}} von {{slots}} Wissensfragen sind beantwortet, {{slos}} Zusagen sind messbar.",
+    "{{live}} Kernfunktionen sind live, {{planned}} geplant. {{answered}} von {{slots}} Wissensfragen sind beantwortet, {{slos}} Serviceziele sind definiert.",
   "core.lead.gov":
     "{{clauses}} Klauseln gelten, {{must}} davon verpflichtend. {{overdue}} Prüfungen sind überfällig, {{pii}} Felder sind personenbezogen und {{stale}} Annahmen lange ungeprüft.",
   "core.lead.ops":
     "{{slos}} SLOs und {{alerts}} Alarme sind hinterlegt. {{noRunbook}} Alarme haben keine Anleitung, {{noObs}} aktive Funktionen werden gar nicht gemessen.",
   "core.lead.default":
-    "Diese Software besteht aus {{features}} Kernfunktionen in {{domains}} Bereichen. {{coverage}} des zugesagten Verhaltens hat eine Testzuordnung, {{overdue}} Prüfungen sind überfällig — und {{open}} Punkte warten auf jemanden.",
+    "Diese Software besteht aus {{features}} Kernfunktionen in {{domains}} Bereichen. {{coverage}} der Szenarien haben einen Test, {{overdue}} Prüfungen sind überfällig — und {{open}} Punkte warten auf jemanden.",
 
-  "core.probes.head.coverage": "TESTZUORDNUNGEN",
-  "core.probes.testMapped": "TEST ZUGEORDNET",
+  "core.probes.head.coverage": "TESTVERWEISE",
+  "core.probes.testMapped": "MIT TEST",
   "core.probes.noTest": "OHNE TEST",
   "core.probes.head.features": "BESTAND",
   "core.probes.features": "KERNFUNKTIONEN",
@@ -478,7 +477,7 @@ export const deCore: { readonly [K in keyof typeof enCore]: string } = {
   "core.probes.head.open": "OFFENE PUNKTE",
   "core.probes.overdue": "ÜBERFÄLLIG",
   "core.probes.staleAssumptions": "UNGEPRÜFTE ANNAHMEN",
-  "core.probes.promisesWithoutTest": "ZUSAGEN OHNE TEST",
+  "core.probes.promisesWithoutTest": "SZENARIEN OHNE TEST",
   "core.probes.noRunbook": "OHNE ANLEITUNG",
   "core.probes.noEntryPoint": "OHNE CODE-EINSTIEG",
   "core.probes.noOwner": "OHNE ZUSTÄNDIGKEIT",
@@ -519,7 +518,7 @@ export const deCore: { readonly [K in keyof typeof enCore]: string } = {
 
   "core.probes.testCodeShare": "Testcode-Anteil {{pct}} % · {{test}} von {{total}} Zeilen",
   "core.probes.testFiles": "{{count}} Testdateien · Zeilenabdeckung nicht angebunden",
-  "core.probes.domainCoverage": "{{name}} · {{proven}}/{{total}} mit Testzuordnung",
+  "core.probes.domainCoverage": "{{name}} · {{proven}}/{{total}} mit Test",
   "core.probes.dueLine": "{{label}} · {{id}} · fällig {{date}}",
   "core.probes.movedLine": "verschoben: {{id}}",
   "core.probes.entityLine": "{{label}} · {{fields}} Felder · {{retention}}",
@@ -539,7 +538,7 @@ export const deCore: { readonly [K in keyof typeof enCore]: string } = {
   "core.roles.eng.hint": "Einstiege im Code · Tests",
   "core.roles.qa.tag": "QUALITÄT",
   "core.roles.qa.title": "Qualitätssicherung",
-  "core.roles.qa.hint": "Zusagen · Testabdeckung",
+  "core.roles.qa.hint": "Szenarien · Testabdeckung",
   "core.roles.po.tag": "PRODUKT",
   "core.roles.po.title": "Produkt",
   "core.roles.po.hint": "Zustand · Wissen · Begründung",
@@ -556,7 +555,7 @@ export const deCore: { readonly [K in keyof typeof enCore]: string } = {
   "core.quiet.noGhosts": "Kein Verweis zeigt ins Leere.",
 
   "core.companion.intro":
-    "Frag mich nach den geladenen Records: nach einem Record beim Namen, nach offenen Zusagen oder nach Zuständigkeiten.",
+    "Frag mich nach den geladenen Records: nach einem Record beim Namen, nach Szenarien ohne Test oder nach Zuständigkeiten.",
   "core.companion.foot":
     "antwortet aus den gelesenen Records · mit Suchindex auch aus ihrem Wortlaut · mit Claude Code im Repo auch aus dem Code",
   "core.companion.scope": "sieht: {{records}} Records · {{sources}} · {{lines}} Zeilen",
@@ -585,14 +584,14 @@ export const deCore: { readonly [K in keyof typeof enCore]: string } = {
   "core.companion.questions.other": "{{count}} Fragen",
   "core.companion.fact.state": "ZUSTAND",
   "core.companion.fact.team": "TEAM",
-  "core.companion.fact.promises": "ZUSAGEN",
-  "core.companion.provenOf": "{{proven}}/{{total}} mit Testzuordnung",
+  "core.companion.fact.promises": "SZENARIEN",
+  "core.companion.provenOf": "{{proven}}/{{total}} mit Test",
   "core.companion.fact.code": "CODE",
   "core.companion.entryPoints.one": "{{count}} Einstiege",
   "core.companion.entryPoints.other": "{{count}} Einstiege",
   "core.companion.fact.fields": "FELDER",
-  "core.companion.gap.untested.one": "eine Zusage ohne Test",
-  "core.companion.gap.untested.other": "{{count}} Zusagen ohne Test",
+  "core.companion.gap.untested.one": "ein Szenario ohne Test",
+  "core.companion.gap.untested.other": "{{count}} Szenarien ohne Test",
   "core.companion.gap.unanchored": "kein Einstieg im Code",
   "core.companion.gap.unmeasured": "nichts wird gemessen",
   "core.companion.gap.drift": "eine Datei mit Anker hat sich geändert",
@@ -613,12 +612,12 @@ export const deCore: { readonly [K in keyof typeof enCore]: string } = {
   "core.companion.follow.artifacts": "Welche Nachweise fehlen?",
   "core.companion.follow.noPolicy": "Welche Funktionen unterliegen keinem Regelwerk?",
   "core.companion.tests.share":
-    "{{pct}} % des zugesagten Verhaltens hat eine Testzuordnung — {{proven}} von {{total}} Zusagen.",
+    "Tests sichern {{pct}} % der Szenarien ab ({{proven}} von {{total}}).",
   "core.companion.tests.weakest": "Schwächster Bereich: {{area}}.",
   "core.companion.tests.area": "{{name}} mit {{pct}} %",
   "core.companion.tests.lines":
     "Im Code liegen {{test}} von {{total}} Zeilen in Tests; eine Zeilenabdeckung ist nicht angebunden.",
-  "core.companion.follow.untested": "Welche Zusagen haben keinen Test?",
+  "core.companion.follow.untested": "Welche Szenarien haben keinen Test?",
   "core.companion.follow.e2e": "Wo fehlen Ende-zu-Ende-Tests?",
   "core.companion.open.single": "Es steht ein Punkt offen:",
   "core.companion.open.many.one":
@@ -634,7 +633,7 @@ export const deCore: { readonly [K in keyof typeof enCore]: string } = {
   "core.companion.teams.noOwner": "Ohne Zuständigkeit: {{list}}.",
   "core.companion.fact.teams": "TEAMS",
   "core.companion.fact.noTeam": "OHNE TEAM",
-  "core.companion.follow.teamMostOpen": "Welches Team hat die meisten offenen Zusagen?",
+  "core.companion.follow.teamMostOpen": "Welches Team hat die meisten Szenarien ohne Test?",
   "core.companion.data.head":
     "{{pii}} Felder sind als personenbezogen ausgewiesen, {{enc}} als verschlüsselt.",
   "core.companion.data.entity": "{{label}} · {{count}} Felder",

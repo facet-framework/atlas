@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<definitions xmlns="https://www.omg.org/spec/DMN/20191111/MODEL/"
+             xmlns:dmndi="https://www.omg.org/spec/DMN/20191111/DMNDI/"
+             xmlns:dc="http://www.omg.org/spec/DMN/20180521/DC/"
+             id="meal-model" name="Meal planning" namespace="urn:test:meal">
+  <decision id="meal" name="Choose a meal">
+    <decisionTable id="meal-table" hitPolicy="UNIQUE">
+      <input label="Service">
+        <inputExpression typeRef="string"><text>service</text></inputExpression>
+        <inputValues><text>"brunch", "dinner"</text></inputValues>
+      </input>
+      <input label="Orders">
+        <inputExpression typeRef="integer"><text>orders</text></inputExpression>
+      </input>
+      <output name="meal" typeRef="string">
+        <outputValues><text>"oatmeal", "frittata", "curry"</text></outputValues>
+      </output>
+      <rule id="small-brunch">
+        <inputEntry><text>"brunch"</text></inputEntry>
+        <inputEntry><text>&lt;= 8</text></inputEntry>
+        <outputEntry><text>"oatmeal"</text></outputEntry>
+      </rule>
+      <rule id="large-brunch">
+        <inputEntry><text>"brunch"</text></inputEntry>
+        <inputEntry><text>&gt; 8</text></inputEntry>
+        <outputEntry><text>"frittata"</text></outputEntry>
+      </rule>
+      <rule id="any-dinner">
+        <inputEntry><text>"dinner"</text></inputEntry>
+        <inputEntry><text>-</text></inputEntry>
+        <outputEntry><text>"curry"</text></outputEntry>
+      </rule>
+    </decisionTable>
+  </decision>
+  <dmndi:DMNDI>
+    <dmndi:DMNDiagram id="meal-diagram">
+      <dmndi:DMNShape id="meal-shape" dmnElementRef="meal">
+        <dc:Bounds x="20" y="30" width="180" height="80"/>
+      </dmndi:DMNShape>
+    </dmndi:DMNDiagram>
+  </dmndi:DMNDI>
+</definitions>

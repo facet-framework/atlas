@@ -18,9 +18,17 @@ import (
 	"github.com/facet-framework/atlas/backend/server"
 )
 
-type atlasPrintedAddress struct{ ready chan string }
+type atlasPrintedAddress struct{ ready, review chan string }
 
 func (w atlasPrintedAddress) Write(p []byte) (int, error) {
+	if w.review != nil && strings.Contains(string(p), "Review MCP:") {
+		if address := regexp.MustCompile(`http://127\.0\.0\.1:[0-9]+/mcp`).FindString(string(p)); address != "" {
+			select {
+			case w.review <- address:
+			default:
+			}
+		}
+	}
 	if strings.Contains(string(p), "FACET Atlas:") {
 		address := regexp.MustCompile(`http://127\.0\.0\.1:[0-9]+/`).FindString(string(p))
 		if address != "" {
@@ -35,6 +43,8 @@ func (w atlasPrintedAddress) Write(p []byte) (int, error) {
 
 func TestUIPrintsTheActualServingAddressIncludingAPortFallback(t *testing.T) {
 	t.Setenv("PATH", t.TempDir()) // An embedded reader must not need Node or Git to start.
+	t.Setenv("FACET_ATLAS_MCP_READ_TOKEN", strings.Repeat("r", 32))
+	t.Setenv("FACET_ATLAS_MCP_WRITE_TOKEN", "")
 	for _, busy := range []bool{false, true} {
 		t.Run(map[bool]string{false: "free", true: "busy"}[busy], func(t *testing.T) {
 			root := t.TempDir()
@@ -85,7 +95,7 @@ func TestUIPrintsTheActualServingAddressIncludingAPortFallback(t *testing.T) {
 				}
 			}
 			cmd := newRootCmd()
-			writer := atlasPrintedAddress{ready: make(chan string, 1)}
+			writer := atlasPrintedAddress{ready: make(chan string, 1), review: make(chan string, 1)}
 			cmd.SetOut(writer)
 			cmd.SetErr(writer)
 			cmd.SetArgs([]string{"ui", "--root", root, "--no-open", "--port", port, "--companion-bin", filepath.Join(root, "no-agent")})
@@ -112,6 +122,23 @@ func TestUIPrintsTheActualServingAddressIncludingAPortFallback(t *testing.T) {
 			case <-time.After(5 * time.Second):
 				t.Fatal("reader did not print its serving address")
 			}
+			select {
+			case mcpAddress := <-writer.review:
+				if strings.HasPrefix(mcpAddress, address) {
+					t.Fatalf("MCP shares the reader port: %s", mcpAddress)
+				}
+				resp, err := (&http.Client{Timeout: time.Second}).Get(mcpAddress)
+				if err != nil {
+					t.Fatal(err)
+				}
+				resp.Body.Close()
+				if resp.StatusCode != http.StatusUnauthorized {
+					t.Fatalf("MCP without credentials returned %d", resp.StatusCode)
+				}
+			default:
+				t.Fatal("reader did not print the authenticated MCP address")
+			}
+
 			target, err := url.Parse(address)
 			if err != nil {
 				t.Fatal(err)

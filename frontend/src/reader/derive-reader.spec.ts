@@ -2,6 +2,7 @@ import { germanLabel } from "@/i18n/testing-labels.spec-support";
 import type { AtlasModel } from "@/model";
 import { taskflowModel } from "@/model/fixtures";
 import { derive } from "@/derive";
+import { shapeRecord } from "@/model/model-record";
 import * as D from "./derive-reader";
 import { atlasT } from "./testing";
 
@@ -27,6 +28,8 @@ describe("feature views", () => {
     };
     const noRegister = { ...rec, defects: { ...rec.defects, present: false } };
     expect(D.featureView(model, derived, noRegister)).toMatchObject({
+      // The record's name as the reader writes it, which names its tower.
+      title: rec.label,
       fixCount: null,
       deviationCount: 1,
     });
@@ -75,11 +78,53 @@ describe("feature views", () => {
       tests: 4,
       drift: 0,
     });
+    expect(qa.dependsOn).toEqual([
+      "lists/core/list-store",
+      "sync/queue/offline-queue",
+      "policy/data/local-first-storage",
+    ]);
+    expect(features.find((f) => f.id === "tasks/recurring/repeat-rule")?.dependsOn).toEqual([
+      "tasks/create/quick-add",
+    ]);
     expect(qa.mosaic).toEqual([true, true, true]);
     expect(features.find((f) => f.id === "sync/conflict/last-write-wins")!.drift).toBe(1);
     expect(features.filter((f) => f.type === "assumption").map((f) => f.id)).toEqual(
       model.assumptions.map((a) => a.id),
     );
+  });
+
+  it("counts the distinct test files that prove each scenario, across verification kinds", () => {
+    const rec = shapeRecord(
+      {
+        path: "tasks/create/net.yaml",
+        raw: "",
+        doc: {
+          id: "tasks/create/net",
+          contract: {
+            scenarios: [
+              { id: "two-files" },
+              { id: "one-file" },
+              { id: "untested" },
+              { id: "dropped", deviation: { reason: "Not built." } },
+            ],
+          },
+          verification: {
+            unit_tests: [
+              { id: "src/a.spec.ts::first", proves: ["two-files", "one-file"] },
+              { id: "src/a.spec.ts::second", proves: ["two-files", "one-file", "dropped"] },
+            ],
+            e2e_tests: [{ id: "e2e/flow.spec.ts", proves: ["two-files"] }],
+          },
+        },
+      },
+      undefined,
+    );
+    // Premise: the record really declares three tests for the first scenario.
+    expect(rec.scenarios[0].tests).toHaveLength(3);
+    const view = D.featureView({ ...model, features: [...model.features, rec] }, derived, rec);
+    // The declared deviation is no claim and has no entry, although a test names it.
+    expect(view.scenarioTestFiles).toEqual([2, 1, 0]);
+    expect(D.testFilesOf([{ id: " x.ts :: a" }, { id: "x.ts" }, { id: "" }])).toBe(1);
   });
 
   it("maps lifecycles it does not know onto the three the pages draw", () => {
@@ -376,6 +421,20 @@ describe("Records collection", () => {
     expect(D.removeFilter(f, "drift").drift).toBeUndefined();
     const facets = D.facetsFor(rows, { drift: true }, en);
     expect(facets.find((x) => x.key === "drift")).toMatchObject({ count: 1, active: true });
+  });
+
+  it("counts and returns only records with an uncovered scenario", () => {
+    const examples = [
+      { ...rows[0], id: "untested", scenarios: 2, proven: 1 },
+      { ...rows[0], id: "tested", scenarios: 2, proven: 2 },
+      { ...rows[0], id: "empty", scenarios: 0, proven: 0 },
+    ];
+    const filters = D.toggleFacet({}, "missingTests");
+    expect(D.applyFilters(examples, filters).map((row) => row.id)).toEqual(["untested"]);
+    expect(
+      D.facetsFor(examples, filters, en).find((facet) => facet.key === "missingTests"),
+    ).toMatchObject({ count: 1, active: true });
+    expect(D.applyFilters(examples, D.toggleFacet(filters, "missingTests"))).toEqual(examples);
   });
 
   it("reads Overview targets into filters", () => {

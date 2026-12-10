@@ -52,6 +52,11 @@ jobs:
       - name: Build browser
         working-directory: frontend
         run: pnpm build
+      - name: Build and test browser extension
+        run: |
+          npm ci --prefix browser
+          npm test --prefix browser
+          npm run build --prefix browser
       - name: Synchronize reader assets
         run: |
           mkdir -p backend/server/assets
@@ -83,7 +88,7 @@ jobs:
         run: |
           test -f .facetrc.yaml
           test -d docs/facets
-          npx --yes facet-framework@0.1.0-rc.2 lint 2>&1 | tee "$RUNNER_TEMP/facet-lint.log"
+          npx --yes facet-framework@0.1.0-rc.8 lint 2>&1 | tee "$RUNNER_TEMP/facet-lint.log"
           want=$(find docs/facets -type f -name '*.yaml' ! -name taxonomy.yaml | wc -l)
           got=$(sed -nE 's/^([0-9]+) record\(s\), [0-9]+ anchor\(s\) checked.*/\1/p' "$RUNNER_TEMP/facet-lint.log")
           test -n "$got"

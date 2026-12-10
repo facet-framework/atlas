@@ -39,7 +39,12 @@ export function FlightDemo({
     <div className="t-d-motion" data-motion={reduced ? "reduced" : "full"}>
       <div
         className="t-d-motion__stage"
-        style={{ "--t-d-from-top": `${top}px`, "--t-d-from-h": `${ROW_H}px` } as CSSProperties}
+        style={
+          {
+            "--atlas-plugins-from-top": `${top}px`,
+            "--atlas-plugins-from-height": `${ROW_H}px`,
+          } as CSSProperties
+        }
       >
         <div className="t-d-motion__list t-depth" data-depth={row ? "2" : "0"}>
           <div className="t-d-motion__listhead">
@@ -60,7 +65,7 @@ export function FlightDemo({
               <span className="t-stack" style={{ gap: 2, minWidth: 0, flex: 1 }}>
                 <span className="t-mono t-wrap">{r.id.split("/").pop()}</span>
                 <span className="t-meta t-ellipsis">
-                  {r.id.split("/").slice(0, 2).join(" › ")}
+                  <span className="t-mono">{r.id.split("/").slice(0, 2).join(" › ")}</span>
                   <span className="t-d-motion__summary"> — {r.summary}</span>
                 </span>
               </span>
@@ -157,7 +162,7 @@ export function CountUp({
     <div className="t-d-count" aria-label={`${label}: ${value}${suffix ?? ""}`}>
       <span
         className={tone ? `t-d-count__n t-${tone}` : "t-d-count__n"}
-        style={{ "--t-d-n": value } as CSSProperties}
+        style={{ "--atlas-plugins-n": value } as CSSProperties}
         aria-hidden="true"
         data-suffix={suffix ?? ""}
       />

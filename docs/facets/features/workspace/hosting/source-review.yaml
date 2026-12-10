@@ -1,0 +1,118 @@
+schema_version: '0.1'
+id: workspace/hosting/source-review
+lifecycle: active
+intent:
+  summary: The owner confirms scenario sources on the record page and follows a review session across Atlas.
+contract:
+  scenarios:
+    - id: source-glyph-states
+      statement: |
+        Given a reader that can stage review changes and a record whose scenarios declare owner, code review or no source, with a staged confirmation and a stale one
+        When the record page is shown
+        Then each scenario card's head carries a glyph naming its source state, staged changes included
+        And the plain code review badge is not drawn
+    - id: glyph-actions
+      statement: |
+        Given a scenario's source glyph
+        When the reader presses it
+        Then a code review or unsourced scenario is staged as the owner's, a staged change is withdrawn, an owner scenario is staged back to no source, and a stale change is staged again
+        And a staged change to code review or to no source is named as staged and can be withdrawn
+    - id: deviation-locked
+      statement: |
+        Given a scenario that declares a deviation
+        When the reader presses its source glyph
+        Then nothing is staged and the glyph names the deviation
+        And an owner confirmation staged for it before can only be withdrawn
+    - id: source-filter
+      statement: |
+        Given a record page in a reader that can stage review changes
+        When the reader filters the scenarios by source
+        Then only the scenarios still to confirm, or only the confirmed ones, are shown, within the promise filter's selection
+    - id: start-from-record
+      statement: |
+        Given a record page without a review session covering it
+        When the reader presses 'Start review' beside 'Ask Atlas' and 'View record'
+        Then a review session starts with the record's ID as its scope
+        And while a session covers the record, the row says the review is running
+    - id: strip-progress
+      statement: |
+        Given a running review session
+        Then a strip under the top bar shows its scope and how many of the scenarios in scope without a deviation the owner confirmed, staged confirmations that are not stale included
+        And it counts the stale entries in scope and opens the next of them on each press
+    - id: strip-next-and-end
+      statement: |
+        Given a running review session
+        When the reader presses 'Next unconfirmed' again and again
+        Then each press opens and focuses the next scenario in scope that needs the owner after the one opened before, starting over after the last
+        And the record view and filters on the record page that would hide it are reset
+        And 'End review' ends the session
+    - id: apply-command-text
+      statement: |
+        Given a running review session
+        Then the strip shows 'facet review apply' as text to select, without a button that copies it
+    - id: review-notices
+      statement: |
+        Given a reader that can stage review changes
+        When Atlas refuses a change, or the strip opens a stale entry whose scenario the record no longer has
+        Then the reader is told once
+        And such a stale entry can be dropped from the notice
+verification:
+  unit_tests:
+    - id: frontend/src/screens/records/scenario-source.spec.tsx::shows each scenario's source state instead of the code review badge
+      proves:
+        - source-glyph-states
+    - id: frontend/src/screens/records/scenario-source.spec.tsx::confirms, withdraws and stages a stale confirmation again
+      proves:
+        - glyph-actions
+    - id: frontend/src/screens/records/scenario-source.spec.tsx::cannot confirm a scenario that declares a deviation
+      proves:
+        - deviation-locked
+    - id: frontend/src/screens/records/scenario-source.spec.tsx::offers only to withdraw a stale owner confirmation beside a deviation
+      proves:
+        - deviation-locked
+    - id: frontend/src/screens/records/scenario-source.spec.tsx::names a staged change to code review or no source as staged and undoes it
+      proves:
+        - glyph-actions
+    - id: frontend/src/screens/records/scenario-source.spec.tsx::keeps the scenarios to confirm or the confirmed ones, together with the promise filter
+      proves:
+        - source-filter
+    - id: frontend/src/screens/records/scenario-source.spec.tsx::starts a review over the record from the action row
+      proves:
+        - start-from-record
+    - id: frontend/src/screens/records/scenario-source.spec.tsx::shows the review as running while a session covers the record
+      proves:
+        - start-from-record
+    - id: frontend/src/reader/review-strip.spec.tsx::counts the confirmed scenarios in scope and names the stale entries
+      proves:
+        - strip-progress
+    - id: frontend/src/reader/review-strip.spec.tsx::starts at the first entry in reading order, not the first one staged
+      proves:
+        - strip-progress
+    - id: frontend/src/reader/review-strip.spec.tsx::reaches every entry and wraps to the first in reading order
+      proves:
+        - strip-progress
+    - id: frontend/src/reader/review-strip.spec.tsx::opens the next unconfirmed scenario and ends the session
+      proves:
+        - strip-next-and-end
+    - id: frontend/src/reader/review-strip.spec.tsx::moves on to a different unconfirmed scenario each time and wraps at the end
+      proves:
+        - strip-next-and-end
+    - id: frontend/src/reader/review-wiring.spec.tsx::moves Next on through every unconfirmed scenario past the raw view and a source filter and wraps
+      proves:
+        - strip-next-and-end
+    - id: frontend/src/reader/review-wiring.spec.tsx::starts a session over the record from its action row and then shows it running
+      proves:
+        - start-from-record
+    - id: frontend/src/reader/review-wiring.spec.tsx::says a refused change
+      proves:
+        - review-notices
+    - id: frontend/src/reader/review-wiring.spec.tsx::names a stale entry whose scenario is gone and drops it
+      proves:
+        - review-notices
+    - id: frontend/src/reader/review-strip.spec.tsx::shows the apply command as text to select, with no copy button
+      proves:
+        - apply-command-text
+lineage:
+  owner:
+    team: atlas
+  created_at: '2026-12-06'

@@ -102,8 +102,8 @@ describe("boot screen", () => {
 describe("palette", () => {
   it("restores a stored palette and falls back to the system preference otherwise", () => {
     const store = (v: string | null) => ({ getItem: () => v });
-    expect(loadTheme(store(JSON.stringify({ theme: "paper", mode: "light" })), false)).toEqual({
-      theme: "paper",
+    expect(loadTheme(store(JSON.stringify({ theme: "facet", mode: "light" })), false)).toEqual({
+      theme: "facet",
       mode: "light",
     });
     expect(loadTheme(store(JSON.stringify({ theme: "neon", mode: "light" })), false)).toEqual({

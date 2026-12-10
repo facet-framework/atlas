@@ -1,10 +1,10 @@
 /** A plugin's theme in the reader: offered on Settings › Appearance as
- * two cards beside FACET and Paper, put on the root and kept when chosen,
+ * a palette beside FACET, put on the root and kept when chosen,
  * drawn as FACET while its plugin is off or gone, and refused with its reason
  * on the plugins page when it uses an unknown token. Each case reads
  * the rendered reader, the root's attributes or the stored choice. */
 
-import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { taskflowModel } from "@/model/fixtures";
 import Atlas from "./Atlas";
 import {
@@ -46,8 +46,8 @@ const listing: InstalledPluginListing = {
 const OCEAN: PluginEntry = (atlas) => {
   atlas.theme.contribute("ocean", {
     label: "Ocean",
-    light: { "--t-ground": "#e6f4f1" },
-    dark: { "--t-ground": "#06222a" },
+    light: { "--t-bg-ground": "#e6f4f1" },
+    dark: { "--t-bg-ground": "#06222a" },
   });
 };
 
@@ -104,27 +104,20 @@ async function mount(path: string) {
 }
 
 describe("a plugin's theme in the appearance settings", () => {
-  it("is offered in both versions after FACET and Paper, and choosing one draws and keeps it", async () => {
+  it("is offered as a palette beside FACET, and choosing it draws and keeps it", async () => {
     adoptable();
     install(OCEAN);
+    window.localStorage.setItem(THEME_KEY, JSON.stringify({ theme: "facet", mode: "light" }));
     await mount("/settings/appearance");
 
-    const cards = screen.getByTestId("theme-palettes").querySelectorAll("[role=radio]");
-    expect([...cards].map((c) => c.getAttribute("data-testid"))).toEqual([
-      "theme-card-facet-dark",
-      "theme-card-facet-light",
-      "theme-card-paper-dark",
-      "theme-card-paper-light",
-      "theme-card-probe:ocean-dark",
-      "theme-card-probe:ocean-light",
+    const palette = screen.getByTestId("theme-palette");
+    expect([...palette.querySelectorAll("[role=radio]")].map((c) => c.textContent)).toEqual([
+      "FACET",
+      "Ocean",
     ]);
-    const light = screen.getByTestId("theme-card-probe:ocean-light");
-    expect(light).toHaveTextContent(`Ocean · ${tt("ui.screens-contents.settings-light")}`);
-    // The card's preview carries the plugin's palette value, which the adopted sheet answers.
-    expect(light.querySelector("[data-t-theme]")).toHaveAttribute("data-t-theme", "probe:ocean");
-
-    fireEvent.click(light);
-    expect(light).toHaveAttribute("aria-checked", "true");
+    const ocean = within(palette).getByRole("radio", { name: "Ocean" });
+    fireEvent.click(ocean);
+    expect(ocean).toHaveAttribute("aria-checked", "true");
     expect(root).toHaveAttribute("data-t-theme", "probe:ocean");
     expect(root).toHaveAttribute("data-t-mode", "light");
     expect(JSON.parse(window.localStorage.getItem(THEME_KEY) ?? "null")).toEqual({
@@ -141,10 +134,9 @@ describe("a plugin's theme in the appearance settings", () => {
 
     expect(root).toHaveAttribute("data-t-theme", "probe:ocean");
     expect(root).toHaveAttribute("data-t-mode", "dark");
-    expect(screen.getByTestId("theme-card-probe:ocean-dark")).toHaveAttribute(
-      "aria-checked",
-      "true",
-    );
+    expect(
+      within(screen.getByTestId("theme-palette")).getByRole("radio", { name: "Ocean" }),
+    ).toHaveAttribute("aria-checked", "true");
   });
 
   it("is drawn as FACET while its plugin is switched off, and the choice stays stored", async () => {
@@ -158,8 +150,9 @@ describe("a plugin's theme in the appearance settings", () => {
     expect(jest.mocked(fetchInstalledPlugins)).toHaveBeenCalled();
     expect(root).toHaveAttribute("data-t-theme", "facet");
     expect(root).toHaveAttribute("data-t-mode", "light");
-    expect(screen.queryByTestId("theme-card-probe:ocean-light")).not.toBeInTheDocument();
-    expect(screen.getByTestId("theme-card-facet-light")).toHaveAttribute("aria-checked", "true");
+    // With the plugin off, FACET is the only palette and no palette choice is shown.
+    expect(screen.queryByTestId("theme-palette")).not.toBeInTheDocument();
+    expect(screen.getByRole("radio", { name: "Light" })).toHaveAttribute("aria-checked", "true");
     expect(JSON.parse(window.localStorage.getItem(THEME_KEY) ?? "null").theme).toBe("probe:ocean");
   });
 
@@ -174,7 +167,7 @@ describe("a plugin's theme in the appearance settings", () => {
 
     expect(root).toHaveAttribute("data-t-theme", "facet");
     expect(root).toHaveAttribute("data-t-mode", "dark");
-    expect(screen.getByTestId("theme-card-facet-dark")).toHaveAttribute("aria-checked", "true");
+    expect(screen.getByRole("radio", { name: "Dark" })).toHaveAttribute("aria-checked", "true");
   });
 });
 

@@ -2,8 +2,12 @@ package server
 
 import (
 	"encoding/json"
+	"errors"
+	"io"
+	"io/fs"
 	"net/http"
 	"os"
+	"path/filepath"
 	"strconv"
 
 	"github.com/facet-framework/core/rag"
@@ -69,9 +73,13 @@ func (s *Server) searchIndex(w http.ResponseWriter, r *http.Request) {
 		encode(RAGResponse{Reason: err.Error()})
 		return
 	}
-	path := cfg.IndexPath(s.Registry)
+	path, err := cfg.IndexPath(s.Registry)
+	if err != nil {
+		encode(RAGResponse{Reason: err.Error()})
+		return
+	}
 
-	store, err := rag.LoadStore(path)
+	store, err := s.loadSearchStore(path)
 	switch {
 	case os.IsNotExist(err):
 		encode(RAGResponse{
@@ -86,7 +94,15 @@ func (s *Server) searchIndex(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	embedder, err := rag.Resolve(cfg.EmbeddingSettings())
+	settings := cfg.EmbeddingSettings()
+	if s.global && settings.Provider != "" && settings.Provider != "local" {
+		encode(RAGResponse{Reason: "Global workspaces use the local search index."})
+		return
+	}
+	if s.global {
+		settings.Provider = "local"
+	}
+	embedder, err := rag.Resolve(settings)
 	if err != nil {
 		encode(RAGResponse{Reason: err.Error()})
 		return
@@ -94,6 +110,13 @@ func (s *Server) searchIndex(w http.ResponseWriter, r *http.Request) {
 
 	hits, err := rag.Query(r.Context(), store, embedder, question, limit)
 	if err != nil {
+		// Core withholds the key from an endpoint the user has not trusted.
+		// The provider then refuses the query, and rebuilding the index would
+		// not help; its notice says how to trust the endpoint.
+		if notice := rag.Notice(embedder); notice != "" {
+			encode(RAGResponse{Reason: err.Error(), Hint: notice})
+			return
+		}
 		encode(RAGResponse{Reason: err.Error(), Hint: ragRebuildHint, HintCode: "rag.rebuild-index"})
 		return
 	}
@@ -121,4 +144,32 @@ func (s *Server) searchIndex(w http.ResponseWriter, r *http.Request) {
 		})
 	}
 	encode(body)
+}
+
+func (s *Server) loadSearchStore(path string) (*rag.Store, error) {
+	if !s.global {
+		return rag.LoadStore(path)
+	}
+	root := s.globalRoots[s.Registry.Root]
+	rel, err := filepath.Rel(s.Registry.Root, path)
+	if root == nil || err != nil || !filepath.IsLocal(rel) {
+		return nil, fs.ErrPermission
+	}
+	f, err := openGlobalFile(root, rel)
+	if err != nil {
+		return nil, err
+	}
+	defer f.Close()
+	const maxIndexBytes = 16 << 20
+	if info, err := f.Stat(); err != nil || !info.Mode().IsRegular() {
+		return nil, fs.ErrInvalid
+	} else if info.Size() > maxIndexBytes {
+		return nil, errors.New(workspaceLimitMessage)
+	}
+	store := new(rag.Store)
+	loader, ok := any(store).(interface{ LoadFrom(io.Reader, string) error })
+	if !ok {
+		return nil, errors.New("global search requires an Atlas build with scoped Core reads")
+	}
+	return store, loader.LoadFrom(io.LimitReader(f, maxIndexBytes+1), path)
 }

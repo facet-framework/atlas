@@ -5,6 +5,16 @@
 
 import { ENGLISH_TEXT, type FacetText } from "../component-text/text";
 import { parseGlossary } from "./glossary";
+import {
+  extensionConfigFor,
+  extensionPath,
+  extensionProblems,
+  mergeRecordExtension,
+  readExtensionConfig,
+  type ExtensionConfig,
+  type ExtensionProduct,
+  type RecordExtensionFile,
+} from "./record-extensions";
 import { buildModel } from "./model";
 import { parseTaxonomy } from "./taxonomy";
 import type { AtlasModel, Calibration, CorpusError, RawRecord, RepoScan } from "./types";
@@ -16,8 +26,17 @@ export type CorpusSource = {
   facetrc: string;
   /** Contents of the record index (`facet-index.yaml`). */
   index: string;
-  /** Path → YAML text. */
+  /** Path → YAML text of the main records. */
   records: Record<string, string>;
+  /**
+   * Main record path (as in `records`) → extension suffix → verbatim YAML of
+   * `<id>.<suffix>.yaml`. Missing when no record has extensions.
+   */
+  recordExtensions?: Record<string, Record<string, string>>;
+  /** Files in the records directory that are neither records nor declared extensions. */
+  recordExtensionErrors?: { path: string; message: string }[];
+  /** A combined workspace: its products, each with its own `extensions` configuration. */
+  workspace?: { products?: ExtensionProduct[] };
   /** Host material from the repo scan. */
   scan?: RepoScan;
   /**
@@ -83,7 +102,17 @@ export function loadCorpus(source: CorpusSource): AtlasModel {
   const paths = Array.isArray(indexDoc.records) ? indexDoc.records.map(String) : [];
 
   const raws: RawRecord[] = [];
-  const corpusErrors: CorpusError[] = [];
+  const corpusErrors: CorpusError[] = (source.recordExtensionErrors ?? []).map((e) => ({
+    path: e.path,
+    message: e.message,
+  }));
+  const products = source.workspace?.products;
+  // A malformed `extensions` entry is reported on .facetrc.yaml once; the host
+  // may already have reported it.
+  if (!products && !corpusErrors.some((e) => e.path === ".facetrc.yaml"))
+    readExtensionConfig(rc, source.scan?.registry).problems.forEach((message) =>
+      corpusErrors.push({ path: ".facetrc.yaml", message }),
+    );
   paths.forEach((path) => {
     const raw = source.records[path];
     if (!raw) {
@@ -100,7 +129,16 @@ export function loadCorpus(source: CorpusSource): AtlasModel {
       return;
     }
     try {
-      raws.push({ path, raw, doc: asRecord(parseYaml(raw)) });
+      const doc = asRecord(parseYaml(raw));
+      const config = extensionConfigFor(path, rc, source.scan?.registry, products);
+      const extensions = readExtensions(
+        path,
+        source.recordExtensions?.[path],
+        config,
+        doc,
+        corpusErrors,
+      );
+      raws.push({ path, raw, doc, extensions });
     } catch (error) {
       // A `YamlError` is a broken record — the case this skip is meant for.
       // Anything else (a programming error in the parser itself, a stack
@@ -128,6 +166,57 @@ export function loadCorpus(source: CorpusSource): AtlasModel {
     normaliseCalibration(source.calibration),
     parseGlossary(source.glossary),
   );
+}
+
+/**
+ * Parses a record's extension files and merges them into its document, in
+ * suffix order. A broken extension is reported under its own path and left
+ * out; the main record still loads.
+ */
+function readExtensions(
+  path: string,
+  bySuffix: Record<string, string> | undefined,
+  config: ExtensionConfig,
+  doc: Record<string, YamlValue>,
+  corpusErrors: CorpusError[],
+): RecordExtensionFile[] {
+  if (!bySuffix) return [];
+  const files: RecordExtensionFile[] = [];
+  // Checks compare against the main record as its own file holds it.
+  const main = JSON.parse(JSON.stringify(doc)) as Record<string, YamlValue>;
+  Object.keys(bySuffix)
+    .sort()
+    .forEach((suffix) => {
+      const raw = bySuffix[suffix];
+      if (typeof raw !== "string") return;
+      const file = extensionPath(path, suffix);
+      if (!(suffix in config)) {
+        corpusErrors.push({
+          path: file,
+          message: `not a record: the extension suffix "${suffix}" is not declared under extensions in .facetrc.yaml`,
+        });
+        return;
+      }
+      try {
+        const extension = asRecord(parseYaml(raw));
+        extensionProblems(main, extension, suffix, config[suffix]).forEach((message) =>
+          corpusErrors.push({ path: file, message }),
+        );
+        mergeRecordExtension(doc, extension, config[suffix]);
+        files.push({ suffix, path: file, raw });
+      } catch (error) {
+        if (!(error instanceof YamlError)) throw error;
+        const message = error.message.replace(/ \(line \d+\)$/, "");
+        corpusErrors.push({
+          path: file,
+          message,
+          line: error.line,
+          key: error.key,
+          params: error.params,
+        });
+      }
+    });
+  return files;
 }
 
 /**

@@ -1,0 +1,3 @@
+// Public identity key for stable unpacked Chromium OAuth redirects. No private key is distributed.
+export const CHROMIUM_PUBLIC_KEY =
+  "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAqmHMo8C+eqTPfuiH2CSWz7+5XJw4VycXMMeDWwSA+qLOBCBnX2oht4Dd2a8/eXXiMoW5C7I3U5CvEpJ8Sia+nUVbbV2n5hmzWnk+jJPpwTBB7edo6Do/SVJSiQvdpwJOlp9vKya4/+HVooKqeBfaIy+ZAJRmV2X5S36+WTrfnfdJqD1W6RN49T25f9tcZBgSoYJM9KQYDTP8dHlYXiDlEJBxyacVjjwTBMJv2mZE/M5UtsrQFV5sI8U9Df1l4r2RL9ivy3Rk67v69MOhrmK5X5qQioFK5EXVy3k3YeY2PDDqYnMXk6CRn90ejDAAT7LpyU8NedBqXEaNCxvOjNRnzQIDAQAB";

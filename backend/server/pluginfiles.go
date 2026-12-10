@@ -227,8 +227,7 @@ func hashFile(name string) (string, error) {
 func readPluginSource(base, id string) (pluginSourceFile, error) {
 	var source pluginSourceFile
 
-	sourcePath, _ := facet.SourceInfoPath(filepath.Join(base, id), ".source.json")
-	raw, err := os.ReadFile(sourcePath)
+	raw, err := facet.ReadPluginState(base, id, facet.PluginSourceFile)
 	if err != nil {
 		return source, err
 	}

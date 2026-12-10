@@ -24,6 +24,8 @@ export type DomainPageProps = {
   features: FeatureView[];
   links: { incoming: DomainLinkView[]; outgoing: DomainLinkView[] };
   drift: DriftView[];
+  /** `false`: no drift comparison was made; the figure is not measured, not zero. */
+  driftMeasured?: boolean;
   adrs: AdrView[];
   /** `null` = history not read; `[]` = read, no commits. */
   recent: CommitView[] | null;
@@ -75,7 +77,7 @@ export function DomainPage(p: DomainPageProps) {
             siblings: p.domains.map((s) => ({
               key: s.id,
               label: s.title,
-              sub: s.id,
+              sub: <span className="t-mono">{s.id}</span>,
               icon: "buildings",
               current: s.id === d.id,
               onSelect: () => p.onOpenDomain?.(s.id),
@@ -124,8 +126,8 @@ export function DomainPage(p: DomainPageProps) {
           />
           <Metric value={anchors} label={t("ui.screens-frame.domainpage-anchors")} />
           <Metric
-            value={p.drift.length}
-            tone={p.drift.length ? "warn" : "ok"}
+            value={p.driftMeasured === false ? null : p.drift.length}
+            tone={p.driftMeasured === false ? undefined : p.drift.length ? "warn" : "ok"}
             label={t("ui.screens-frame.domainpage-files-drift")}
           />
           <Metric
@@ -181,7 +183,7 @@ export function DomainPage(p: DomainPageProps) {
                     <span className="t-row t-row--between" style={{ alignItems: "flex-start" }}>
                       <span className="t-stack" style={{ gap: 2, minWidth: 0 }}>
                         <span className="t-h3">{c.title}</span>
-                        <span className="t-meta">{c.id}</span>
+                        <span className="t-meta t-mono">{c.id}</span>
                       </span>
                       <Ring value={pct(cp, cs)} size={48} label={c.title} />
                     </span>
@@ -190,6 +192,7 @@ export function DomainPage(p: DomainPageProps) {
                       <>
                         <Mosaic
                           cells={cf.map((f) => f.proven === f.scenarios && f.scenarios > 0)}
+                          checks={cf.map((f) => !!f.ownerConfirmed)}
                           label={t("ui.screens-frame.domainpage-title-every-promise-test-named", {
                             title: c.title,
                           })}
@@ -249,7 +252,7 @@ export function DomainPage(p: DomainPageProps) {
           >
             <div className="t-a-panel-head">
               <span className="t-h3">{t("ui.screens-frame.domainpage-drift")}</span>
-              <span className="t-meta">{nf(p.drift.length)}</span>
+              <span className="t-meta">{p.driftMeasured === false ? "—" : nf(p.drift.length)}</span>
             </div>
             {p.drift.length ? (
               p.drift.slice(0, 8).map((x) => (
@@ -268,6 +271,10 @@ export function DomainPage(p: DomainPageProps) {
                   <span className="t-meta">{x.changedAt.slice(5)}</span>
                 </div>
               ))
+            ) : p.driftMeasured === false ? (
+              <p className="t-meta" data-testid="drift-unmeasured">
+                {t("ui.screens-frame.domainpage-drift-not-measured")}
+              </p>
             ) : (
               <p className="t-a-calm" data-testid="no-drift">
                 <Icon name="check" size={16} className="t-ok" />{" "}
@@ -415,7 +422,7 @@ function DependencyFlow({
               onClick={() => onOpenDomain?.(l.domain)}
             >
               <Badge plain>{l.title}</Badge>
-              <span className="t-meta t-ellipsis">{l.examples[0]}</span>
+              <span className="t-meta t-mono t-ellipsis">{l.examples[0]}</span>
               <Meter
                 value={l.count / max}
                 thin
@@ -439,7 +446,7 @@ function DependencyFlow({
               onClick={() => onOpenDomain?.(l.domain)}
             >
               <Badge plain>{l.title}</Badge>
-              <span className="t-meta t-ellipsis">{l.examples[0]}</span>
+              <span className="t-meta t-mono t-ellipsis">{l.examples[0]}</span>
               <Meter
                 value={l.count / max}
                 thin

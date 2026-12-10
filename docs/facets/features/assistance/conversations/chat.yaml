@@ -15,6 +15,11 @@ contract:
         Given the Companion composer is open at desktop width
         When the reader presses Enter after typing a question
         Then the composer sends the question
+    - id: answer-duration
+      statement: |
+        Given the reader has asked a question
+        When the answer runs, finishes or is stopped
+        Then the turn shows how long it has taken in hours, minutes and seconds, such as "1m 20s"
 lineage:
   owner:
     team: atlas
@@ -25,5 +30,12 @@ verification:
         for a new line
       proves:
         - send-with-enter
+    - id: frontend/src/reader/chat-reading.spec.tsx::counts up in the live bar while the answer runs
+        and keeps the total under the finished answer
+      proves:
+        - answer-duration
+    - id: frontend/src/reader/chat-reading.spec.tsx::says after how long a stopped answer was stopped
+      proves:
+        - answer-duration
 
 

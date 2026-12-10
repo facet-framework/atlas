@@ -1,3 +1,11 @@
+import {
+  destinationsFor,
+  recordsWorkspaceFollowup,
+  workspaceDestinations,
+  type NavigationTarget,
+} from "./navigation";
+import { workspaceID, type WorkspaceRecordsView } from "@/workspace-address";
+import { switchWorkspace, useWorkspaceControls } from "./global-workspaces";
 /** Ask Atlas: companion conversations, drawn as a pill, dock or full screen. */
 
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -18,6 +26,7 @@ import {
   highestId,
   restoreConversations,
   afterRun,
+  endTurn,
   newConversation,
   NEW_CONVERSATION,
   type Conversation,
@@ -40,6 +49,12 @@ const ABORTED = "aborted";
 
 /** Store ------------------------------------------------------------------------------ */
 
+const workspaceChatPrefix = `${STORAGE_KEY}:workspace:`;
+
+function chatStorageKey(id = workspaceID()) {
+  return id ? `${workspaceChatPrefix}${id}` : STORAGE_KEY;
+}
+
 function storage(): Storage | null {
   try {
     return window.localStorage;
@@ -49,9 +64,12 @@ function storage(): Storage | null {
 }
 
 /** Restore conversations and clear activity interrupted by a reload. */
-export function readSessions(store: Pick<Storage, "getItem"> | null = storage()): Conversation[] {
+export function readSessions(
+  store: Pick<Storage, "getItem"> | null = storage(),
+  scope = workspaceID(),
+): Conversation[] {
   try {
-    const raw = JSON.parse(store?.getItem(STORAGE_KEY) || "{}");
+    const raw = JSON.parse(store?.getItem(chatStorageKey(scope)) || "{}");
     const list = raw.conversations === undefined ? [] : restoreConversations(raw.conversations);
     return list.length ? list : [newConversation(1)];
   } catch {
@@ -65,13 +83,34 @@ export function readSessions(store: Pick<Storage, "getItem"> | null = storage())
 export function forgetSessions(
   store: Pick<Storage, "getItem" | "setItem"> | null = storage(),
 ): boolean {
+  return forgetStoredSessions(chatStorageKey(), store);
+}
+
+export function forgetAllSessions(store = storage()): boolean {
   if (!store) return false;
   try {
-    const raw: unknown = JSON.parse(store.getItem(STORAGE_KEY) || "{}");
+    const keys = [STORAGE_KEY];
+    for (let i = 0; i < store.length; i++) {
+      const key = store.key(i);
+      if (key?.startsWith(workspaceChatPrefix)) keys.push(key);
+    }
+    return keys.map((key) => forgetStoredSessions(key, store)).every(Boolean);
+  } catch {
+    return false;
+  }
+}
+
+function forgetStoredSessions(
+  key: string,
+  store: Pick<Storage, "getItem" | "setItem"> | null,
+): boolean {
+  if (!store) return false;
+  try {
+    const raw: unknown = JSON.parse(store.getItem(key) || "{}");
     if (!raw || typeof raw !== "object" || Array.isArray(raw)) return false;
     const { conversations: _gone, ...rest } = raw as Record<string, unknown>;
     void _gone;
-    store.setItem(STORAGE_KEY, JSON.stringify(rest));
+    store.setItem(key, JSON.stringify(rest));
     return true;
   } catch {
     return false;
@@ -82,15 +121,34 @@ export function forgetSessions(
 export function writeSessions(
   sessions: Conversation[],
   store: Pick<Storage, "getItem" | "setItem"> | null = storage(),
+  scope = workspaceID(),
 ): boolean {
   if (!store) return false;
   try {
-    const raw = JSON.parse(store.getItem(STORAGE_KEY) || "{}") as Record<string, unknown>;
-    store.setItem(STORAGE_KEY, JSON.stringify({ ...raw, conversations: forStorage(sessions) }));
+    const raw = JSON.parse(store.getItem(chatStorageKey(scope)) || "{}") as Record<string, unknown>;
+    store.setItem(
+      chatStorageKey(scope),
+      JSON.stringify({ ...raw, conversations: forStorage(sessions) }),
+    );
     return true;
   } catch {
     return false;
   }
+}
+
+/** The current time, renewed every second while `ticking`, so a running
+ * answer's duration counts up in the live bar. */
+
+export function useNow(ticking: boolean): number {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    // Until the first tick, `now` may still be from before the question; the
+    // duration is clamped at zero, so the live bar starts at "0s".
+    if (!ticking) return;
+    const timer = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(timer);
+  }, [ticking]);
+  return now;
 }
 
 /** View model ------------------------------------------------------------------------- */
@@ -119,8 +177,25 @@ export function readOf(t: ConversationTurn): plugins.ChatAnswerVM["read"] {
   };
 }
 
-export function turnVM(sessionId: number, t: ConversationTurn, i: number): plugins.ChatTurnVM {
+/** Whole seconds the answer took, or has taken so far while it runs. Absent for
+ * a turn without a measured start, such as one cut off by a reload. */
+
+export function secondsOf(t: ConversationTurn, now = Date.now()): number | undefined {
+  if (t.ms !== undefined) return Math.floor(t.ms / 1000);
+  if (t.running && t.startedAt !== undefined) {
+    return Math.floor(Math.max(0, now - t.startedAt) / 1000);
+  }
+  return undefined;
+}
+
+export function turnVM(
+  sessionId: number,
+  t: ConversationTurn,
+  i: number,
+  now = Date.now(),
+): plugins.ChatTurnVM {
   const state = answerState(t);
+  const seconds = secondsOf(t, now);
   return {
     id: `${sessionId}-${i}`,
     question: t.q,
@@ -137,6 +212,7 @@ export function turnVM(sessionId: number, t: ConversationTurn, i: number): plugi
       sources: t.cites.map((c) => ({ kind: "record", ref: c.fid, title: c.label })),
       error: state === "failed" ? t.note : undefined,
       read: readOf(t),
+      ...(seconds !== undefined ? { seconds } : {}),
     },
   };
 }
@@ -254,6 +330,8 @@ export type ChatMode = string;
 export const ASK_MODE = ASK_MODE_ID;
 
 export type ChatOptions = {
+  workspaceScope?: string | null;
+  recordsView?: WorkspaceRecordsView;
   derived: DerivedModel;
   agent: AgentState | null;
   /** Tests pass a fake stream; the reader uses `EventSource`. */
@@ -272,6 +350,7 @@ export type ChatOptions = {
    * question sent to the agent; the reader's own words stay as they were typed. */
 
   modes?: readonly RegisteredMode[];
+  navigation?: { targets: readonly NavigationTarget[]; go: (target: NavigationTarget) => void };
 };
 
 /** The conversations and the running answers. An answer that finishes in a
@@ -292,19 +371,44 @@ export function useChat({
   screen,
   postScreen,
   modes = [],
+  navigation,
+  workspaceScope,
+  recordsView,
 }: ChatOptions) {
   // With "keep chat sessions" off, a page starts with a fresh conversation and stores none.
-  const [sessions, setSessionsState] = useState<Conversation[]>(() =>
-    readPreferences().keepChat ? readSessions() : [newConversation(1)],
-  );
-  const [currentId, setCurrentId] = useState<number>(() => sessions[sessions.length - 1].id);
+  const scope = workspaceScope === undefined ? workspaceID() : workspaceScope;
+  const initialSessions = (id: string | null) =>
+    readPreferences().keepChat ? readSessions(storage(), id) : [newConversation(1)];
+  const [sessionState, setSessionsState] = useState(() => ({
+    scope,
+    sessions: initialSessions(scope),
+  }));
+  const sessions = sessionState.sessions;
+  const [currentId, setCurrentId] = useState(() => sessions[sessions.length - 1].id);
+  if (sessionState.scope !== scope) {
+    const next = initialSessions(scope);
+    setSessionsState({ scope, sessions: next });
+    setCurrentId(next[next.length - 1].id);
+  }
   const [size, setSize] = useState<ChatSize>("pill");
   const [draft, setDraft] = useState("");
-  const [mode, setMode] = useState<ChatMode>(ASK_MODE);
-  // A mode whose plugin is unavailable is the plain question again.
+  const [chosenMode, setMode] = useState<ChatMode>(ASK_MODE);
+  const canNavigate = agent?.navigation === true && !!navigation && !!postScreen;
+  const navigationModel = agent?.navigationModel?.id ? agent.navigationModel : null;
+  const navigationId = navigationModel?.id ?? null;
+  const hasLuna = canNavigate && agent?.lunaNavigation === true && navigationModel !== null;
+  const claudeReady = agent?.auth.available === true && agent.auth.loggedIn;
+  const useLunaOnly = hasLuna && !claudeReady;
+  const mode = useLunaOnly ? ASK_MODE : chosenMode;
   const pluginMode = modes.find((m) => m.id === mode) ?? null;
-  // The reader's model; null leaves the host's configured one in charge.
   const [model, setModel] = useState<string | null>(null);
+  const selectedModel =
+    useLunaOnly && navigationId
+      ? navigationId
+      : model !== null && model === navigationId && !hasLuna
+        ? (agent?.model ?? "")
+        : (model ?? agent?.model ?? "");
+  const luna = selectedModel === navigationId && !pluginMode;
   const contextKey = context.join("\n");
   const stops = useRef(new Map<number, () => void>());
   // Whether the last write held the conversations. A refused one drops them
@@ -312,16 +416,20 @@ export function useChat({
   const stored = useRef(true);
   const [storeFailed, setStoreFailed] = useState(false);
 
-  const setSessions = useCallback((fn: (prev: Conversation[]) => Conversation[]) => {
-    setSessionsState((prev) => {
-      const next = fn(prev);
-      if (readPreferences().keepChat) {
-        stored.current = writeSessions(next);
-        if (!stored.current) forgetSessions();
-      } else stored.current = true;
-      return next;
-    });
-  }, []);
+  const setSessions = useCallback(
+    (fn: (prev: Conversation[]) => Conversation[]) => {
+      setSessionsState((previous) => {
+        if (previous.scope !== scope) return previous;
+        const next = fn(previous.sessions);
+        if (readPreferences().keepChat) {
+          stored.current = writeSessions(next, storage(), scope);
+          if (!stored.current) forgetStoredSessions(chatStorageKey(scope), storage());
+        } else stored.current = true;
+        return { scope, sessions: next };
+      });
+    },
+    [scope],
+  );
 
   useEffect(() => {
     setStoreFailed(!stored.current);
@@ -346,7 +454,7 @@ export function useChat({
       for (const close of running.values()) close();
       running.clear();
     };
-  }, []);
+  }, [scope]);
 
   const patchLast = useCallback(
     (id: number, fn: (t: ConversationTurn) => ConversationTurn) =>
@@ -367,15 +475,29 @@ export function useChat({
       close();
       stops.current.delete(id);
       setSessions((prev) => prev.map((s) => (s.id === id ? { ...s, busy: false } : s)));
-      patchLast(id, (t) => (t.running ? { ...t, running: false, note: ABORTED } : t));
+      patchLast(id, (t) => (t.running ? { ...endTurn(t), running: false, note: ABORTED } : t));
     },
     [currentId, patchLast, setSessions],
   );
 
+  const workspace = useWorkspaceControls();
   const ask = useCallback(
     (question: string) => {
       const q = question.trim();
       if (!q) return;
+      if (recordsView && workspace && mode === ASK_MODE) {
+        const picked = recordsWorkspaceFollowup(q, workspace.catalogue.workspaces);
+        if (picked && picked !== scope) {
+          stop(currentId);
+          setDraft("");
+          switchWorkspace(picked, "/records", recordsView);
+          return;
+        }
+      }
+      if (workspace?.command(q)) {
+        setDraft("");
+        return;
+      }
       const session = sessions.find((s) => s.id === currentId) ?? sessions[0];
       const id = session.id;
       stop(id);
@@ -389,7 +511,15 @@ export function useChat({
                 busy: true,
                 turns: [
                   ...s.turns,
-                  { q, steps: [], answer: "", cites: [], running: true, note: READING },
+                  {
+                    q,
+                    steps: [],
+                    answer: "",
+                    cites: [],
+                    running: true,
+                    note: READING,
+                    startedAt: Date.now(),
+                  },
                 ],
               }
             : s,
@@ -398,6 +528,16 @@ export function useChat({
       setDraft("");
       // The sign-in step's codes are read off the event the library is about
       // to handle, as defined in hostText.ts.
+      const destinations =
+        canNavigate && !pluginMode && navigation
+          ? destinationsFor(
+              [
+                ...navigation.targets,
+                ...workspaceDestinations(navigation.targets, workspace?.catalogue.workspaces ?? []),
+              ],
+              q,
+            )
+          : [];
       let signInCodes: () => SignInCodes = () => ({});
       let readLines: () => string = () => "";
       const openCoded = (url: string): AgentStream => {
@@ -431,7 +571,7 @@ export function useChat({
               const said = hostText(codes.textCode, reason);
               const note = hostText(codes.hintCode, hint);
               patchLast(id, (t) => ({
-                ...t,
+                ...endTurn(t),
                 running: false,
                 note: note || said,
                 answer: t.answer || said,
@@ -440,9 +580,23 @@ export function useChat({
             onError: (error) => {
               stops.current.delete(id);
               setSessions((prev) => prev.map((s) => (s.id === id ? { ...s, busy: false } : s)));
-              patchLast(id, (t) => ({ ...t, running: false, note: error.message }));
+              patchLast(id, (t) => ({ ...endTurn(t), running: false, note: error.message }));
             },
-            onDone: (agentSession) => {
+            onWorkspace: switchWorkspace,
+            onDone: (agentSession, _cost, destination) => {
+              if (destination && seen.current === id) {
+                const target = destinations.find((item) => item.id === destination);
+                if (target) {
+                  if (target.workspace && target.workspace !== workspaceID()) {
+                    if (target.records)
+                      switchWorkspace(target.workspace, target.path, target.records);
+                    else switchWorkspace(target.workspace, target.path);
+                  } else {
+                    navigation?.go(target);
+                    setSize("dock");
+                  }
+                }
+              }
               stops.current.delete(id);
               setSessions((prev) =>
                 prev.map((s) =>
@@ -458,19 +612,21 @@ export function useChat({
                 ),
               );
               patchLast(id, (t) => ({
-                ...t,
+                ...endTurn(t),
                 running: false,
                 finished: true,
                 cites: citesFor(derived, t.steps),
-                nothingWritten: nothingWrittenBy(agent),
+                nothingWritten: !luna && nothingWrittenBy(agent),
                 note: "",
               }));
             },
           },
           {
             open: (url) => openCoded(withScreen(url)),
-            session: session.agent,
-            model: (model ?? agent?.model) || null,
+            workspace: scope ?? undefined,
+            session: luna ? null : session.agent,
+            model:
+              (pluginMode && selectedModel === navigationId ? agent?.model : selectedModel) || null,
             context: contextKey ? contextKey.split("\n") : [],
             mode: null,
           },
@@ -489,8 +645,19 @@ export function useChat({
         stopped = true;
         closeStream();
       });
-      const shot = postScreen ? (screen?.() ?? null) : null;
-      if (shot?.markdown && postScreen) {
+      const page = postScreen ? (screen?.() ?? null) : null;
+      const shot = destinations.length
+        ? {
+            page: page?.page ?? "",
+            markdown: page?.markdown ?? "",
+            destinations: destinations.map(({ id, label, description }) => ({
+              id,
+              label,
+              description,
+            })),
+          }
+        : page;
+      if (postScreen && shot && (shot.markdown || shot.destinations?.length)) {
         void postScreen(shot).then(start, () => start(null));
       } else {
         start(null);
@@ -499,9 +666,17 @@ export function useChat({
     [
       agent,
       contextKey,
+      workspace,
       currentId,
       pluginMode,
-      model,
+      canNavigate,
+      luna,
+      navigation,
+      navigationId,
+      selectedModel,
+      scope,
+      recordsView,
+      mode,
       open,
       patchLast,
       postScreen,
@@ -559,8 +734,13 @@ export function useChat({
     draft,
     setDraft,
     mode,
+    canNavigate,
+    hasLuna,
+    luna,
+    useLunaOnly,
+    navigationModel,
     setMode,
-    model,
+    model: selectedModel,
     setModel,
     togglePin,
     ask,
@@ -606,7 +786,7 @@ const CONTENT_KINDS: Record<string, { page: string; label: string }> = {
   operations: { page: "operations", label: "ui.reader.chat-operations" },
   provenance: { page: "provenance", label: "ui.reader.chat-origin" },
   taxonomy: { page: "taxonomy", label: "ui.reader.chat-taxonomy" },
-  calibration: { page: "calibration", label: "ui.reader.chat-calibration" },
+  calibration: { page: "calibration", label: "ui.reader.chat-registry-comparison" },
   tests: { page: "tests", label: "ui.reader.chat-tests" },
   deviations: { page: "deviations", label: "ui.reader.chat-deviations" },
   drift: { page: "drift", label: "ui.reader.chat-drift" },
@@ -928,6 +1108,7 @@ export function ChatSurface({
   const copy = useCopy();
   const { current } = chat;
   const running = current.busy;
+  const now = useNow(running);
   const othersUnread = chat.sessions.some((s) => s.id !== current.id && s.unread === true);
 
   // Esc closes the model menu, a session's menu and the session sheet; a click
@@ -991,21 +1172,32 @@ export function ChatSurface({
     entry?.run();
   };
 
-  const signedIn = agent ? agent.auth.loggedIn : undefined;
-  const hostError = hostErrorOf(agent);
+  const signedIn = chat.luna ? undefined : agent?.auth.loggedIn;
+  const hostError = chat.luna ? null : hostErrorOf(agent);
+  const models = [
+    ...(chat.useLunaOnly ? [] : (agent?.models ?? [])),
+    ...(chat.hasLuna && chat.navigationModel && chat.mode === ASK_MODE
+      ? [{ id: chat.navigationModel.id, label: chat.navigationModel.label }]
+      : []),
+  ];
   const common = {
     title: sessionName(current.name, t),
     continuation: continuationOf(current),
-    turns: current.turns.map((t, i) => turnVM(current.id, t, i)),
+    turns: current.turns.map((t, i) => turnVM(current.id, t, i, now)),
     composer: {
       value: chat.draft,
       mode: contributed.modes.some((m) => m.id === chat.mode) ? chat.mode : ASK_MODE,
       modes: [
         { key: ASK_MODE, label: tt("ui.reader.chat-ask-name"), icon: "chat" as const },
-        ...contributed.modes.map((m) => ({ key: m.id, label: m.label, icon: "edit" as const })),
+        ...(chat.useLunaOnly
+          ? []
+          : contributed.modes.map((m) => ({ key: m.id, label: m.label, icon: "edit" as const }))),
       ],
-      model: modelLabel(agent, chat.model),
-      models: agent?.models.map(modelName),
+      model:
+        chat.mode === ASK_MODE && chat.navigationModel && chat.model === chat.navigationModel.id
+          ? chat.navigationModel.label
+          : modelLabel(agent, chat.model === chat.navigationModel?.id ? null : chat.model),
+      models: models.map(modelName),
       modelsOpen,
       context,
       running,
@@ -1027,9 +1219,9 @@ export function ChatSurface({
       },
       onStop: () => chat.stop(),
       onMode: (m: string) => chat.setMode(m),
-      onModel: () => setModelsOpen((o) => !o),
+      onModel: (open?: boolean) => setModelsOpen((o) => open ?? !o),
       onPickModel: (i: number) => {
-        const picked = agent?.models[i];
+        const picked = models[i];
         if (picked) chat.setModel(picked.id);
         setModelsOpen(false);
       },
@@ -1038,7 +1230,9 @@ export function ChatSurface({
       onSlashActive: setSlashActive,
       onSlashClose: () => setSlashClosedAt(chat.draft),
     },
-    suggestions: suggestionsFor(t, starters),
+    suggestions: chat.canNavigate
+      ? [t("ui.reader.chat-show-me-records-missing-tests"), ...suggestionsFor(t, starters)]
+      : suggestionsFor(t, starters),
     roleName,
     signedIn,
     hostError,

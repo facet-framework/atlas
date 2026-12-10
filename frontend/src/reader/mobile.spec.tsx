@@ -50,7 +50,7 @@ describe("Atlas on a phone", () => {
     expect(container.querySelector("[data-layout]")).toHaveAttribute("data-layout", "mobile");
     expect(within(tabbar()).getAllByRole("button")).toHaveLength(5);
     expect(screen.queryByRole("button", { name: tt("shell.top.settings") })).toBeNull();
-    expect(screen.getByRole("button", { name: tt("shell.top.goTo") })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: tt("shell.top.command") })).toBeInTheDocument();
   });
 
   it("shows one Ask action in the tab bar and no floating Ask pill", () => {
@@ -107,10 +107,9 @@ describe("Atlas on a phone", () => {
     const before = app.dataset.tMode;
     await userEvent.click(screen.getByRole("button", { name: "Menu" }));
     const sheet = more();
-    // A text button that names the other scheme.
-    const other = before === "light" ? tt("shell.theme.dark") : tt("shell.theme.light");
-    const scheme = within(sheet).getByRole("button", { name: other });
-    expect(scheme).toHaveTextContent(other);
+    // The mode switch with its name beside it.
+    const scheme = within(sheet).getByRole("switch", { name: "Dark mode" });
+    expect(scheme).toHaveTextContent("Dark mode");
     await userEvent.click(scheme);
     expect(app.dataset.tMode).not.toBe(before);
 
@@ -121,7 +120,10 @@ describe("Atlas on a phone", () => {
     expect(screen.getByTestId("overview")).toHaveAttribute("data-role", "author");
 
     await userEvent.click(within(tabbar()).getByRole("button", { name: tt("shell.tab.more") }));
-    await userEvent.click(within(more()).getByRole("button", { name: tt("shell.top.settings") }));
+    // The button adds "a settings page is new" to its name while a plugin page waits.
+    await userEvent.click(
+      within(more()).getByRole("button", { name: new RegExp(`^${tt("shell.top.settings")}`) }),
+    );
     expect(where()).toBe("/settings");
   });
 
@@ -156,7 +158,7 @@ describe("Atlas on a phone", () => {
 
   it("opens the palette from the compact top bar and jumps to a record", async () => {
     mount("/");
-    await userEvent.click(screen.getByRole("button", { name: tt("shell.top.goTo") }));
+    await userEvent.click(screen.getByRole("button", { name: tt("shell.top.command") }));
     await userEvent.type(screen.getByRole("combobox"), "quick-add");
     await userEvent.keyboard("{Enter}");
     expect(where()).toBe("/record/tasks/create/quick-add");

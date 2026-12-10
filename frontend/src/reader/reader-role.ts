@@ -1,6 +1,6 @@
 /** The role the reader reads under, kept per browser. */
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useState } from "react";
 
 export const ROLE_STORAGE_KEY = "facet.atlas.role";
 export const DEFAULT_ROLE = "dev";
@@ -37,23 +37,6 @@ export function useReaderRole(): [string, (role: string) => void] {
     }
   }, []);
   return [role, set];
-}
-
-/** Closes the open role menu on a press outside it. A press inside the menu
- * or on the button that opened it (`aria-expanded="true"`) is left alone:
- * the button keeps its own toggle. */
-
-export function useCloseOnOutsidePress(open: boolean, close: () => void): void {
-  useEffect(() => {
-    if (!open) return;
-    const onPress = (e: PointerEvent) => {
-      const at = e.target instanceof Element ? e.target : null;
-      if (at?.closest('[role="menu"], [aria-expanded="true"]')) return;
-      close();
-    };
-    document.addEventListener("pointerdown", onPress);
-    return () => document.removeEventListener("pointerdown", onPress);
-  }, [open, close]);
 }
 
 /** The chosen role when somebody offers it, otherwise the default. */

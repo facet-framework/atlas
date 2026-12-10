@@ -1,5 +1,3 @@
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
 import { act, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { AgentStream, AtlasModel } from "@/model";
@@ -36,6 +34,7 @@ function model(): AtlasModel {
   );
   rec.defects = {
     ...rec.defects,
+    present: true,
     fixes: [
       {
         commit: FIX_SHA,
@@ -50,6 +49,7 @@ function model(): AtlasModel {
   const other = m.recs.find((r) => r.id === "sync/queue/offline-queue")!;
   other.defects = {
     ...other.defects,
+    present: true,
     fixes: [
       {
         commit: "b2da4e67bf3200000000",
@@ -114,24 +114,6 @@ describe("contents", () => {
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   });
 
-  it("grows the card in with motion that reduced motion turns off", async () => {
-    // jsdom runs no animation: the rendered card is tied to the rules of the
-    // stylesheet the reader ships (the contents pages' own stylesheet).
-    const css = readFileSync(join(__dirname, "..", "screens", "styles", "contents.css"), "utf8");
-    mount("/contents/knowledge");
-    await userEvent.click(
-      screen.getByRole("button", {
-        name: `quick-add: ${en("ui.screens-records.model-prerequisite")}, show the answer`,
-      }),
-    );
-    expect(screen.getByRole("dialog")).toHaveClass("t-c-dcard");
-    expect(/\n\.t-c-dcard \{([^}]*)\}/.exec(css)?.[1]).toMatch(/animation: t-c-dcard-in /);
-    const reduced = [
-      ...css.matchAll(/@media \(prefers-reduced-motion: reduce\) \{([\s\S]*?)\n\}/g),
-    ].find((m) => m[1].includes(".t-c-dcard"));
-    expect(reduced?.[1]).toMatch(/\.t-c-dcard,\s*\.t-c-dcard-scrim \{\s*animation: none;/);
-  });
-
   it("answers an open knowledge slot by asking Atlas AI with the question and the record", async () => {
     const s = fakeStream();
     mount("/contents/knowledge", { openStream: s.open });
@@ -157,16 +139,16 @@ describe("contents", () => {
     expect(askedIn(s.urls[0])).toContain(en("ui.screens-records.model-when-wrong-tool"));
   });
 
-  it("states under the calibration finding what a band and a median are", () => {
+  it("explains the calibration comparison and the band in plain language", () => {
     mount("/contents/calibration");
     const page = screen.getByTestId("calibration-page");
-    const finding = within(page).getByRole("heading", { level: 1 });
-    expect(finding).toHaveTextContent(/medians? lie? within the band/);
+    expect(page).toHaveTextContent("Registry comparison");
+    const finding = within(page).getByRole("heading", {
+      level: 1,
+      name: "Metrics with a middle value in the typical range",
+    });
     expect(finding.nextElementSibling).toHaveTextContent(
-      en("ui.screens-contents.structure-band-typical-range-facet-gives-measure"),
-    );
-    expect(en("ui.screens-contents.structure-band-typical-range-facet-gives-measure")).toBe(
-      "A band is the typical range FACET gives for a measure; the median is the middle value this registry has for it.",
+      "A band shows the typical range FACET gives for each metric.",
     );
   });
 

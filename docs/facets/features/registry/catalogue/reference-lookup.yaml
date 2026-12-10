@@ -15,6 +15,11 @@ contract:
         Given a record with a linked glossary term in its prose
         When the reader opens the term
         Then the definition and referenced record link appear beside the current record
+    - id: keep-the-list-in-place
+      statement: |
+        Given the reader has scrolled down the glossary list
+        When the reader opens, switches or closes a term
+        Then only the card beside the list changes and the list stays where it was
 lineage:
   owner:
     team: atlas
@@ -25,5 +30,11 @@ verification:
         beside the page, and the record stays
       proves:
         - retain-the-current-record
-
-
+    - id: frontend/src/reader/catalogue.spec.tsx::keeps the list where it is while a term
+        opens, changes and closes beside it
+      proves:
+        - keep-the-list-in-place
+    - id: frontend/src/screens/contents/contents.spec.tsx::docks the term card beside the list
+        although the glossary is no kind page
+      proves:
+        - keep-the-list-in-place

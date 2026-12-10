@@ -17,6 +17,7 @@ contract:
         Given a repository wiki page
         When a reader opens its wiki address
         Then Atlas presents the page and its navigation context
+        And the first crumb of its path names the wiki in the reader's language
     - id: page-authoring-uses-the-host-boundary
       statement: |
         Given a reader edits a wiki page
@@ -32,6 +33,8 @@ verification:
   unit_tests:
     - id: frontend/src/plugin/official.spec.ts::bundles the selected reader plugins in navigation order
       proves: [the-plugin-is-available]
+    - id: frontend/src/reader/wiki-crumbs.spec.tsx::names the first crumb of a wiki page Wiki, never a translation key
+      proves: [wiki-pages-are-addressable]
     - id: plugins/wiki/sidecar/confluence/adapter_test.go::TestAPageTitleCannotEscapeTheWiki
       proves: [confluence-content-is-mapped-safely]
     - id: plugins/wiki/sidecar/confluence/adapter_test.go::TestTheHardMarkupSurvivesTheConversion

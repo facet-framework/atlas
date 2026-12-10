@@ -108,7 +108,7 @@ describe("Unit tests for scenarioPreview", () => {
 
   it("falls back to the last step without a Then", () => {
     const steps = parseGherkin("Given a list\nWhen something is typed");
-    expect(scenarioPreview(steps)).toEqual({ label: "PROMISE", text: "something is typed" });
+    expect(scenarioPreview(steps)).toEqual({ label: "SCENARIO", text: "something is typed" });
     expect(scenarioPreview(steps, createText("de"))?.label).toBe(
       germanText.t("core.gherkin.promise"),
     );

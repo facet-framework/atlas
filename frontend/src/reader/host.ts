@@ -54,7 +54,7 @@ export function testReportReader(readers: HostReaders | null | undefined): TestR
 }
 
 /** Ask the host once; `recheck` asks for the companion state again. */
-export function useHostInfo(readers: HostReaders | null = live) {
+export function useHostInfo(readers: HostReaders | null = live, workspaceScope?: string | null) {
   const [info, setInfo] = useState<HostInfo>(NO_HOST);
   const [round, setRound] = useState(0);
   useEffect(() => {
@@ -84,7 +84,7 @@ export function useHostInfo(readers: HostReaders | null = live) {
     return () => {
       alive = false;
     };
-  }, [readers]);
+  }, [readers, workspaceScope]);
   useEffect(() => {
     if (!readers || (readers === live && typeof fetch !== "function")) return;
     let alive = true;
@@ -96,6 +96,6 @@ export function useHostInfo(readers: HostReaders | null = live) {
     return () => {
       alive = false;
     };
-  }, [readers, round]);
+  }, [readers, round, workspaceScope]);
   return { info, recheck: () => setRound((n) => n + 1) };
 }

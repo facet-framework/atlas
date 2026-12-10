@@ -1,5 +1,4 @@
 import { de as design } from "@facet-tools/ui";
-import { deElements } from "./catalog/elements";
 import { deCore } from "./catalog/core";
 import type { Dictionary } from "./en";
 
@@ -23,24 +22,23 @@ export const de: Dictionary = {
   "shell.history.kind.settings": "Einstellungen",
   "shell.top.home": "FACET Atlas, zur Lage",
   "shell.top.features": "Merkmale",
-  "shell.top.proven": "Test genannt",
+  "shell.top.proven": "Mit Test",
   "shell.top.drift": "Versatz",
   "shell.mark.drift": "Versatz: {{value}} der Records",
   "shell.mark.level": "Kein Versatz",
   "shell.mark.unmeasured": "Versatz nicht gemessen",
-  "shell.top.goTo": "Gehe zu",
   "shell.top.command": "Gehe zu, Record, Rolle oder Befehl",
   "shell.top.ctrl": "Strg",
   "shell.top.settings": "Einstellungen",
-  "shell.top.settingsNew": "neue Einstellungsseite",
   "shell.role.label": "Leserolle",
   "shell.role.who": "Wer liest?",
   "shell.role.leadership.name": "Leitung",
-  "shell.role.leadership.purpose": "Wie viel des Produkts ein Test nennt und wo es klemmt.",
+  "shell.role.leadership.purpose":
+    "Wie viel des Produkts durch Tests abgesichert ist und wo es klemmt.",
   "shell.role.dev.name": "Entwicklung",
   "shell.role.dev.purpose": "Welche Dateien sich von ihrem Record entfernt haben.",
   "shell.role.review.name": "Test & Review",
-  "shell.role.review.purpose": "Welche Zusagen ein Test trägt und welche nicht.",
+  "shell.role.review.purpose": "Welche Szenarien haben einen Test?",
   "shell.role.author.name": "Record-Autor",
   "shell.role.author.purpose": "Wo Wissen fehlt und welche Records aus dem Band fallen.",
   "shell.role.owner.name": "Eigentum",
@@ -60,13 +58,18 @@ export const de: Dictionary = {
   "shell.nav.item.wiki": "Wiki",
   "shell.tab.ask": "Fragen",
   "shell.tab.more": "Mehr",
-  "shell.theme.dark": "Dunkel",
-  "shell.theme.light": "Hell",
   "shell.nav.label": "Bereiche",
   "shell.nav.plugin": "Plugin",
   "shell.more.title": "Mehr",
   "shell.more.role": "Rolle: {{name}}",
   "shell.boot.mark": "Atlas liest",
+  "shell.boot.transport.access": "Repository-Zugriff prüfen",
+  "shell.boot.transport.download": "Repository-Dateien laden",
+  "shell.boot.transport.worker": "Browser-Scanner starten",
+  "shell.boot.cacheHint":
+    "Beim ersten Öffnen lädt Atlas die Dateien herunter. Später verwendet Atlas unveränderte Dateien aus dem Cache dieser Sitzung.",
+  "shell.boot.cacheSettings": "Cache-Größe anzeigen oder Cache leeren",
+  "shell.boot.downloadCount": "{{done}} von {{total}} Dateien bereit",
   "shell.boot.phase.connect": "Verbinden",
   "shell.boot.phase.config": "Konfiguration lesen",
   "shell.boot.phase.records": "Records lesen",
@@ -84,5 +87,4 @@ export const de: Dictionary = {
   "shell.boot.noShare": "noch kein Anteil",
   /* Catalogs outside the design system. */
   ...deCore,
-  ...deElements,
 };

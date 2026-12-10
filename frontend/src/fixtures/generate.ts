@@ -179,7 +179,7 @@ export type GeneratedTerm = {
 
 const TERMS: [string, string][] = [
   ["Record", "The machine-readable description of a named product capability."],
-  ["Scenario", "A promise in Given/When/Then that a test can prove."],
+  ["Scenario", "Describes behaviour in Given/When/Then steps that a test can cover."],
   ["Drift", "Code that changed without its record following."],
   ["Knowledge", "Five slots that answer what a person needs to know about a feature."],
   ["Feature", "A capability of the product that a record describes."],

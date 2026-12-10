@@ -129,12 +129,14 @@ describe("code zoom in the raw view (#872)", () => {
       <RecordDetailsPage {...recordProps(adr, { tab: "raw", onCodeZoom, codeZoom: 150 })} />,
     );
     const code = screen.getByRole("region", { name: "Record as YAML" });
-    expect(code.querySelector("pre")).toHaveStyle({ fontSize: "calc(var(--t-fs-12) * 1.5)" });
+    expect(code.querySelector("pre")).toHaveStyle({
+      fontSize: "calc(var(--t-text-meta-size) * 1.5)",
+    });
     // The page around the code keeps its size: no type size set on the page.
     // Measured bar heights may still be set on the page.
     const own = screen.getByTestId("record").style;
     expect(own.fontSize).toBe("");
-    expect(own.getPropertyValue("--t-fs-12")).toBe("");
+    expect(own.getPropertyValue("--t-text-meta-size")).toBe("");
     const z = screen.getByRole("group", { name: "Code size" });
     expect(within(z).getByRole("button", { name: /Reset code size, now 150/ })).toHaveTextContent(
       "150%",

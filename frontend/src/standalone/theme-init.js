@@ -9,7 +9,14 @@
         : "dark";
     try {
       var stored = JSON.parse(localStorage.getItem("facet.atlas.theme") || "null");
-      var known = stored && (stored.theme === "facet" || stored.theme === "paper");
+      // A stored Paper choice becomes FACET in the
+      // same mode before the first paint (the reader's stored-state migration
+      // does the same once it starts; storedState.ts).
+      if (stored && stored.theme === "paper") {
+        stored.theme = "facet";
+        localStorage.setItem("facet.atlas.theme", JSON.stringify(stored));
+      }
+      var known = stored && stored.theme === "facet";
       var plugin =
         stored &&
         typeof stored.theme === "string" &&

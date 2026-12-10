@@ -1,0 +1,30 @@
+FACET Core
+Copyright 2026 Pascal Malbranche
+
+FACET Core's own source code and specification are licensed under Apache-2.0.
+Third-party components retain their own licenses and copyright notices.
+
+The regexp adapter used for JSON Schema pattern compilation is adapted from
+example_regexp_test.go in github.com/santhosh-tekuri/jsonschema/v6, version v6.0.2:
+https://github.com/santhosh-tekuri/jsonschema/blob/v6.0.2/example_regexp_test.go
+That upstream work is licensed under the Apache License, Version 2.0.
+The adapter changes its type/function names and integrates error handling with
+FACET's schema compiler. The applicable Apache license is supplied in LICENSE.
+
+The Gherkin Markdown fixtures in internal/spec/testdata/cucumber-markdown/ are
+unmodified copies of the testdata/good files of github.com/cucumber/gherkin at
+commit a461e39d0e6c05a5757ebad1e759e2a87116679e:
+https://github.com/cucumber/gherkin/tree/a461e39d0e6c05a5757ebad1e759e2a87116679e/testdata/good
+That upstream work is licensed under the MIT License; its license text is the
+LICENSE file in that directory.
+
+Additional dependency notices and license texts are listed in THIRD_PARTY.json
+and supplied verbatim under THIRD_PARTY_LICENSES/. This NOTICE is informational;
+it does not replace or modify those licenses.
+
+FACET name and logo
+
+The FACET logo (the mark of two offset blocks and the wordmark, including
+docs/assets/facet-mark.svg and docs/assets/facet-mark-dark.svg) is not covered
+by the Apache License 2.0. Forks and derived works must not use it. The FACET
+name is not licensed either (Apache License 2.0, section 6).

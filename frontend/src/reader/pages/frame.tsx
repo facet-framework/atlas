@@ -1,6 +1,7 @@
 /** Group A places: Overview, Product, Area, Capability and the page for a place
  * that does not exist. */
 
+import { scenarioConfirmed } from "../confirmed";
 import { PluginDraw } from "../plugin-guard";
 import { frame } from "@/screens";
 import {
@@ -11,11 +12,13 @@ import {
   filtersFromSearch,
   overviewModel,
   nearestRecords,
+  recordOf,
   type RecordsQuery,
 } from "../derive-reader";
 import type { PageContext } from "../context";
+import { withDeclarations } from "../record-extras";
 import { usePreferences, writePreferences } from "../preferences";
-import { driftComparison } from "../derive-roles";
+import { driftMeasured } from "../derive-roles";
 import { OverviewGenerative } from "../generative";
 import { href, type Route } from "../route";
 import { RoleSections } from "./roles";
@@ -132,8 +135,7 @@ export function OverviewPlace({ ctx }: { ctx: PageContext }) {
     tools: toolViews(base.tools, ctx.t),
     // An empty drift list from a comparison that could not be made is not
     // "no drift": it is unmeasured, and the page says so instead of calm.
-    driftMeasured:
-      base.driftMeasured && (base.drift.length > 0 || driftComparison(ctx.model).determined),
+    driftMeasured: driftMeasured(ctx.model),
   };
   // A role a plugin contributed brings its own overview.
   const pluginRole = ctx.plugins?.host.roles.find(ctx.role) ?? null;
@@ -188,12 +190,14 @@ export function OverviewPlace({ ctx }: { ctx: PageContext }) {
 type ProductState = {
   view: frame.ProductView;
   selected: string | null;
+  /** The chosen scenario of the chosen record, from a tower's storey. */
+  scenario?: string | null;
   time: number | null;
   page: number;
   sort: { key: string; dir: "asc" | "desc" };
 };
 
-/** The product page: the city as a map, the treemap and the list. */
+/** The Product page and its views. */
 
 // @facet: registry/coverage/product-city
 // @facet-role: primary
@@ -231,18 +235,45 @@ export function ProductPlace({ ctx }: { ctx: PageContext }) {
       }
       onOpenStoreyContents={ctx.go}
       onCityNames={(cityNames) => writePreferences({ cityNames })}
+      width={prefs.productWidth}
+      onWidth={(productWidth) => writePreferences({ productWidth })}
+      cityMode={prefs.cityMode}
+      onCityMode={(cityMode) => {
+        // A scenario is a storey of a tower: another mode has none.
+        if (s.scenario) set({ scenario: null });
+        writePreferences({ cityMode });
+      }}
       domains={ctx.domains}
       features={ctx.features}
+      knownRecordIds={s.view === "dependencies" ? Object.keys(ctx.model.byId) : undefined}
       view={s.view}
       selected={s.selected}
+      selectedScenario={s.scenario ?? null}
+      scenarioOf={(record, scenario) => {
+        // As the record page has it: with its outline's examples and its rules.
+        const base = recordOf(ctx.model, record);
+        const full = base ? withDeclarations(ctx.model, base) : null;
+        const found = full?.scenarios.find((x) => x.id === scenario);
+        return found
+          ? { ...found, confirmed: scenarioConfirmed(ctx.confirmed, record, scenario) }
+          : null;
+      }}
       time={time}
       mobile={ctx.mobile}
+      driftMeasured={driftMeasured(ctx.model)}
       page={s.page}
       pageSize={25}
       sort={s.sort}
       onView={(view) => set({ view })}
-      onSelect={(selected) => set({ selected })}
-      onTime={(t) => set({ time: t })}
+      onSelect={(selected, scenario) => set({ selected, scenario: scenario ?? null })}
+      onTime={(t) => {
+        // A scenario whose record is not there yet at that time goes with it.
+        const there =
+          !!s.selected &&
+          !!time &&
+          frame.visibleAt(ctx.features, { ...time, index: t }).some((f) => f.id === s.selected);
+        set({ time: t, scenario: there ? (s.scenario ?? null) : null });
+      }}
       onPage={(page) => set({ page })}
       onSort={(key) =>
         set({
@@ -272,6 +303,7 @@ export function DomainPlace({ ctx, id }: { ctx: PageContext; id: string }) {
   return (
     <frame.DomainPage
       {...data}
+      driftMeasured={driftMeasured(ctx.model)}
       mobile={ctx.mobile}
       crumbOpen={ctx.crumb.open}
       onToggleCrumb={ctx.crumb.toggle}
@@ -320,6 +352,7 @@ export function CapabilityPlace({
   return (
     <frame.CapabilityPage
       {...data}
+      driftMeasured={driftMeasured(ctx.model)}
       view={s.view}
       query={s.query}
       sort={s.sort}

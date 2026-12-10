@@ -15,6 +15,8 @@ import {
   Pagination,
   type CollectionState,
   Sheet,
+  Select,
+  Segment,
 } from "@facet-tools/ui";
 import { useText } from "../../../../frontend/src/plugin/components";
 import type { TextKey } from "../../../../frontend/src/plugin/components";
@@ -49,11 +51,11 @@ const TONE: Record<AdrStatus, Tone> = {
   unknown: "warn",
 };
 const COLOR: Record<AdrStatus, string> = {
-  proposed: "var(--t-plan)",
-  accepted: "var(--t-ok)",
-  superseded: "var(--t-faint)",
-  rejected: "var(--t-bad)",
-  unknown: "var(--t-warn)",
+  proposed: "var(--t-intent-plan)",
+  accepted: "var(--t-intent-ok)",
+  superseded: "var(--t-fg-faint)",
+  rejected: "var(--t-intent-bad)",
+  unknown: "var(--t-intent-warn)",
 };
 
 /** Dictionary key of each status; the ids stay as stored in the ADR header. */
@@ -165,7 +167,9 @@ function AdrCard({
     >
       <span className="t-row t-row--between">
         <span className="t-mono t-meta">ADR {pad(a.number)}</span>
-        <span className="t-mono t-meta">{a.date}</span>
+        <span className="t-meta" data-testid="adr-card-date">
+          {a.date}
+        </span>
       </span>
       <span className="t-d-adrcard__title t-clamp-2">{a.title}</span>
       <span className="t-row t-row--wrap t-meta" style={{ gap: 8 }}>
@@ -224,7 +228,7 @@ function Timeline({
                   style={{ background: COLOR[a.status] }}
                   aria-hidden="true"
                 />
-                <span className="t-mono t-meta t-d-adrtime__date">
+                <span className="t-meta t-d-adrtime__date">
                   {a.date.slice(5)}
                 </span>
                 <button
@@ -310,22 +314,6 @@ function Board({
   );
 }
 
-/** Sort labels; `null` means a technical term that reads the same in every language. */
-const SORT_KEY: Record<AdrSortKey, TextKey | null> = {
-  number: "ui.adr-src-views.adr-no",
-  title: "ui.adr-src-views.adr-title",
-  status: null,
-  date: "ui.adr-src-views.adr-date",
-  area: "ui.adr-src-views.adr-area",
-  authors: "ui.adr-src-views.adr-authors",
-  refs: null,
-  sup: "ui.adr-src-views.adr-superseded-by",
-};
-const SORT_FIXED: Partial<Record<AdrSortKey, string>> = {
-  status: "Status",
-  refs: "Records",
-};
-
 export function AdrCollection({
   state,
   view,
@@ -352,8 +340,6 @@ export function AdrCollection({
 }: AdrCollectionProps) {
   const { t, plural, number } = useText();
   const statusLabel = useAdrStatusLabel();
-  const sortKey = SORT_KEY[sort.key];
-  const sortLabel = sortKey ? t(sortKey) : (SORT_FIXED[sort.key] ?? sort.key);
   const shown = activeStatus ? counts[activeStatus] : total;
   const accepted = total
     ? t("ui.adr-src-views.adr-value", {
@@ -428,14 +414,9 @@ export function AdrCollection({
               },
             ]}
             view={view}
-            sortLabel={
-              view === "table"
-                ? `${sortLabel} ${sort.dir === "asc" ? "▲" : "▼"}`
-                : t("ui.adr-src-views.adr-newest-first")
-            }
-            onQuery={onQuery}
+            onQueryChange={onQuery}
             onFacet={onStatus}
-            onView={onView}
+            onViewChange={onView}
             onReset={onReset}
           />
         }
@@ -489,8 +470,8 @@ export function AdrCollection({
               pageSizes={[30, 60, 120]}
               total={shown}
               compact={mobile}
-              onPage={onPage}
-              onPageSize={onPageSize}
+              onPageChange={onPage}
+              onPageSizeChange={onPageSize}
             />
           )
         }
@@ -521,7 +502,7 @@ export function AdrCollection({
             rows={items}
             rowKey={(a) => a.file}
             sort={sort}
-            onSort={(k) => onSort(k as AdrSortKey)}
+            onSortChange={({ key: k }) => onSort(k as AdrSortKey)}
             onRowClick={(a) => onOpen(a.number, a.file)}
             columns={[
               {
@@ -744,7 +725,7 @@ export function AdrReader({
                     <AdrStatusBadge status={c.status} />
                   </span>
                   <span className="t-clamp-2">{c.title}</span>
-                  <span className="t-mono t-meta">{c.date}</span>
+                  <span className="t-meta">{c.date}</span>
                 </button>
               </li>
             ))}
@@ -894,8 +875,14 @@ export function AdrStatusForm({
       open
       side={mobile ? "bottom" : "right"}
       title={t("ui.adr-src-views.adr-propose-status")}
-      meta={`ADR ${pad(adr.number)} · ${adr.title}`}
-      onClose={onClose}
+      meta={
+        <>
+          <span className="t-mono">ADR {pad(adr.number)}</span> · {adr.title}
+        </>
+      }
+      onOpenChange={(open) => {
+        if (!open) onClose?.();
+      }}
       footer={
         <>
           <Button variant="quiet" onClick={onClose}>
@@ -918,45 +905,38 @@ export function AdrStatusForm({
           <Icon name="forward" size={14} />
           <AdrStatusBadge status={next} />
         </div>
-        <div
-          className="t-d-radios"
-          role="radiogroup"
-          aria-label={t("ui.adr-src-views.adr-new-status")}
-        >
-          {ADR_STATUSES.map((s) => (
-            <button
-              key={s}
-              type="button"
-              role="radio"
-              aria-checked={next === s}
-              className="t-d-radio"
-              disabled={s === adr.status}
-              onClick={() => onNext(s)}
-            >
-              <span className="t-dot" style={{ background: COLOR[s] }} />
-              {statusLabel(s)}
-              {s === adr.status ? (
-                <span className="t-meta">{t("ui.adr-src-views.adr-now")}</span>
-              ) : null}
-            </button>
-          ))}
-        </div>
+        <Segment
+          label={t("ui.adr-src-views.adr-new-status")}
+          value={next}
+          onValueChange={onNext}
+          options={ADR_STATUSES.map((s) => ({
+            value: s,
+            label: (
+              <>
+                <span className="t-dot" style={{ background: COLOR[s] }} />
+                {statusLabel(s)}
+              </>
+            ),
+            disabled: s === adr.status,
+            reason:
+              s === adr.status
+                ? t("ui.adr-src-views.adr-current-status")
+                : undefined,
+          }))}
+        />
         {next === "superseded" ? (
           <Field label={t("ui.adr-src-views.adr-superseded-by")}>
             {(id) => (
-              <select
+              <Select
                 id={id}
-                className="t-select"
-                value={successor ?? ""}
-                onChange={(e) => onChange("successor", e.target.value)}
-              >
-                <option value="">{t("ui.adr-src-views.adr-choose")}</option>
-                {successors.map((s) => (
-                  <option key={s.number} value={s.number}>
-                    {pad(s.number)} · {s.title}
-                  </option>
-                ))}
-              </select>
+                value={successor == null ? "" : String(successor)}
+                onValueChange={(v) => onChange("successor", v)}
+                placeholder={t("ui.adr-src-views.adr-choose")}
+                options={successors.map((s) => ({
+                  value: String(s.number),
+                  label: `${pad(s.number)} · ${s.title}`,
+                }))}
+              />
             )}
           </Field>
         ) : null}

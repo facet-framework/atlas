@@ -14,7 +14,6 @@ import {
   MobileTabBar,
   MoreSheet,
   NavBar,
-  RoleMenu,
   TopBar,
 } from "./Shell";
 import { HISTORY, NAV, rolesFor } from "../fixtures/shell";
@@ -37,7 +36,7 @@ describe("TopBar", () => {
         historyOpen
         history={{ entries: HISTORY }}
         roleName="Development"
-        theme={{ label: "Light", icon: "sun" }}
+        mode="dark"
         onHistory={onHistory}
       />,
     );
@@ -76,17 +75,15 @@ describe("TopBar actions", () => {
         canForward
         stats={{ features: 217, provenPct: null, drift: 0 }}
         roleName="Product"
-        roleOpen
-        roleMenu={
-          <RoleMenu roles={ROLES} current="leadership" onPick={(k) => calls.push(`role:${k}`)} />
-        }
-        theme={{ label: "Light", icon: "sun" }}
+        roles={ROLES}
+        currentRole="leadership"
+        mode="dark"
         onBack={log("back")}
         onForward={log("forward")}
         onHome={log("home")}
         onCommand={log("command")}
-        onRole={log("role")}
-        onTheme={log("theme")}
+        onRole={(k) => calls.push(`role:${k}`)}
+        onMode={log("theme")}
         onSettings={log("settings")}
         onHistory={log("history")}
       />,
@@ -96,8 +93,14 @@ describe("TopBar actions", () => {
     await userEvent.click(screen.getByRole("button", { name: "FACET Atlas, to the overview" }));
     await userEvent.click(screen.getByRole("button", { name: /Go to a record, role or command/ }));
     await userEvent.click(screen.getByRole("button", { name: "Product" }));
+    expect(screen.getByRole("menuitemradio", { name: /Leadership/ })).toHaveAttribute(
+      "aria-checked",
+      "true",
+    );
     await userEvent.click(screen.getByRole("menuitemradio", { name: /Agent/ }));
-    await userEvent.click(screen.getByRole("button", { name: "Light" }));
+    // A single choice closes the menu.
+    expect(screen.queryByRole("menu")).toBeNull();
+    await userEvent.click(screen.getByRole("switch", { name: "Dark mode" }));
     await userEvent.click(screen.getByRole("button", { name: "Settings" }));
     fireEvent.contextMenu(screen.getByRole("button", { name: "Back" }));
     expect(calls).toEqual([
@@ -105,23 +108,18 @@ describe("TopBar actions", () => {
       "forward",
       "home",
       "command",
-      "role",
       "role:agent",
       "theme",
       "settings",
       "history",
     ]);
     expect(screen.getByText("—")).toBeInTheDocument();
-    expect(screen.getByRole("menuitemradio", { name: /Leadership/ })).toHaveAttribute(
-      "aria-checked",
-      "true",
-    );
   });
 
   it("opens the role menu and the place list from the keyboard and gives the focus back on close", async () => {
     function Bar() {
-      const [open, setOpen] = useState<"role" | "history" | null>(null);
-      const toggle = (m: "role" | "history") => () => setOpen((o) => (o === m ? null : m));
+      const [open, setOpen] = useState<"history" | null>(null);
+      const toggle = (m: "history") => () => setOpen((o) => (o === m ? null : m));
       useEffect(() => {
         const onKey = (e: KeyboardEvent) => {
           if (e.key === "Escape") setOpen(null);
@@ -135,12 +133,11 @@ describe("TopBar actions", () => {
             canBack
             canForward={false}
             roleName="Product"
-            roleOpen={open === "role"}
-            roleMenu={<RoleMenu roles={ROLES} current="leadership" />}
+            roles={ROLES}
+            currentRole="leadership"
             historyOpen={open === "history"}
             history={{ entries: HISTORY }}
-            theme={{ label: "Light", icon: "sun" }}
-            onRole={toggle("role")}
+            mode="dark"
             onHistory={toggle("history")}
           />
         </div>
@@ -176,7 +173,7 @@ describe("TopBar actions", () => {
         canBack={false}
         canForward
         roleName="x"
-        theme={{ label: "Dark", icon: "moon" }}
+        mode="light"
         onMenu={onMenu}
         onCommand={onCommand}
         stats={{ features: 1, provenPct: 1, drift: 1 }}
@@ -185,7 +182,7 @@ describe("TopBar actions", () => {
     expect(screen.queryByRole("button", { name: /Forward/ })).toBeNull();
     expect(screen.queryByText("Features")).toBeNull();
     await userEvent.click(screen.getByRole("button", { name: "Menu" }));
-    await userEvent.click(screen.getByRole("button", { name: "Go to" }));
+    await userEvent.click(screen.getByRole("button", { name: "Go to a record, role or command" }));
     expect(onMenu).toHaveBeenCalled();
     expect(onCommand).toHaveBeenCalled();
   });
@@ -283,7 +280,7 @@ describe("AppShell", () => {
     rerender(
       <AppShell
         mobile
-        theme={{ theme: "paper", mode: "light" }}
+        theme={{ theme: "facet", mode: "light" }}
         top={<div>Head</div>}
         nav={<nav aria-label="Areas">n</nav>}
         tabbar={<nav aria-label="Tabs">t</nav>}
@@ -293,7 +290,7 @@ describe("AppShell", () => {
     );
     expect(screen.queryByRole("navigation", { name: "Areas" })).toBeNull();
     expect(screen.getByRole("navigation", { name: "Tabs" })).toBeInTheDocument();
-    expect(screen.getByRole("main").parentElement).toHaveAttribute("data-t-theme", "paper");
+    expect(screen.getByRole("main").parentElement).toHaveAttribute("data-t-mode", "light");
   });
 
   it("makes everything but the overlay inert while a modal overlay is open", () => {
@@ -400,7 +397,7 @@ describe("the drift mark", () => {
       canBack={false}
       canForward={false}
       roleName="x"
-      theme={{ label: "Light", icon: "sun" }}
+      mode="dark"
       stats={stats}
       onHome={() => undefined}
     />
@@ -434,7 +431,7 @@ describe("the drift mark", () => {
     const mark = brand.querySelector("svg")!;
     expect(mark).toHaveAttribute("data-state", "unmeasured");
     expect(blocks(mark)).toEqual(["translateY(0px)", "translateY(22px)"]);
-    expect(mark.querySelector("rect")!.style.fill).toBe("var(--t-faint)");
+    expect(mark.querySelector("rect")!.style.fill).toBe("var(--t-fg-faint)");
     expect(screen.getByTestId("top-brand")).toHaveAttribute("title", "Drift not measured");
   });
 
@@ -490,9 +487,9 @@ describe("mobile reach and unmeasured figures", () => {
         roleName="Leadership"
         roles={ROLES}
         currentRole="leadership"
-        theme={{ label: "Light", icon: "sun" }}
+        mode="dark"
         onRole={(k) => calls.push(`role:${k}`)}
-        onTheme={() => calls.push("theme")}
+        onMode={() => calls.push("theme")}
         onSettings={() => calls.push("settings")}
       />,
     );
@@ -501,7 +498,7 @@ describe("mobile reach and unmeasured figures", () => {
       "true",
     );
     await userEvent.click(screen.getByRole("radio", { name: "Agent" }));
-    await userEvent.click(screen.getByRole("button", { name: "Light" }));
+    await userEvent.click(screen.getByRole("switch", { name: "Dark mode" }));
     await userEvent.click(screen.getByRole("button", { name: "Settings" }));
     expect(calls).toEqual(["role:agent", "theme", "settings"]);
   });
@@ -512,20 +509,12 @@ describe("mobile reach and unmeasured figures", () => {
         canBack
         canForward={false}
         roleName="x"
-        theme={{ label: "Light", icon: "sun" }}
+        mode="dark"
         stats={{ features: null, provenPct: null, drift: null }}
       />,
     );
     expect(screen.getAllByText("—")).toHaveLength(3);
-    rerender(
-      <TopBar
-        compact
-        canBack
-        canForward={false}
-        roleName="x"
-        theme={{ label: "Light", icon: "sun" }}
-      />,
-    );
+    rerender(<TopBar compact canBack canForward={false} roleName="x" mode="dark" />);
     expect(screen.queryByRole("button", { name: "Menu" })).toBeNull();
   });
 
@@ -560,9 +549,9 @@ describe("focus mode", () => {
     expect(css).toMatch(/\[data-focus="on"\][\s\S]*:not\(:hover, :focus-within/);
     expect(css).toMatch(/filter: blur\(/);
     expect(css).toMatch(
-      /\[data-focus="on"\]\[data-layout="desktop"\] \.t-page \{\s*max-width: min\(1600px, 80vw\)/,
+      /\[data-focus="on"\]\[data-layout="desktop"\] \.t-page \{\s*max-width: min\(var\(--t-layout-width-max\), 80vw\)/,
     );
-    expect(css).toMatch(/\[data-focus="on"\] \.t-shell__main \{\s*--t-fs-12/);
+    expect(css).toMatch(/\[data-focus="on"\] \.t-shell__main \{\s*--t-text-meta-size/);
   });
 
   it("has no transition under reduced motion", () => {
@@ -584,7 +573,7 @@ describe("German locale", () => {
           historyOpen
           history={{ entries: HISTORY }}
           roleName={germanText.t("shell.role.dev.name")}
-          theme={{ label: germanText.t("shell.theme.light"), icon: "sun" }}
+          mode="dark"
         />
         <BootScreen
           phase="records"

@@ -138,17 +138,17 @@ describe("the catalogue — the draft's shape", () => {
 
   it("uses the draft's word for the state of proof", () => {
     const tags = CATALOGUE.promises.items({ v: view() }).map((i) => i.tag);
-    expect(tags).toContain("no linked test");
+    expect(tags).toContain("no test");
     expect(tags).not.toContain("open");
   });
 
   it("carries the draft's labels, not synonyms of its own", () => {
     expect(CATALOGUE.records.label).toBe("Records");
-    expect(CATALOGUE.promises.label).toBe("Promises");
+    expect(CATALOGUE.promises.label).toBe("Scenarios");
     expect(CATALOGUE.deviations.label).toBe("Deviations");
     expect(CATALOGUE.run.label).toBe("Run");
     expect(CATALOGUE.records.desc).toBe(
-      "One feature, one file: intent, promises, test links, origin.",
+      "One feature, one file: intent, scenarios, test links, origin.",
     );
     expect(CATALOGUE.files.desc).toBe("What the scan read — with anchors and without.");
   });

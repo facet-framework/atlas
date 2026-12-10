@@ -67,8 +67,8 @@ export function ShapesPage({ ctx }: { ctx: PageContext }) {
                     <span className="t-stack" style={{ gap: 2 }}>
                       {r.summary ? <span className="t-wrap">{r.summary}</span> : null}
                       <span className="t-meta t-wrap">
+                        <span className="t-mono">{r.id}</span> ·{" "}
                         {[
-                          r.id,
                           t("ui.reader-pages.shapes-count-fields", { count: r.fields }),
                           t("ui.reader-pages.shapes-count-features-read", { count: r.readers }),
                           t("ui.reader-pages.shapes-count-change", { count: r.writers }),
@@ -88,7 +88,7 @@ export function ShapesPage({ ctx }: { ctx: PageContext }) {
               total={rows.length}
               pageSizes={[PAGE]}
               compact={ctx.mobile}
-              onPage={(page) => set({ page })}
+              onPageChange={(page) => set({ page })}
             />
           ) : null}
         </>

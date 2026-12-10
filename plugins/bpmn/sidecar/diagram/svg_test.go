@@ -3,6 +3,7 @@ package diagram
 import (
 	"encoding/xml"
 	"io"
+	"math"
 	"os"
 	"path/filepath"
 	"sort"
@@ -85,6 +86,61 @@ func drawingFixture(shape Shape) Diagram {
 }
 func taskFixture() Shape {
 	return Shape{Element: "s", Name: "A source label", Form: FormRoundRect, Border: BorderSingle, Rect: Rect{X: 10, Y: 10, W: 120, H: 80}}
+}
+
+func TestRenderSVGEmptyPlane(t *testing.T) {
+	for _, tc := range []struct{ name, plane string }{
+		{"empty", ""},
+		{"unresolved shape", `<bpmndi:BPMNShape id="missing" bpmnElement="missing"/>`},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			src := `<definitions xmlns="http://www.omg.org/spec/BPMN/20100524/MODEL"
+  xmlns:bpmndi="http://www.omg.org/spec/BPMN/20100524/DI">
+  <process id="p"/>
+  <bpmndi:BPMNDiagram id="d"><bpmndi:BPMNPlane bpmnElement="p">` + tc.plane + `</bpmndi:BPMNPlane></bpmndi:BPMNDiagram>
+</definitions>`
+			doc, err := Parse([]byte(src))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(doc.Diagrams) != 1 {
+				t.Fatalf("want one diagram, got %d", len(doc.Diagrams))
+			}
+			out, err := RenderSVG(doc.Diagrams[0], "empty")
+			if err != nil {
+				t.Fatal(err)
+			}
+			root := parseSVG(t, out)
+			if got := root.attrs["viewBox"]; got != "0.000 0.000 40.000 40.000" {
+				t.Errorf("viewBox = %q, want a 40 by 40 viewport at the origin", got)
+			}
+			if len(root.children) != 3 {
+				t.Fatalf("empty SVG has unexpected children: %+v", root.children)
+			}
+			title, background, defs := root.children[0], root.children[1], root.children[2]
+			if title.tag != "title" || defs.tag != "defs" || background.tag != "rect" ||
+				background.attrs["fill"] != "#fff" || background.attrs["width"] != "40.000" || background.attrs["height"] != "40.000" {
+				t.Errorf("empty SVG must draw only a light background: %+v", background)
+			}
+		})
+	}
+}
+
+func TestRenderSVGRejectsNonFiniteBounds(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		value float64
+	}{
+		{"not a number", math.NaN()},
+		{"infinity", math.Inf(1)},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			d := Diagram{ID: "empty", Bounds: Rect{W: tc.value, H: 40}}
+			if out, err := RenderSVG(d, "empty"); out != "" || err == nil || !strings.Contains(err.Error(), "invalid bounds") {
+				t.Fatalf("want invalid bounds error and no SVG, got %q, %v", out, err)
+			}
+		})
+	}
 }
 
 // This is tied to the parser's vocabulary, not the renderer's allowlist: a new

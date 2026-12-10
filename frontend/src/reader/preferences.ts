@@ -1,13 +1,16 @@
 /** The reader's own choices in Atlas that act outside the settings page:
- * density and motion of the shell, whether a fresh start returns to the last
+ * motion of the shell, whether a fresh start returns to the last
  * place, whether chat sessions outlive the page, whether the chat follows a
- * growing answer, how many places the history keeps, and how tall the product
- * city stands and when it names its areas and buildings. Stored per browser
+ * growing answer, how many places the history keeps, how tall the product
+ * city stands and when it names its areas and buildings, and how wide the
+ * product page may grow. Stored per browser
  * under one key; a stored value this version does not know falls back to its
  * default, field by field. */
 
 import { useSyncExternalStore } from "react";
 import { STOREY_LENSES, type StoreyLens } from "@/screens/frame/storeyLens";
+import { PRODUCT_WIDTHS, type ProductWidth } from "@/screens/frame/productWidth";
+import { cityModeOf, type CityMode } from "@/screens/frame/cityMode";
 
 export const PREFERENCES_KEY = "facet.atlas.preferences";
 
@@ -19,13 +22,13 @@ export const HISTORY_LIMIT_MAX = 1000;
 export const CITY_HEIGHTS = [480, 640, 800, 960, 1200] as const;
 export type CityHeight = (typeof CITY_HEIGHTS)[number];
 
-/** How the product city draws its names: a tag hanging from the foundation, a
- * pin standing on the roof, or map lettering without a box. */
-export const CITY_LABELS = ["tag", "pin", "map"] as const;
+/** Where the product city names its capabilities: beside their block, as
+ * the plan names them (`tag`, the default), or on a pin over their roof. A
+ * stored style that is not offered reads as the default. */
+export const CITY_LABELS = ["tag", "pin"] as const;
 export type CityLabels = (typeof CITY_LABELS)[number];
 
 export type Preferences = {
-  density: "compact" | "normal" | "spacious";
   /** `system` follows `prefers-reduced-motion`; `reduced` holds whatever the system says. */
   motion: "system" | "reduced";
   /** A start on the bare `/` address opens the place the reader was on last. */
@@ -43,10 +46,12 @@ export type Preferences = {
   /** How the city draws its names. */
   cityLabels: CityLabels;
   storeyLens: StoreyLens;
+  /** How wide the product page may grow on a wide screen. */
+  productWidth: ProductWidth;
+  cityMode: CityMode;
 };
 
 export const DEFAULT_PREFERENCES: Preferences = {
-  density: "normal",
   motion: "system",
   restoreLast: true,
   keepChat: true,
@@ -56,6 +61,8 @@ export const DEFAULT_PREFERENCES: Preferences = {
   cityNames: "always",
   cityLabels: "tag",
   storeyLens: "tests",
+  productWidth: "standard",
+  cityMode: "buildings",
 };
 
 function storage(): Storage | undefined {
@@ -89,10 +96,6 @@ export function readPreferences(s: Pick<Storage, "getItem"> | undefined = storag
   }
   const d = DEFAULT_PREFERENCES;
   return {
-    density:
-      raw.density === "compact" || raw.density === "normal" || raw.density === "spacious"
-        ? raw.density
-        : d.density,
     motion: raw.motion === "reduced" || raw.motion === "system" ? raw.motion : d.motion,
     restoreLast: typeof raw.restoreLast === "boolean" ? raw.restoreLast : d.restoreLast,
     keepChat: typeof raw.keepChat === "boolean" ? raw.keepChat : d.keepChat,
@@ -106,6 +109,8 @@ export function readPreferences(s: Pick<Storage, "getItem"> | undefined = storag
       raw.cityNames === "hover" || raw.cityNames === "always" ? raw.cityNames : d.cityNames,
     cityLabels: CITY_LABELS.find((l) => l === raw.cityLabels) ?? d.cityLabels,
     storeyLens: STOREY_LENSES.find((lens) => lens === raw.storeyLens) ?? d.storeyLens,
+    productWidth: PRODUCT_WIDTHS.find((w) => w === raw.productWidth) ?? d.productWidth,
+    cityMode: cityModeOf(raw.cityMode),
   };
 }
 

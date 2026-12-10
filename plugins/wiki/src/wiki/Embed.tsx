@@ -521,7 +521,7 @@ function Ring({ pick }: { pick: EmbedPick }) {
           cy="18"
           r={r}
           fill="none"
-          stroke="var(--facet-border)"
+          stroke="var(--t-border-default)"
           strokeWidth="3"
         />
         <circle
@@ -529,7 +529,7 @@ function Ring({ pick }: { pick: EmbedPick }) {
           cy="18"
           r={r}
           fill="none"
-          stroke="var(--ok)"
+          stroke="var(--t-intent-ok)"
           strokeWidth="3"
           strokeDasharray={`${done.toFixed(1)} ${c.toFixed(1)}`}
           transform="rotate(-90 18 18)"

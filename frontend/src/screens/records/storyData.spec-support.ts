@@ -218,9 +218,9 @@ export function distributionsFor(rows: RecordRow[]) {
     return [...m.entries()].sort((a, b) => b[1] - a[1]);
   };
   const tone: Record<string, string> = {
-    active: "var(--t-ok)",
-    planned: "var(--t-plan)",
-    deprecated: "var(--t-warn)",
+    active: "var(--t-intent-ok)",
+    planned: "var(--t-intent-plan)",
+    deprecated: "var(--t-intent-warn)",
   };
   const lcLabel: Record<string, string> = {
     active: "active",

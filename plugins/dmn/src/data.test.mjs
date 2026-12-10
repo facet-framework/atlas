@@ -48,18 +48,32 @@ test("reads listed model text with the declared directory and exposes refusals",
       ok: true,
       result:
         tool === "repo.list"
-          ? { files: [{ path: "x.dmn" }] }
+          ? {
+              dir: "models/pricing",
+              files: [{ path: "x.dmn" }, { path: "notes.md" }],
+            }
           : tool === "repo.read"
             ? { body: "xml" }
             : { decisions: [] },
     };
   };
-  assert.deepEqual(await listModels(call), [{ path: "x.dmn" }]);
-  assert.equal((await readModel(call, "x.dmn")).xml, "xml");
-  assert.deepEqual(calls[1], ["repo.read", { dir: "rules", path: "x.dmn" }]);
+  assert.deepEqual(await listModels(call), {
+    directory: "models/pricing",
+    files: [{ path: "x.dmn" }],
+  });
+  assert.equal((await readModel(call, "models/pricing", "x.dmn")).xml, "xml");
+  assert.deepEqual(calls[0], ["repo.list", {}]);
+  assert.deepEqual(calls[1], [
+    "repo.read",
+    { dir: "models/pricing", path: "x.dmn" },
+  ]);
   await assert.rejects(
     () =>
-      readModel(async () => ({ ok: false, denied: "not granted" }), "x.dmn"),
+      readModel(
+        async () => ({ ok: false, denied: "not granted" }),
+        "rules",
+        "x.dmn",
+      ),
     /not granted/,
   );
 });

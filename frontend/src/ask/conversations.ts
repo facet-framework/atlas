@@ -39,6 +39,14 @@ export type ConversationTurn = {
    * then and is not re-judged by today's host. */
 
   nothingWritten?: boolean;
+  /** When the question was sent, in epoch milliseconds. Kept only while the
+   * answer runs, so the live bar can count; a restored turn never has one. */
+
+  startedAt?: number;
+  /** How long the answer took from question to its end, in milliseconds: done,
+   * failed or stopped. Stored with the turn. */
+
+  ms?: number;
 };
 
 /** What is known about the continuation at the host — three states, because
@@ -159,6 +167,10 @@ function asTurn(v: unknown): ConversationTurn | null {
     ...(t.truncated === true ? { truncated: true } : {}),
     ...(t.finished === true && !interrupted ? { finished: true } : {}),
     ...(t.nothingWritten === true ? { nothingWritten: true } : {}),
+    // A turn cut off by a reload has no end, so it has no duration either.
+    ...(!interrupted && typeof t.ms === "number" && Number.isFinite(t.ms) && t.ms >= 0
+      ? { ms: t.ms }
+      : {}),
   };
 }
 
@@ -231,4 +243,13 @@ export function forStorage(conversations: readonly Conversation[]): Conversation
     ...g,
     turns: (g.turns.length > MAX_TURNS ? g.turns.slice(-MAX_TURNS) : g.turns).map(turnForStorage),
   }));
+}
+
+/** The turn with its duration fixed at `now`, once it ends. A turn that already
+ * has one, or never had a start, is returned unchanged. */
+
+export function endTurn(t: ConversationTurn, now = Date.now()): ConversationTurn {
+  if (t.ms !== undefined || t.startedAt === undefined) return t;
+  const { startedAt, ...rest } = t;
+  return { ...rest, ms: Math.max(0, now - startedAt) };
 }

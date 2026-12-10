@@ -33,6 +33,7 @@ function streamSource() {
     return open();
   } as unknown as typeof EventSource;
   return {
+    open,
     ready: (value: unknown) => send?.(value),
     fail: (message: string) => sendError?.(message),
     opens: () => count,
@@ -60,4 +61,21 @@ describe("the Atlas boot screen", () => {
     await act(async () => transport.ready(source));
     expect(await screen.findByRole("navigation", { name: /Areas|Areas/ })).toBeInTheDocument();
   });
+});
+
+test("a host-owned transport delivers and retries without opening an HTTP stream", async () => {
+  const transport = streamSource();
+  const http = jest.fn(() => {
+    throw new Error("Unexpected HTTP stream");
+  });
+  global.EventSource = http as unknown as typeof EventSource;
+  const user = userEvent.setup();
+  render(<AtlasLive streamOptions={{ open: transport.open }} addressing="hash" />);
+  await act(async () => transport.fail("extension read failed"));
+  expect(await screen.findByText("extension read failed")).toBeVisible();
+  await user.click(screen.getByRole("button", { name: "Reconnect" }));
+  expect(transport.opens()).toBe(2);
+  await act(async () => transport.ready(source));
+  expect(await screen.findByRole("navigation", { name: /Areas/ })).toBeInTheDocument();
+  expect(http).not.toHaveBeenCalled();
 });

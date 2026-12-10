@@ -25,6 +25,12 @@ contract:
         Given repository history was read
         When the reader opens recent changes or a record history
         Then the matching commits are shown
+    - id: show-recent-changes-once
+      statement: |
+        Given repository history includes a commit affecting a record
+        When the reader opens the Developer Overview
+        Then one Recently changed table shows the commit message, hash, record and date
+        And selecting the record opens its page
 lineage:
   owner:
     team: atlas
@@ -40,5 +46,6 @@ verification:
     - id: frontend/src/reader/top-bar.spec.tsx::shows one read commit in Recently changed and the matching record History
       proves:
         - show-read-repository-history
+        - show-recent-changes-once
 
 

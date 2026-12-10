@@ -23,3 +23,16 @@ export function humanize(segment: string): string {
     .trim();
   return s ? s.charAt(0).toUpperCase() + s.slice(1) : s;
 }
+
+// @facet: registry/records/record-reading
+// @facet-role: related
+/** A declared display name (`label`): a non-empty string after trimming, else `null`. */
+export function declaredLabel(value: YamlValue | undefined): string | null {
+  const s = typeof value === "string" ? value.trim() : "";
+  return s ? s : null;
+}
+
+/** What a reader sees where an id stood: the declared label, or the id itself. */
+export function nameOf(item: { id: string; label?: string | null }): string {
+  return item.label || item.id;
+}

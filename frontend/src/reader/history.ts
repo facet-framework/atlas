@@ -1,3 +1,4 @@
+import { workspaceID } from "@/workspace-address";
 /** The history behind `‹ ›`: places of this browser, newest last, with a cursor. */
 
 import type { T } from "./text";
@@ -6,6 +7,31 @@ import { DEFAULT_PREFERENCES } from "./preferences";
 /** The limit until the reader sets another in the settings. */
 export const HISTORY_LIMIT = DEFAULT_PREFERENCES.historyLimit;
 export const HISTORY_KEY = "facet.atlas.history";
+const HISTORY_WORKSPACE = "facet.atlas.history.workspace";
+
+export function workspaceHistoryIsCurrent(): boolean {
+  try {
+    const id = workspaceID();
+    return !id || window.sessionStorage.getItem(HISTORY_WORKSPACE) === id;
+  } catch {
+    return true;
+  }
+}
+
+export function historyStorage(): Storage | undefined {
+  try {
+    const id = workspaceID();
+    if (!id) return window.localStorage;
+    const store = window.sessionStorage;
+    if (store.getItem(HISTORY_WORKSPACE) !== id) {
+      store.removeItem(HISTORY_KEY);
+      store.setItem(HISTORY_WORKSPACE, id);
+    }
+    return store;
+  } catch {
+    return undefined;
+  }
+}
 
 /** What the place menu shows as a place's kind; the visible word comes from Atlas. */
 export type PlaceKind =

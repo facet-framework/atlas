@@ -89,9 +89,7 @@ describe("the doors in the top bar", () => {
 
     const shell = screen.getByTestId("app-shell");
     const before = shell.getAttribute("data-t-mode");
-    const scheme = within(bar()).getByRole("button", {
-      name: before === "light" ? tt("shell.theme.dark") : tt("shell.theme.light"),
-    });
+    const scheme = within(bar()).getByRole("switch", { name: "Dark mode" });
     await userEvent.click(scheme);
     expect(shell.getAttribute("data-t-mode")).not.toBe(before);
     expect(where()).toBe(RECORD);
@@ -201,13 +199,17 @@ describe("what the Overview says this run read", () => {
     await waitFor(() =>
       expect(screen.getByTestId("overview")).toHaveTextContent("history-fixture"),
     );
-    await waitFor(() =>
-      expect(
-        screen.getByRole("heading", { level: 2, name: "Recently changed" }).closest("section"),
-      ).toHaveTextContent("change quick add"),
-    );
-    cleanup();
-    await mount("/record/tasks/create/quick-add", model, repo);
+    const table = await screen.findByRole("table", { name: "Recently changed" });
+    expect(screen.getAllByText("Recently changed")).toHaveLength(1);
+    expect(
+      within(table)
+        .getAllByRole("columnheader")
+        .map((column) => column.textContent),
+    ).toEqual(["Commit message", "Record", "Date"]);
+    const row = within(table).getByRole("row", { name: /change quick add/ });
+    expect(row).toHaveTextContent("12345678");
+    expect(row).toHaveTextContent("2026-11-20");
+    await userEvent.click(within(row).getByRole("button", { name: "tasks/create/quick-add" }));
     await waitFor(() =>
       expect(screen.getByTestId("section-history")).toHaveTextContent("change quick add"),
     );

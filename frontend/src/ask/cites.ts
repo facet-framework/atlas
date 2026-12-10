@@ -24,7 +24,7 @@ export function citesFor(
       only(v.M.filter((f) => f.rec.path && target.includes(f.rec.path))) ??
       only(v.M.filter((f) => target.includes(f.id))) ??
       only(v.M.filter((f) => f.anchors.some((a) => target.includes(a.path))));
-    if (hit) out.set(hit.id, short(hit.id));
+    if (hit) out.set(hit.id, hit.rec.declaredLabel ?? short(hit.id));
   }
   return [...out.entries()].map(([fid, label]) => ({ fid, label }));
 }

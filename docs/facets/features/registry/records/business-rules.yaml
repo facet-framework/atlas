@@ -12,9 +12,9 @@ contract:
         Then each rule is listed with its identifier and statement
     - id: open-a-declared-case
       statement: |
-        Given a business rule names an existing promise as a case
-        When the reader selects the case from the rule
-        Then Atlas moves to that promise within the same record
+        Given a business rule links to an existing scenario
+        When the reader selects the scenario from the rule
+        Then Atlas moves to that scenario within the same record
 lineage:
   owner:
     team: atlas

@@ -21,7 +21,9 @@ describe("plugin surfaces of the pages", () => {
         <p>page body</p>
       </SettingsPage>,
     );
-    const group = screen.getByTestId("settings-plugin-sections");
+    const group = within(screen.getByRole("navigation", { name: "Settings" })).getByRole("list", {
+      name: "Plugins",
+    });
     const item = within(group).getByRole("button", { name: /Documentation/ });
     expect(item).toHaveAttribute("aria-current", "page");
     fireEvent.click(item);
@@ -39,7 +41,7 @@ describe("plugin surfaces of the pages", () => {
         pluginSections={[{ key: "plugin-docs", name: "Documentation", sub: "Sources" }]}
       />,
     );
-    expect(screen.queryByTestId("settings-plugin-sections")).not.toBeInTheDocument();
+    expect(screen.queryByRole("list", { name: "Plugins" })).not.toBeInTheDocument();
   });
 
   it("draws plugin tiles in a Plugins group with an unmeasured count as a dash", () => {

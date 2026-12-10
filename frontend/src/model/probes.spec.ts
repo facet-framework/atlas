@@ -52,9 +52,9 @@ describe("Unit tests for probeOf", () => {
 
   it("counts coverage as a fraction and the gap as a number", () => {
     const view = probeOf(model, "coverage");
-    expect(view.head).toBe("TEST MAPPINGS");
+    expect(view.head).toBe("TEST LINKS");
     expect(view.rows[0]).toEqual({
-      label: "TEST MAPPED",
+      label: "WITH A TEST",
       value: `${model.scnProven}/${model.scnTotal}`,
       meaning: "neutral",
     });
@@ -155,5 +155,22 @@ describe("Unit tests for probeOf", () => {
     expect(probeOf(drifted, "anchors", de).note).toContain(
       germanText.t("core.probes.movedLine", { id: "tasks/create/quick-add" }),
     );
+  });
+});
+
+describe("the anchors probe where drift was not measured", () => {
+  const scanned = (scan: object) =>
+    ({ ...model, scan: { ...model.scan, ...scan } }) as unknown as typeof model;
+  const moved = (m: typeof model) =>
+    probeOf(m, "anchors").rows.find((row) => row.label === "MOVED")!;
+
+  it("says not measured instead of zero when no baseline was compared", () => {
+    const row = moved(scanned({ drift: [], driftBaseline: { status: "no-baseline" } }));
+    expect(row.value).toBe("Drift not measured");
+    expect(row.meaning).toBe("neutral");
+  });
+
+  it("counts a comparison that was made, empty or not", () => {
+    expect(moved(scanned({ drift: [], driftBaseline: { status: "ok" } })).value).toBe("0");
   });
 });

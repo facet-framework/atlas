@@ -10,11 +10,119 @@ contract:
         Given a repository registry with a feature and its anchor
         When the serving Atlas reader requests the corpus
         Then the terminal corpus event includes the feature and its anchor
+    - id: split-record-extensions
+      statement: |
+        Given .facetrc.yaml declares a knowledge and a media extension
+        And a record whose knowledge and scenario media live in those extension files beside it
+        When the serving Atlas reader builds the corpus
+        Then records holds only the main record, verbatim
+        And recordExtensions carries each extension file verbatim under the main record's path and its suffix
+        And a corpus without extension files carries no recordExtensions
+    - id: report-undeclared-extension-files
+      statement: |
+        Given a dotted file beside a record whose suffix .facetrc.yaml does not declare under extensions
+        When the serving Atlas reader builds the corpus
+        Then the file is neither a record nor an extension
+        And recordExtensionErrors names it
+    - id: registry-extensions-replace-project
+      statement: |
+        Given .facetrc.yaml declares project extensions and a registry entry with extensions of its own
+        When the serving Atlas reader builds that registry's corpus
+        Then only the registry entry's suffixes are extensions
+        And a file with a suffix only the project declares is reported
+    - id: carry-workspace-record-extensions
+      statement: |
+        Given a workspace whose product has a record with extension files
+        When the serving Atlas reader builds the combined corpus
+        Then recordExtensions names the main record with the product path, as records does
+        And the extension files are no records of that product
+    - id: browser-scan-record-extensions
+      statement: |
+        Given a repository read in the browser whose record has a knowledge extension file
+        When the browser scanner builds the corpus
+        Then records holds only the main record
+        And recordExtensions carries the extension under the main record's path
+    - id: report-malformed-extensions-config
+      statement: |
+        Given an extensions entry in .facetrc.yaml that is not a list of field paths
+        When the serving Atlas reader builds the corpus
+        Then the corpus reports it on .facetrc.yaml
+        And the valid suffixes still read as extensions
+    - id: refuse-extension-files-outside-the-repository
+      statement: |
+        Given a record extension file that links to a file outside the repository
+        When the serving Atlas reader builds the corpus
+        Then loading stops with an error that names the file
+        And the linked content does not enter the corpus
+    - id: read-extension-config-alike
+      statement: |
+        Given the same .facetrc.yaml, including a registry whose extensions key is null or empty
+        When the local reader, the browser reader and the Inspect panel read its extensions
+        Then they agree on the configuration, and a present registry key replaces the project default
+    - id: network-listener
+      statement: |
+        Given atlas.host is 0.0.0.0 and atlas.port is set in .facetrc.yaml
+        When facet ui starts
+        Then the reader listens on all IPv4 interfaces on the configured port if available
+        And requests can address the reader by the server's IP
+        And facet ui prints a warning that the reader is reachable from other machines
+    - id: network-listener-override
+      statement: |
+        Given atlas.host is 0.0.0.0 in .facetrc.yaml
+        When facet ui starts with --host 127.0.0.1
+        Then the reader listens on loopback only and prints no warning
+    - id: network-reader-origin
+      statement: |
+        Given the reader is open from the server's IP over HTTP
+        When a request sends a same-origin referrer and omits Origin and Fetch Metadata
+        Then the reader accepts the request
+        But a request with a foreign origin or referrer is refused
 verification:
   unit_tests:
+    - id: backend/server/record_extensions_test.go::TestBuildReportsAMalformedExtensionsEntryAndKeepsTheValidOnes
+      proves: [report-malformed-extensions-config]
+    - id: backend/server/record_extensions_test.go::TestBuildRefusesADottedFileLinkedOutOfTheRepository
+      proves: [refuse-extension-files-outside-the-repository]
+    - id: backend/recordext/recordext_test.go::TestReadConfigCases
+      proves: [read-extension-config-alike]
+    - id: browser/tests/overlay-model.test.mjs::The panel reads the extension configuration as every Atlas reader does
+      proves: [read-extension-config-alike]
     - id: backend/server/server_test.go::TestStreamEndsWithTheWholeCorpus
       proves:
         - registry-reader
+    - id: backend/server/record_extensions_test.go::TestBuildMovesRecordExtensionsOutOfTheRecords
+      proves:
+        - split-record-extensions
+    - id: backend/server/record_extensions_test.go::TestBuildOmitsRecordExtensionsWhenThereAreNone
+      proves:
+        - split-record-extensions
+    - id: backend/server/record_extensions_test.go::TestWorkspaceCorpusPrefixesRecordExtensionsLikeRecords
+      proves:
+        - carry-workspace-record-extensions
+    - id: backend/server/record_extensions_test.go::TestBuildReportsADottedFileWithAnUndeclaredSuffix
+      proves:
+        - report-undeclared-extension-files
+    - id: backend/server/record_extensions_test.go::TestARegistryEntryReplacesTheProjectExtensions
+      proves:
+        - registry-extensions-replace-project
+    - id: backend/server/record_extensions_test.go::TestBuildFollowsTheRegistryEntry
+      proves:
+        - registry-extensions-replace-project
+    - id: browser/tests/build-scanner.test.mjs::The scanner builds from a go.mod that requires the published Core without a replace
+      proves:
+        - browser-scan-record-extensions
+    - id: backend/server/network_origin_test.go::TestNetworkReaderUsesSameOriginReferrerWithoutFetchMetadata
+      proves:
+        - network-reader-origin
+    - id: backend/server/network_host_test.go::TestNetworkReaderAdmitsItsOwnAddressAndRefusesForeignHostNames
+      proves:
+        - network-listener
+    - id: backend/cmd/facet/ui_listen_test.go::TestAtlasListenConfigReadsHostAndPort
+      proves:
+        - network-listener
+    - id: backend/cmd/facet/ui_listen_test.go::TestLoopbackHostTellsLocalFromReachableAddresses
+      proves:
+        - network-listener-override
 lineage:
   owner:
     team: atlas
@@ -22,6 +130,4 @@ lineage:
 knowledge:
   discoverability:
     question: Where can I open the reader?
-    answer: Run `facet ui` in the repository you want to read and open the local address it prints.
-
-
+    answer: Run `facet ui` in the repository you want to read and open the address it prints. Atlas binds to 127.0.0.1 by default. Configure atlas.host and atlas.port in .facetrc.yaml to change the listener; --host and --port override them, and a non-loopback address prints a warning; `facet ui --global` and the Review MCP listener stay on loopback.

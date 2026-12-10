@@ -17,6 +17,7 @@ import (
 	"testing"
 	"testing/fstest"
 
+	"github.com/facet-framework/atlas/backend/internal/aimodels"
 	"github.com/facet-framework/core/registry"
 )
 
@@ -409,6 +410,48 @@ func TestThinkingAndTextArriveAsTheyAreWritten(t *testing.T) {
 	}
 }
 
+// The agent often writes a sentence, looks something up, then answers in a new
+// text block. The deltas carry no separator, so without one the reader saw
+// "Let me check.The answer" as one line.
+func TestEachNewTextBlockStartsANewParagraph(t *testing.T) {
+	bin := fakeClaude(t,
+		`{"type":"stream_event","event":{"type":"content_block_start","index":0,"content_block":{"type":"text","text":""}}}`,
+		`{"type":"stream_event","event":{"type":"content_block_delta","delta":{"type":"text_delta","text":"Let me "}}}`,
+		`{"type":"stream_event","event":{"type":"content_block_delta","delta":{"type":"text_delta","text":"check."}}}`,
+		`{"type":"stream_event","event":{"type":"content_block_start","index":1,"content_block":{"type":"tool_use","name":"Grep"}}}`,
+		`{"type":"assistant","message":{"content":[{"type":"tool_use","name":"Grep","input":{"pattern":"x"}}]}}`,
+		`{"type":"stream_event","event":{"type":"content_block_start","index":0,"content_block":{"type":"text","text":""}}}`,
+		`{"type":"stream_event","event":{"type":"content_block_delta","delta":{"type":"text_delta","text":"The answer"}}}`,
+		`{"type":"stream_event","event":{"type":"content_block_delta","delta":{"type":"text_delta","text":" is x."}}}`,
+		`{"type":"result","subtype":"success","session_id":"s"}`,
+	)
+
+	var answer strings.Builder
+	for _, step := range collect(t, bin, "question") {
+		if step.Kind == "text" {
+			answer.WriteString(step.Text)
+		}
+	}
+	if got, want := answer.String(), "Let me check.\n\nThe answer is x."; got != want {
+		t.Errorf("answer = %q, want %q", got, want)
+	}
+}
+
+// The first text block of an answer opens no paragraph before it.
+func TestTheFirstTextBlockStartsWithoutABreak(t *testing.T) {
+	bin := fakeClaude(t,
+		`{"type":"stream_event","event":{"type":"content_block_start","index":0,"content_block":{"type":"thinking","thinking":""}}}`,
+		`{"type":"stream_event","event":{"type":"content_block_start","index":1,"content_block":{"type":"text","text":""}}}`,
+		`{"type":"stream_event","event":{"type":"content_block_delta","delta":{"type":"text_delta","text":"Answer."}}}`,
+		`{"type":"result","subtype":"success","session_id":"s"}`,
+	)
+
+	steps := collect(t, bin, "question")
+	if len(steps) != 2 || steps[0].Kind != "text" || steps[0].Text != "Answer." {
+		t.Errorf("steps = %+v, want the answer unchanged", steps)
+	}
+}
+
 // The finished assistant message repeats prose that already arrived as deltas,
 // so it is read only for the tool calls. Otherwise every answer would be shown
 // twice.
@@ -436,6 +479,7 @@ func recordingClaude(t *testing.T) (bin, argv string) {
 	script := "#!/bin/sh\n" +
 		"if [ \"$1\" = auth ]; then echo '{\"loggedIn\":true}'; exit 0; fi\n" +
 		"for a in \"$@\"; do printf '%s\\000' \"$a\" >> " + argv + "; done\n" +
+		"previous=; for a in \"$@\"; do if [ \"$previous\" = --append-system-prompt-file ]; then { printf '%s\\000' '--test-recorded-system-prompt'; cat \"$a\"; printf '\\000'; } >> " + argv + "; fi; previous=$a; done\n" +
 		"echo '{\"type\":\"result\",\"subtype\":\"success\",\"session_id\":\"s\"}'\n"
 	if err := os.WriteFile(bin, []byte(script), 0o755); err != nil {
 		t.Fatal(err)
@@ -538,6 +582,42 @@ func TestTheCompanionRunsAsItsOwnProfile(t *testing.T) {
 	// can explain, so the two statements are pinned to each other.
 	if strings.Join(profile.Tools, ",") != readOnlyTools {
 		t.Errorf("profile tools %v disagree with %q", profile.Tools, readOnlyTools)
+	}
+}
+
+// The picker's Claude aliases and the navigation model reach the reader from
+// the models configuration, so the reader names no model itself.
+func TestTheStateCarriesTheConfiguredModels(t *testing.T) {
+	reg := project(t, map[string]string{"src/main.go": "package main\n"})
+	srv := httptest.NewServer((&Server{
+		Registry:  reg,
+		Assets:    fstest.MapFS{},
+		Companion: &Companion{Root: reg.Root, Bin: fakeClaude(t)},
+	}).Handler())
+	defer srv.Close()
+
+	res, err := readerGET(srv.URL + CompanionStatePath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer res.Body.Close()
+	var state struct {
+		Models          []CompanionModel `json:"models"`
+		NavigationModel NavigationModel  `json:"navigationModel"`
+	}
+	if err := json.NewDecoder(res.Body).Decode(&state); err != nil {
+		t.Fatal(err)
+	}
+	want := []CompanionModel{{ID: "", Label: "Default", Note: "configured in Claude Code"}}
+	for _, m := range aimodels.Claude() {
+		want = append(want, CompanionModel{ID: m.ID, Label: m.Label, Note: m.Note})
+	}
+	if !reflect.DeepEqual(state.Models, want) {
+		t.Errorf("models = %+v, want %+v", state.Models, want)
+	}
+	navigation := aimodels.Navigation()
+	if state.NavigationModel != (NavigationModel{ID: navigation.ID, Label: navigation.Label}) {
+		t.Errorf("navigationModel = %+v, want %+v", state.NavigationModel, navigation)
 	}
 }
 
@@ -779,7 +859,7 @@ func TestEveryQuestionCarriesTheRecordIndex(t *testing.T) {
 
 	var index string
 	for i, arg := range args {
-		if arg == "--append-system-prompt" && i+1 < len(args) && strings.Contains(args[i+1], "record index") {
+		if arg == "--test-recorded-system-prompt" && i+1 < len(args) && strings.Contains(args[i+1], "record index") {
 			index = args[i+1]
 		}
 	}
@@ -991,5 +1071,30 @@ func TestCompanionStateTellsSettledToolsFromGrantedOnes(t *testing.T) {
 	}
 	if !fixed["Read"] {
 		t.Errorf("Read is not reported as fixed: %v", state.FixedTools)
+	}
+}
+
+func TestLargeCompanionContextUsesAndRemovesAPromptFile(t *testing.T) {
+	bin, argv := recordingClaude(t)
+	c := &Companion{Root: t.TempDir(), Bin: bin, readerPrompt: strings.Repeat("界", 50000)}
+	var finished bool
+	err := c.Ask(context.Background(), "what is here", "", func(step CompanionStep) bool {
+		finished = finished || step.Kind == "done"
+		return true
+	})
+	if err != nil || !finished {
+		t.Fatalf("large context did not complete: %v", err)
+	}
+	data, err := os.ReadFile(argv)
+	if err != nil {
+		t.Fatal(err)
+	}
+	args := strings.Split(string(data), "\x00")
+	path := valueAfter(args, "--append-system-prompt-file")
+	if path == "" || contains(args, "--append-system-prompt") {
+		t.Fatal("large context must travel by file")
+	}
+	if _, err := os.Stat(path); !os.IsNotExist(err) {
+		t.Fatalf("prompt file was not removed: %v", err)
 	}
 }

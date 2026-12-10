@@ -83,7 +83,7 @@ func (s *Server) directorySettings(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "invalid request", 400)
 		return
 	}
-	if req.Kind != "adr" && req.Kind != "bpmn" {
+	if defaultRepoReadDir(req.Kind) == "" {
 		http.Error(w, "unknown directory", 400)
 		return
 	}
@@ -93,10 +93,7 @@ func (s *Server) directorySettings(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, err.Error(), 400)
 		return
 	}
-	dir := cfg.ADRDirectory()
-	if req.Kind == "bpmn" {
-		dir = cfg.BPMNDirectory()
-	}
+	dir := configuredRepoReadDir(cfg, req.Kind)
 	_, _, line, err := directoryNode(root, req.Kind)
 	if err != nil {
 		http.Error(w, err.Error(), 400)

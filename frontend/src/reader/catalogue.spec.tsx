@@ -363,6 +363,35 @@ describe("the glossary grouped by the host's categories", () => {
     expect(where()).toBe("/glossary/Conflict");
   });
 
+  it("keeps the list where it is while a term opens, changes and closes beside it", async () => {
+    mount("/glossary", glossaryModel(), GROUPS);
+    await userEvent.click(screen.getByRole("button", { name: /^Queue/ }));
+    expect(where()).toBe("/glossary/Queue");
+    await userEvent.click(within(screen.getByTestId("term-definition")).getByText("Conflict"));
+    expect(where()).toBe("/glossary/Conflict");
+    await userEvent.click(
+      within(screen.getByTestId("term-detail")).getByRole("button", { name: "Close" }),
+    );
+    expect(where()).toBe("/glossary");
+    expect(window.scrollTo).not.toHaveBeenCalled();
+  });
+
+  it("starts a term at the top on a phone, where its card replaces the list", async () => {
+    const real = window.matchMedia;
+    window.matchMedia = ((query: string) => ({
+      ...real(query),
+      matches: query.includes("max-width: 767px"),
+    })) as typeof window.matchMedia;
+    try {
+      mount("/glossary", glossaryModel(), GROUPS);
+      await userEvent.click(screen.getByRole("button", { name: /^Queue/ }));
+      expect(where()).toBe("/glossary/Queue");
+      expect(window.scrollTo).toHaveBeenCalledWith({ top: 0 });
+    } finally {
+      window.matchMedia = real;
+    }
+  });
+
   it("says no record uses a term nothing refers to", () => {
     mount("/glossary/Rest", glossaryModel(), GROUPS);
     expect(screen.getByTestId("term-unused")).toBeInTheDocument();

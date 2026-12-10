@@ -105,6 +105,10 @@ type Shape struct {
 	// Label is where the name goes, already broken into lines. Nil when the
 	// element has no name.
 	Label *Label `json:"label,omitempty"`
+	// Decision is the id of the DMN decision a business rule task calls, as
+	// Camunda 7 (camunda:decisionRef) or Camunda 8 (zeebe:calledDecision)
+	// write it. Empty when the task names none.
+	Decision string `json:"decision,omitempty"`
 }
 
 // Line ends.

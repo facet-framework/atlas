@@ -15,6 +15,8 @@ import (
 	"time"
 	"unicode"
 	"unicode/utf8"
+
+	"github.com/facet-framework/atlas/backend/internal/navigation"
 )
 
 // CompanionScreenPath is where the reader posts what its page shows before
@@ -29,6 +31,9 @@ const maxScreenRunes = 24000
 // screenBodyLimit bounds the request body: the content at four bytes per
 // character, which no Atlas page reaches, plus room for the JSON around it.
 const screenBodyLimit = 4*maxScreenRunes + 4<<10
+
+// The navigation context can also carry 100 bounded destination descriptions.
+const navigationBodyLimit = 320 << 10
 
 // screenTTL is how long a posted screen can be asked about. The reader asks
 // right after it posts; the time only has to cover that, and a connection
@@ -48,9 +53,10 @@ var screenIDRe = regexp.MustCompile(`^[0-9a-f]{32}$`)
 
 // screen is one posted page.
 type screen struct {
-	Markdown string
-	Page     string
-	at       time.Time
+	Markdown     string
+	Page         string
+	Destinations []navigation.Destination
+	at           time.Time
 }
 
 // screenStore holds posted screens in memory, by random id.
@@ -68,6 +74,10 @@ func newScreenStore() *screenStore {
 // put stores one screen and returns its id. Expired entries go first; when
 // the store is still full, the oldest one does.
 func (s *screenStore) put(markdown, page string) (string, error) {
+	return s.putContext(screen{Markdown: markdown, Page: page})
+}
+
+func (s *screenStore) putContext(entry screen) (string, error) {
 	raw := make([]byte, 16)
 	if _, err := rand.Read(raw); err != nil {
 		return "", err
@@ -89,7 +99,8 @@ func (s *screenStore) put(markdown, page string) (string, error) {
 		delete(s.entries, s.order[0])
 		s.order = s.order[1:]
 	}
-	s.entries[id] = screen{Markdown: markdown, Page: page, at: now}
+	entry.at = now
+	s.entries[id] = entry
 	s.order = append(s.order, id)
 	return id, nil
 }
@@ -150,10 +161,15 @@ func (s *Server) postCompanionScreen(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var body struct {
-		Markdown string `json:"markdown"`
-		Page     string `json:"page"`
+		Markdown     string                   `json:"markdown"`
+		Page         string                   `json:"page"`
+		Destinations []navigation.Destination `json:"destinations"`
 	}
-	decoder := json.NewDecoder(http.MaxBytesReader(w, r.Body, screenBodyLimit))
+	limit := int64(screenBodyLimit)
+	if r.URL.Query().Get("navigation") == "1" {
+		limit = navigationBodyLimit
+	}
+	decoder := json.NewDecoder(http.MaxBytesReader(w, r.Body, limit))
 	if err := decoder.Decode(&body); err != nil {
 		var tooLarge *http.MaxBytesError
 		if errors.As(err, &tooLarge) {
@@ -168,7 +184,7 @@ func (s *Server) postCompanionScreen(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	markdown := strings.TrimSpace(stripControl(body.Markdown))
-	if markdown == "" {
+	if markdown == "" && len(body.Destinations) == 0 {
 		http.Error(w, "the screen is empty", http.StatusBadRequest)
 		return
 	}
@@ -176,7 +192,11 @@ func (s *Server) postCompanionScreen(w http.ResponseWriter, r *http.Request) {
 	if screenPageRe.MatchString(body.Page) {
 		page = body.Page
 	}
-	id, err := s.screenStore().put(markdown, page)
+	if !validDestinations(body.Destinations) {
+		http.Error(w, "invalid Atlas navigation catalogue", http.StatusBadRequest)
+		return
+	}
+	id, err := s.screenStore().putContext(screen{Markdown: markdown, Page: page, Destinations: body.Destinations})
 	if err != nil {
 		http.Error(w, "no id could be made", http.StatusInternalServerError)
 		return

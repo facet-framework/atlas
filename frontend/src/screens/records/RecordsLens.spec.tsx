@@ -175,12 +175,26 @@ describe("RecordsLens", () => {
     // Both directions of the registry relation are neighbours; the rest is not.
     expect(dot(IDS[1])).toHaveAttribute("data-state", "neighbour");
     expect(dot(IDS[3])).toHaveAttribute("data-state", "neighbour");
-    expect(dot(IDS[1])).toHaveAccessibleName("tasks/create/templates · 1/2 test named · neighbour");
+    expect(dot(IDS[1])).toHaveAccessibleName(
+      "tasks/create/templates · 1/2 with a test · neighbour",
+    );
     expect(dot(IDS[2])).toHaveAttribute("data-state", "plain");
     expect(focusName()).toBe("quick-add");
     // The whole field is one tab stop.
     expect(screen.getAllByTestId("lens-dot").filter((d) => d.tabIndex === 0)).toEqual([
       dot(IDS[0]),
+    ]);
+  });
+
+  it("sets the focus's domain and capability in mono in the lens head", () => {
+    renderInEnglish(<Lens />);
+    const head = screen.getByTestId("lens-focus-name").parentElement!;
+    const place = head.querySelector(".t-meta")!;
+    expect(place).toHaveTextContent("tasks / create");
+    expect(place).not.toHaveClass("t-mono");
+    expect([...place.querySelectorAll(".t-mono")].map((m) => m.textContent)).toEqual([
+      "tasks",
+      "create",
     ]);
   });
 
@@ -242,12 +256,12 @@ describe("RecordsLens", () => {
     expect(within(panel).getByText(/src\/quick-add\.spec\.ts/)).toBeInTheDocument();
     fireEvent.click(rows[1]);
     expect(within(panel).getByText("it fails well")).toBeInTheDocument();
-    expect(within(panel).getByText("No test names this promise.")).toBeInTheDocument();
+    expect(within(panel).getByText("This scenario has no test.")).toBeInTheDocument();
   });
 
   it("switches sections with the arrow keys and walks to a neighbour", () => {
     renderInEnglish(<Lens />);
-    const promises = screen.getByRole("tab", { name: /Promises/ });
+    const promises = screen.getByRole("tab", { name: /Scenarios/ });
     promises.focus();
     fireEvent.keyDown(promises, { key: "ArrowRight" });
     expect(screen.getByRole("tab", { name: /Knowledge/ })).toHaveAttribute("aria-selected", "true");
@@ -289,11 +303,11 @@ describe("RecordsLens", () => {
     renderInGerman(<Lens />);
     expect(screen.getAllByRole("radio")[0]).toHaveAccessibleName(germanLabel("Lens"));
     expect(
-      screen.getByRole("tab", { name: new RegExp(germanLabel("Promises")) }),
+      screen.getByRole("tab", { name: new RegExp(germanLabel("Scenarios")) }),
     ).toBeInTheDocument();
     expect(screen.getByRole("region", { name: germanLabel("All records") })).toBeInTheDocument();
     expect(dot(IDS[1])).toHaveAccessibleName(
-      `tasks/create/templates · 1/2 ${germanLabel("test named")} · ${germanLabel("neighbour")}`,
+      `tasks/create/templates · 1/2 ${germanLabel("with a test")} · ${germanLabel("neighbour")}`,
     );
     fireEvent.change(screen.getByRole("searchbox"), { target: { value: "search" } });
     expect(screen.getByTestId("lens-status")).toHaveTextContent(

@@ -66,7 +66,7 @@ function Pager({
       total={total}
       pageSizes={[size]}
       compact={ctx.mobile}
-      onPage={onPage}
+      onPageChange={onPage}
     />
   );
 }
@@ -532,7 +532,7 @@ export function Bench({ ctx }: { ctx: PageContext }) {
         <div
           style={{
             display: "grid",
-            gap: "var(--t-s-4)",
+            gap: "var(--t-space-lg)",
             gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))",
           }}
         >

@@ -1,3 +1,4 @@
+import { workspaceAddress } from "@/workspace-address";
 /**
  * The companion with code it has actually read — the question goes to an agent
  * running in the repo instead of to the planner in `companion.ts`.
@@ -41,6 +42,10 @@ export type AgentState = {
     reason?: string;
     hint?: string;
   };
+  navigation?: boolean;
+  lunaNavigation?: boolean;
+  /** The configured model that runs navigation turns. */
+  navigationModel?: { id: string; label: string };
   models: { id: string; label: string; note?: string }[];
   model: string;
 };
@@ -59,7 +64,8 @@ export type AgentHandlers = {
   /** A piece of the answer has arrived. */
   onText?: (text: string) => void;
   /** Done, with the session for the next question. */
-  onDone?: (session: string, cost: number) => void;
+  onWorkspace?: (id: string) => void;
+  onDone?: (session: string, cost: number, destination?: string) => void;
   /** Abort with a reason, or: there is no agent here. */
   onError?: (error: Error) => void;
 };
@@ -71,6 +77,7 @@ export type AgentStream = {
 };
 
 export type AgentOptions = {
+  workspace?: string;
   /** Creates the stream. Default is `EventSource`; tests pass their own version. */
   open?: (url: string) => AgentStream;
   /** Session to continue. Empty starts a new conversation. */
@@ -115,7 +122,7 @@ export function askAgent(
 
   let stream: AgentStream;
   try {
-    stream = open(`${AGENT_PATH}?${params.toString()}`);
+    stream = open(workspaceAddress(`${AGENT_PATH}?${params.toString()}`, options.workspace));
   } catch (error) {
     handlers.onError?.(error as Error);
     return () => {};
@@ -171,12 +178,23 @@ export function askAgent(
     if (step.text) handlers.onText?.(step.text);
   });
 
+  stream.addEventListener("workspace", (event) => {
+    const step = decode<{ text?: string }>(event.data);
+    if (step instanceof Error) return fail(step);
+    if (!closed && step.text && /^[a-f0-9]{32}$/.test(step.text)) {
+      close();
+      handlers.onWorkspace?.(step.text);
+    }
+  });
+
   stream.addEventListener("done", (event) => {
-    const step = decode<{ session?: string; cost?: number }>(event.data);
+    const step = decode<{ session?: string; cost?: number; target?: string }>(event.data);
     if (step instanceof Error) return fail(step);
     if (closed) return;
     close();
-    handlers.onDone?.(step.session ?? "", step.cost ?? 0);
+    if (typeof step.target === "string" && step.target) {
+      handlers.onDone?.(step.session ?? "", step.cost ?? 0, step.target);
+    } else handlers.onDone?.(step.session ?? "", step.cost ?? 0);
   });
 
   // 'failed' is the agent aborting, 'error' is EventSource's connection error.
@@ -229,7 +247,9 @@ export async function agentState(fetcher?: typeof fetch): Promise<AgentState | n
   const get = fetcher ?? (typeof fetch === "function" ? fetch : null);
   if (!get) return null;
   try {
-    const response = await get(AGENT_STATE_PATH, { headers: { accept: "application/json" } });
+    const response = await get(workspaceAddress(AGENT_STATE_PATH), {
+      headers: { accept: "application/json" },
+    });
     if (!response.ok) return null;
     const body: unknown = await response.json();
     // Validate the foreign response, including auth, before exposing AgentState.

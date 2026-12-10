@@ -3,6 +3,7 @@
  * with the one facet-ui pager, and every row opens what it names. */
 
 import { Badge, Button, DataTable, ListRow, Pagination, Section, sortRows } from "@facet-tools/ui";
+import { RecordName } from "@/screens/names";
 
 import { useSurfaceText as useText } from "@/screens/text";
 import { short } from "@/derive";
@@ -12,6 +13,7 @@ import type { PageContext } from "../context";
 import {
   declaredDefects,
   driftComparison,
+  driftMeasured,
   firstKnowledgeGap,
   newestRecords,
   openingsOf,
@@ -28,6 +30,9 @@ import {
 import { href } from "../route";
 import { Bench } from "./bench";
 import { AnchorCoverage } from "./coverage";
+
+/** The request the scan excerpt answers, as an address. */
+const CORPUS_REQUEST = "GET /api/corpus · application/json";
 
 const OPENINGS_PAGE = 5;
 const DEFECTS_PAGE = 5;
@@ -94,7 +99,7 @@ function Pager({
       total={total}
       pageSizes={[size]}
       compact={ctx.mobile}
-      onPage={onPage}
+      onPageChange={onPage}
     />
   );
 }
@@ -449,7 +454,11 @@ function Comparison({ ctx, s, set }: Props) {
               <div key={`${r.id}:${r.path}:${r.kind}`} role="listitem">
                 <ListRow
                   title={<span className="t-mono t-wrap">{r.path}</span>}
-                  sub={<span className="t-wrap">{`${r.id} · ${lostLabel(r, t)}`}</span>}
+                  sub={
+                    <span className="t-wrap">
+                      <RecordName id={r.id} /> · {lostLabel(r, t)}
+                    </span>
+                  }
                   onClick={() => ctx.go(record(r.id))}
                 />
               </div>
@@ -504,7 +513,7 @@ function Portfolio({ ctx, s, set }: Props) {
       features: ctx.derived.M.length,
       teams: teams.filter((x) => x.team).length,
     }),
-    ctx.model.scan.drift === undefined
+    !driftMeasured(ctx.model)
       ? t("ui.reader-pages.roles-drift-not-measured")
       : drifted
         ? t("ui.reader-pages.roles-count-wait-their-record", { count: drifted })
@@ -552,7 +561,7 @@ function Portfolio({ ctx, s, set }: Props) {
                 {slice(team.features, page, TEAM_ROWS).map((f) => (
                   <div key={f.id} role="listitem">
                     <ListRow
-                      title={<span className="t-mono t-wrap">{f.id}</span>}
+                      title={<RecordName id={f.id} className="t-wrap" />}
                       sub={[
                         t("ui.reader-pages.roles-count-depend", { count: f.dependents }),
                         f.knowledgeOpen
@@ -625,7 +634,7 @@ function Register({ ctx, s, set }: Props) {
             rows={slice(sorted, s.register, REGISTER_PAGE)}
             rowKey={(r) => r.id}
             sort={sort}
-            onSort={(key) =>
+            onSortChange={({ key }) =>
               set({
                 registerSort: {
                   key: key as keyof RecordState,
@@ -684,7 +693,7 @@ function Register({ ctx, s, set }: Props) {
       </Section>
       <Section
         title={t("ui.reader-pages.roles-scan-excerpt")}
-        meta="GET /api/corpus · application/json"
+        meta={<span className="t-mono">{CORPUS_REQUEST}</span>}
         actions={
           <Button size="small" variant="quiet" icon="copy" onClick={() => ctx.copy(json)}>
             {t("ui.reader-pages.roles-copy")}

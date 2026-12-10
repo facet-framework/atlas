@@ -176,11 +176,41 @@ describe("a knowledge row", () => {
   });
 });
 
+it("combines promise filter chips and toggles each independently", async () => {
+  mount("/contents/promises");
+  const user = userEvent.setup();
+  const toolbar = within(screen.getByRole("toolbar"));
+  const chip = (label: string) => toolbar.getByRole("button", { name: new RegExp(`^${label}\\b`) });
+  const rows = () =>
+    within(screen.getByRole("list", { name: "Scenarios" })).getAllByRole("listitem");
+
+  await user.click(chip("open"));
+  const openCount = rows().length;
+  await user.click(chip("with a test"));
+  expect(chip("open")).toHaveAttribute("aria-pressed", "true");
+  expect(chip("with a test")).toHaveAttribute("aria-pressed", "true");
+  expect(rows().length).toBeGreaterThan(openCount);
+
+  await user.click(chip("tasks"));
+  await user.click(chip("sync"));
+  await user.click(chip("open"));
+  expect(chip("open")).toHaveAttribute("aria-pressed", "false");
+  expect(chip("with a test")).toHaveAttribute("aria-pressed", "true");
+
+  await user.click(screen.getByRole("radio", { name: "Mosaic" }));
+  const mosaic = within(screen.getByTestId("promise-mosaic"));
+  expect(mosaic.getByRole("region", { name: "tasks" })).toBeVisible();
+  expect(mosaic.getByRole("region", { name: "sync" })).toBeVisible();
+  await user.click(chip("tasks"));
+  expect(mosaic.queryByRole("region", { name: "tasks" })).not.toBeInTheDocument();
+  expect(mosaic.getByRole("region", { name: "sync" })).toBeVisible();
+});
+
 describe("a promise on the Promises page", () => {
   it("opens into its Given/When/Then reader and leads to its record", async () => {
     mount("/contents/promises");
     await userEvent.click(screen.getByRole("radio", { name: "List" }));
-    const list = screen.getByRole("list", { name: "Promises" });
+    const list = screen.getByRole("list", { name: "Scenarios" });
     const row = within(list)
       .getAllByRole("button")
       .find((b) => b.textContent?.includes("task-added"))!;
@@ -197,15 +227,15 @@ describe("a promise on the Promises page", () => {
     phone();
     mount("/contents/promises");
     await userEvent.click(screen.getByRole("radio", { name: "List" }));
-    const row = within(screen.getByRole("list", { name: "Promises" }))
+    const row = within(screen.getByRole("list", { name: "Scenarios" }))
       .getAllByRole("button")
       .find((b) => b.textContent?.includes("task-added"))!;
     await userEvent.click(row);
-    const sheet = screen.getByRole("dialog", { name: "Promise" });
+    const sheet = screen.getByRole("dialog", { name: "Scenario" });
     expect(within(sheet).getByTestId("promise-detail")).toBeInTheDocument();
     await userEvent.click(within(sheet).getByRole("button", { name: "Close" }));
-    expect(screen.queryByRole("dialog", { name: "Promise" })).toBeNull();
-    expect(screen.getByRole("list", { name: "Promises" })).toBeInTheDocument();
+    expect(screen.queryByRole("dialog", { name: "Scenario" })).toBeNull();
+    expect(screen.getByRole("list", { name: "Scenarios" })).toBeInTheDocument();
     expect(where()).toBe("/contents/promises");
   });
 });
@@ -247,7 +277,9 @@ describe("the Deviations page", () => {
 
   it("says when no promise deviates", () => {
     mount("/contents/deviations");
-    expect(screen.getByTestId("deviations-page")).toHaveTextContent("No promise deviates.");
+    expect(screen.getByTestId("deviations-page")).toHaveTextContent(
+      "There are no scenarios with deviations.",
+    );
     expect(screen.queryByRole("list", { name: "Deviations" })).toBeNull();
   });
 });

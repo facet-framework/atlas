@@ -1,0 +1,107 @@
+schema_version: '0.1'
+id: workspace/hosting/confirmed-check
+lifecycle: active
+intent:
+  summary: A check inside the coverage squares, cells and dots marks every scenario and record the owner confirmed, wherever Atlas shows coverage.
+contract:
+  scenarios:
+    - id: what-counts-as-confirmed
+      statement: |
+        Given a record's scenarios with declared sources and, while the reader can stage review changes, staged ones
+        Then a staged change that is not stale decides: the scenario counts as confirmed when it stages 'owner' and not when it stages anything else
+        And without one, the scenario counts as confirmed when it declares 'source: owner'; a stale change is not applied, so it counts as not staged
+        And a record counts as confirmed when every scenario without a deviation does
+    - id: lens-square-and-legend
+      statement: |
+        Given the Records lens
+        Then the square of each confirmed record carries a check, its name says so, and the legend explains the check
+    - id: lens-card-dots
+      statement: |
+        Given a record in focus in the Records lens
+        Then the dot of each confirmed scenario in its card carries a check, and its fill stays its coverage colour
+        And the card's head carries the record's check after its coverage
+    - id: list-table-and-focus-map
+      statement: |
+        Given the Records list, table or focus map
+        Then a confirmed record carries a check after its coverage
+        And every row of the list and the table keeps the check's slot, empty when unconfirmed, and gives the count a fixed width, so the coverage bars line up
+    - id: record-mosaic-and-cards
+      statement: |
+        Given a record page
+        Then each confirmed scenario's square in the mosaic carries a check, and so does its card's head
+        And the mosaic's name and each square's title say how many and which the owner confirmed
+        And an unconfirmed scenario carries none
+    - id: product-selection
+      statement: |
+        Given a record chosen on the Product page, in the treemap or as a storey of the city's buildings
+        Then the selection marks the record when it is confirmed and each confirmed scenario's cell
+        And a storey of the city's towers, which is a scenario, shows the check on the scenario when it is confirmed and on its record when that is
+    - id: capability-and-domain-mosaics
+      statement: |
+        Given a capability or domain page
+        Then a confirmed record's card carries a check, and so does each confirmed scenario's cell in the capability's test mosaic and table
+        And each confirmed record's cell in the domain's mosaic
+    - id: promise-mosaic
+      statement: |
+        Given the promise mosaic
+        Then each confirmed promise's cell carries a check and the explanation above names it
+        And each record's text for screen readers says how many the owner confirmed
+    - id: legible-in-one-coverage-colour
+      statement: |
+        Given any theme and mode the design system ships
+        Then every coverage square, cell and dot is drawn in one shared green when every scenario has a test and one shared orange when not
+        And the check reaches at least 3:1 against each fill it is drawn on, because a check that does not stand out from its square tells the reader nothing
+verification:
+  unit_tests:
+    - id: frontend/src/reader/confirmed-check.spec.tsx::counts declared and current staged owners, leaves stale ones out, and needs every scenario
+      proves:
+        - what-counts-as-confirmed
+    - id: frontend/src/reader/confirmed-check.spec.tsx::marks the lens square of a confirmed record, names it and explains it in the legend
+      proves:
+        - lens-square-and-legend
+    - id: frontend/src/reader/confirmed-check.spec.tsx::marks each confirmed scenario's dot in the lens card
+      proves:
+        - lens-card-dots
+    - id: frontend/src/reader/confirmed-check.spec.tsx::puts the record's check after its coverage in the list and the table, in a slot every row keeps
+      proves:
+        - list-table-and-focus-map
+    - id: frontend/src/reader/confirmed-check.spec.tsx::puts the record's check on its tile in the focus map
+      proves:
+        - list-table-and-focus-map
+    - id: frontend/src/reader/confirmed-check.spec.tsx::marks each confirmed scenario's square in the mosaic and its card
+      proves:
+        - record-mosaic-and-cards
+    - id: frontend/src/reader/confirmed-check.spec.tsx::marks only the confirmed one when one of three is
+      proves:
+        - record-mosaic-and-cards
+    - id: frontend/src/reader/confirmed-check.spec.tsx::marks the chosen record's scenario cells and the record in the selection
+      proves:
+        - product-selection
+    - id: frontend/src/reader/product-city.spec.tsx::marks the chosen storey's confirmed scenario and its fully confirmed record beside the city
+      proves:
+        - product-selection
+    - id: frontend/src/reader/confirmed-check.spec.tsx::marks the confirmed record's card and cells on its capability and its cell on its domain
+      proves:
+        - capability-and-domain-mosaics
+    - id: frontend/src/reader/confirmed-check.spec.tsx::marks each confirmed promise's cell and explains it
+      proves:
+        - promise-mosaic
+    - id: frontend/src/reader/confirmed-check.spec.tsx::drops the check when a staged change withdraws a declared owner, and keeps it when that change is stale
+      proves:
+        - what-counts-as-confirmed
+    - id: frontend/src/reader/confirmed-check.spec.tsx::keeps a confirmed scenario's dot in its coverage colour when it has no test
+      proves:
+        - lens-card-dots
+    - id: frontend/src/screens/records/confirmed-contrast.spec.ts::reaches 3:1 on every fill the check is drawn on, in every theme and mode
+      proves:
+        - legible-in-one-coverage-colour
+    - id: frontend/src/screens/records/confirmed-contrast.spec.ts::draws every coverage square and cell in the one shared green and orange
+      proves:
+        - legible-in-one-coverage-colour
+    - id: frontend/src/reader/confirmed-check.spec.tsx::never carries the check, and the record counts on the remaining scenarios alone
+      proves:
+        - what-counts-as-confirmed
+lineage:
+  owner:
+    team: atlas
+  created_at: '2026-12-06'

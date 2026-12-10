@@ -7,6 +7,8 @@ import (
 	"fmt"
 	"io"
 	"strings"
+
+	"golang.org/x/text/encoding/ianaindex"
 )
 
 // The namespaces a BPMN 2.0 file speaks. Matched by URI, never by prefix: a
@@ -46,9 +48,12 @@ var (
 type node struct {
 	space, local string
 	attrs        map[string]string
-	namespaces   map[string]string
-	children     []*node
-	text         strings.Builder
+	// vendor holds the namespaced attributes a modeller adds, keyed by
+	// namespace URI and local name. Nil when the element carries none.
+	vendor     map[xml.Name]string
+	namespaces map[string]string
+	children   []*node
+	text       strings.Builder
 }
 
 func (n *node) is(space, local string) bool { return n.space == space && n.local == local }
@@ -72,6 +77,7 @@ func parseTree(src []byte) (*node, error) {
 		return nil, fmt.Errorf("%w: %d bytes, at most %d", ErrTooLarge, len(src), MaxInputBytes)
 	}
 	dec := xml.NewDecoder(bytes.NewReader(src))
+	dec.CharsetReader = xmlCharsetReader
 	dec.Strict = true
 
 	var root *node
@@ -122,6 +128,11 @@ func parseTree(src []byte) (*node, error) {
 				// vendor's "name" can never shadow the model's.
 				if a.Name.Space == "" {
 					n.attrs[a.Name.Local] = a.Value
+				} else if a.Name.Space != "xmlns" {
+					if n.vendor == nil {
+						n.vendor = map[xml.Name]string{}
+					}
+					n.vendor[a.Name] = a.Value
 				}
 			}
 			if len(stack) == 0 {
@@ -139,8 +150,7 @@ func parseTree(src []byte) (*node, error) {
 		case xml.CharData:
 			if len(stack) > 0 {
 				top := stack[len(stack)-1]
-				// Bounded by MaxInputBytes already: the text cannot be longer
-				// than the input it came from.
+				// The input byte limit also bounds the decoded text.
 				top.text.Write(t)
 			}
 		}
@@ -153,4 +163,15 @@ func parseTree(src []byte) (*node, error) {
 			ErrNotBPMN, root.space, root.local, nsModel)
 	}
 	return root, nil
+}
+
+func xmlCharsetReader(label string, input io.Reader) (io.Reader, error) {
+	switch strings.ToLower(label) {
+	case "iso-8859-1", "latin1", "windows-1252", "us-ascii":
+		enc, err := ianaindex.IANA.Encoding(label)
+		if err == nil && enc != nil {
+			return enc.NewDecoder().Reader(input), nil
+		}
+	}
+	return nil, fmt.Errorf("unsupported XML encoding %q", label)
 }

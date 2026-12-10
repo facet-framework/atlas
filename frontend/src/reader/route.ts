@@ -1,3 +1,4 @@
+import { workspaceAddress, workspaceID } from "@/workspace-address";
 /** Places in Atlas and their addresses. */
 
 /** The Overview's address, the root every other place hangs under. */
@@ -8,6 +9,10 @@ export const ROOT = "/";
 
 export const SECTION_MARK = "-";
 
+/** The content kind listing the scanned files; one file's place hangs under it:
+ * `/contents/files/<path>`. */
+export const FILES_KIND = "files";
+
 export type Route =
   | { area: "overview" }
   | { area: "product" }
@@ -15,7 +20,7 @@ export type Route =
   | { area: "capability"; domain: string; capability: string }
   | { area: "records" }
   | { area: "record"; id: string; section?: string }
-  | { area: "contents"; kind?: string }
+  | { area: "contents"; kind?: string; file?: string }
   | { area: "glossary"; term?: string }
   | { area: "settings"; section?: string }
   | { area: "plugin"; plugin: string; rest: string }
@@ -40,6 +45,8 @@ export function href(route: Route): string {
         ? `/record/${enc(route.id)}/${SECTION_MARK}/${encodeURIComponent(route.section)}`
         : `/record/${enc(route.id)}`;
     case "contents":
+      if (route.kind === FILES_KIND && route.file)
+        return `/contents/${FILES_KIND}/${enc(route.file)}`;
       return route.kind ? `/contents/${encodeURIComponent(route.kind)}` : `/contents`;
     case "glossary":
       return route.term ? `/glossary/${encodeURIComponent(route.term)}` : `/glossary`;
@@ -67,13 +74,38 @@ export function readAddress(mode: Addressing, location: Pick<Location, "pathname
   return path.startsWith(ROOT) ? path : ROOT;
 }
 
+/** The query parameter an inspection overlay opens a record with: the
+ * `data-facet-ref` of the element it inspected. */
+export const INSPECT_PARAM = "facet-inspect";
+
+// @facet: workspace/hosting/inspect-overlay
+// @facet-role: related
+/** The scenarios of record `id` an inspected element names in `search`
+ * (`?facet-inspect=[registry:]feature#scenario,…`); none for another record or
+ * a reference to the whole feature. */
+export function inspectedScenarios(id: string, search: string): string[] {
+  const ref = new URLSearchParams(search).get(INSPECT_PARAM)?.trim() ?? "";
+  const hash = ref.indexOf("#");
+  if (hash < 0) return [];
+  const colon = ref.indexOf(":");
+  const feature = ref.slice(colon >= 0 && colon < hash ? colon + 1 : 0, hash);
+  if (feature !== id) return [];
+  return ref
+    .slice(hash + 1)
+    .split(",")
+    .map((x) => x.trim())
+    .filter(Boolean);
+}
+
 /** The URL to put into the browser's history for `path` under `mode`. */
 export function addressUrl(
   mode: Addressing,
   path: string,
   location: Pick<Location, "pathname" | "search">,
 ) {
-  return mode === "path" ? path : `${location.pathname}${location.search}#${path}`;
+  return mode === "path"
+    ? workspaceAddress(path, workspaceID(location.search))
+    : `${location.pathname}${location.search}#${path}`;
 }
 
 // @facet: workspace/navigation/places
@@ -111,6 +143,9 @@ export function parse(pathname: string): Route {
       break;
     }
     case "contents":
+      // A file's place sits under the files kind; its path keeps its own slashes.
+      if (rest[0] === FILES_KIND && rest.length > 1)
+        return { area: "contents", kind: FILES_KIND, file: rest.slice(1).join("/") };
       return rest[0] ? { area: "contents", kind: rest[0] } : { area: "contents" };
     case "glossary":
       return rest[0] ? { area: "glossary", term: rest[0] } : { area: "glossary" };
@@ -125,6 +160,36 @@ export function parse(pathname: string): Route {
       return rest[0] ? { area: "ask", session: rest[0] } : { area: "ask" };
   }
   return { area: "unknown", path: pathname };
+}
+
+/**
+ * A workspace switch without an explicit destination keeps the current area.
+ * Drop object IDs from the old workspace and land on their owning lists.
+ */
+export function workspaceSwitchPath(pathname: string): string {
+  const route = parse(pathname);
+  switch (route.area) {
+    case "overview":
+    case "product":
+    case "records":
+      return href(route);
+    case "settings":
+      return href(route.section?.startsWith("plugin-") ? { area: "settings" } : route);
+    case "record":
+      return href({ area: "records" });
+    case "domain":
+    case "capability":
+      return href({ area: "product" });
+    case "contents":
+      return href({ area: "contents", kind: route.kind });
+    case "glossary":
+      return href({ area: "glossary" });
+    case "ask":
+      return href({ area: "ask" });
+    case "plugin":
+    case "unknown":
+      return ROOT;
+  }
 }
 
 /** The key of the area bar entry a route belongs to. */

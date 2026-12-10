@@ -12,9 +12,10 @@ import {
 } from "@facet-tools/ui";
 
 import { useText } from "../text";
+import { RecordName } from "../names";
 import type { TextKey } from "../text";
 import { KeyValues, KindFrame, MiniStat, RecordRef, short } from "./frame";
-import { DetailCard, originOf, type CardOrigin } from "./detail";
+import { DetailCard } from "./detail";
 import type { DayCount, KnowledgeRow, OpsEntry, TeamProvenance, ViewDef } from "./model";
 import { sharePercent } from "../../share";
 
@@ -55,7 +56,7 @@ export function KnowledgePage(p: KnowledgePageProps) {
   const { t, plural, number } = useText();
   const all = p.totals.filled + p.totals.open;
   const slot = p.slot ?? 0;
-  const [card, setCard] = useState<{ id: string; slot: number; origin?: CardOrigin } | null>(null);
+  const [card, setCard] = useState<{ id: string; slot: number } | null>(null);
   const cardRow = card ? p.rows.find((r) => r.id === card.id) : undefined;
   const cardAnswer =
     card && cardRow ? (cardRow.answers?.[card.slot] ?? cardRow.slots[card.slot]) : null;
@@ -127,9 +128,7 @@ export function KnowledgePage(p: KnowledgePageProps) {
                       })}
                       aria-haspopup="dialog"
                       aria-expanded={(card?.id === r.id && card.slot === i) || undefined}
-                      onClick={(e) =>
-                        setCard({ id: r.id, slot: i, origin: originOf(e.currentTarget) })
-                      }
+                      onClick={() => setCard({ id: r.id, slot: i })}
                     >
                       <Icon name="check" size={12} />
                       <span className="t-wrap t-hide-mobile">{v}</span>
@@ -157,7 +156,7 @@ export function KnowledgePage(p: KnowledgePageProps) {
             page={p.page}
             pageSize={p.pageSize}
             total={p.total}
-            onPage={p.onPage}
+            onPageChange={p.onPage}
             compact={p.mobile}
           />
         </div>
@@ -172,7 +171,7 @@ export function KnowledgePage(p: KnowledgePageProps) {
                 label: s,
                 count: p.openPerSlot[i],
               }))}
-              onChange={(v) => p.onSlot?.(Number(v))}
+              onValueChange={(v) => p.onSlot?.(Number(v))}
             />
           </div>
           <ul
@@ -214,7 +213,7 @@ export function KnowledgePage(p: KnowledgePageProps) {
             page={p.page}
             pageSize={p.pageSize}
             total={p.openPerSlot[slot]}
-            onPage={p.onPage}
+            onPageChange={p.onPage}
             compact={p.mobile}
           />
         </div>
@@ -222,11 +221,9 @@ export function KnowledgePage(p: KnowledgePageProps) {
       {card && cardAnswer != null ? (
         <DetailCard
           testId="knowledge-card"
-          label={`${p.slots[card.slot]} · ${card.id}`}
           eyebrow={p.slots[card.slot]}
           title={p.questions?.[card.slot] ?? p.slots[card.slot]}
-          meta={<span className="t-mono">{card.id}</span>}
-          origin={card.origin}
+          meta={<RecordName id={card.id} />}
           mobile={p.mobile}
           onClose={() => setCard(null)}
           footer={
@@ -390,7 +387,8 @@ export type ProvenancePageProps = {
   undated: number;
   mobile?: boolean;
   onView?: (v: ProvenanceView) => void;
-  onPickDay?: (date: string) => void;
+  /** A day picked in the calendar; null when the picked one is picked again. */
+  onPickDay?: (date: string | null) => void;
   onOpenRecord?: (id: string) => void;
   onTeam?: (id: string) => void;
 };
@@ -522,8 +520,8 @@ export function ProvenancePage(p: ProvenancePageProps) {
                 cell={p.mobile ? 14 : 44}
                 from={p.range.from}
                 to={p.range.to}
-                selected={p.selectedDay?.date}
-                onPick={p.onPickDay}
+                value={p.selectedDay?.date}
+                onValueChange={p.onPickDay}
               />
             </div>
             <BarChart

@@ -35,7 +35,7 @@ function Pager({
       total={total}
       pageSizes={[PAGE]}
       compact={ctx.mobile}
-      onPage={onPage}
+      onPageChange={onPage}
     />
   );
 }
@@ -59,17 +59,17 @@ export function AnchorCoverage({ ctx }: { ctx: PageContext }) {
           total: nf(c.measure.total),
         })
       : c.measure.unit === "files"
-        ? t("ui.reader-pages.coverage-count-files-lines-not-counted", {
+        ? t("ui.reader-pages.coverage-count-files-total-line-count-unavailable", {
             count: c.measure.undescribed,
           })
         : "—";
   return (
-    <div data-testid="overview-dev-coverage">
+    <div className="overview-coverage" data-testid="overview-dev-coverage">
       <Section title={t("ui.reader-pages.coverage-anchors-files")}>
         <div
           style={{
             display: "grid",
-            gap: "var(--t-s-4)",
+            gap: "var(--t-space-lg)",
             gridTemplateColumns: "repeat(auto-fit, minmax(280px, 1fr))",
           }}
         >

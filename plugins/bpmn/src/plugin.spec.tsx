@@ -51,6 +51,23 @@ describe("The area registration", () => {
       state: { path: null },
     });
   });
+
+  it("opens a file on the element its address names after the mark", () => {
+    const { host } = loadPlugin();
+    expect(
+      host.areas.open("processes", "docs/bpmn/order.bpmn/-/Task_Check"),
+    ).toEqual({
+      name: "processes",
+      state: { path: "docs/bpmn/order.bpmn", selected: "Task_Check" },
+    });
+    // The address keeps only the file: a selection is not a place of its own.
+    expect(
+      host.areas.placeOf({
+        name: "processes",
+        state: { path: "docs/bpmn/order.bpmn", selected: "Task_Check" },
+      }),
+    ).toBe("docs/bpmn/order.bpmn");
+  });
 });
 
 describe("The settings page", () => {

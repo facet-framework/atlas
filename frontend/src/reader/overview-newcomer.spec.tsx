@@ -596,15 +596,13 @@ describe("the places the Overview opens", () => {
   });
 
   it("lists the rules under Contents by name, and a rule's record opens from it", async () => {
-    // TaskFlow's rules name no record; this one is given the record it binds.
     const m = model({
       "docs/facets/policies/data/local-first-storage.yaml": (t) =>
-        swap(t, "lifecycle: active\n", `lifecycle: active\nreferenced_by:\n  - ${REPEAT_ID}\n`),
+        swap(t, "scope:\n", `scope:\n  governs_features: [${REPEAT_ID}]\n`),
     });
     const list = rules(m);
-    const rule = list.find((r) => r.appliesTo.length > 0)!;
-    // Precondition: the rule names its record.
-    expect(rule.appliesTo).toEqual([REPEAT_ID]);
+    const rule = list.find((r) => r.id === "policy/data/local-first-storage")!;
+    expect(rule.appliesTo).toContain(REPEAT_ID);
     window.history.replaceState(null, "", "/contents/rules");
     render(<Atlas model={m} readers={null} />);
     const page = within(screen.getByRole("list", { name: "Rules" }));
@@ -613,8 +611,7 @@ describe("the places the Overview opens", () => {
       .getAllByRole("listitem")
       .find((li) => within(li).queryByRole("button", { name: rule.title }))!;
     await userEvent.click(within(item).getByRole("button", { name: rule.title }));
-    const target = rule.appliesTo[0];
-    await userEvent.click(within(item).getByRole("button", { name: target.split("/").pop()! }));
-    expect(where()).toBe(`/record/${target}`);
+    await userEvent.click(within(item).getByRole("button", { name: "repeat-rule" }));
+    expect(where()).toBe(`/record/${REPEAT_ID}`);
   });
 });

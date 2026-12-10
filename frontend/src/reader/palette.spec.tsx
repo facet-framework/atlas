@@ -15,7 +15,7 @@ const where = () => window.location.pathname;
 function mount(model: AtlasModel = base, path = "/") {
   window.history.replaceState(null, "", path);
   render(<Atlas model={model} readers={null} />);
-  fireEvent.keyDown(window, { key: "k", ctrlKey: true });
+  fireEvent.keyDown(document, { key: "k", ctrlKey: true });
   return screen.getByRole("dialog");
 }
 
@@ -115,14 +115,14 @@ describe("the palette in the Atlas shell", () => {
     expect(decodeURIComponent(where())).toBe(`/record/${pair.id}`);
 
     window.history.replaceState(null, "", "/contents");
-    fireEvent.keyDown(window, { key: "k", ctrlKey: true });
+    fireEvent.keyDown(document, { key: "k", ctrlKey: true });
     typeIn(pair.path);
     await userEvent.click(rowWith(`${pair.path}:${pair.line}`));
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
     expect(decodeURIComponent(where())).toBe(`/record/${pair.id}`);
 
     const file = base.scan.unanchoredFiles![0];
-    fireEvent.keyDown(window, { key: "k", ctrlKey: true });
+    fireEvent.keyDown(document, { key: "k", ctrlKey: true });
     typeIn(file.path);
     await userEvent.click(rowWith(file.path));
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
@@ -138,7 +138,7 @@ describe("the palette in the Atlas shell", () => {
     await user.keyboard("{Escape}");
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
 
-    fireEvent.keyDown(window, { key: "k", ctrlKey: true });
+    fireEvent.keyDown(document, { key: "k", ctrlKey: true });
     await user.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Close" }));
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
     expect(where()).toBe("/");
@@ -176,6 +176,34 @@ describe("the palette in the Atlas shell", () => {
     expect(row).toHaveTextContent(word);
   });
 
+  it("sets a record id as a row's second line in mono and a found summary in the text family", () => {
+    const first = listedRecords(base)[0];
+    mount();
+    const idRow = options().find((o) => o.textContent?.includes(first.id))!;
+    expect(within(idRow).getByTestId("palette-sub")).toHaveClass("t-mono");
+    const rec = listedRecords(base).find((r) => r.summary.trim().split(/\s+/).length > 3)!;
+    const word = rec.summary
+      .split(/[^\p{L}]+/u)
+      .find(
+        (w) =>
+          w.length > 5 &&
+          !listedRecords(base).some((r) => r.id.toLowerCase().includes(w.toLowerCase())),
+      )!;
+    typeIn(word);
+    const summaryRow = options().find((o) => o.textContent?.includes(rec.id.split("/").pop()!))!;
+    expect(within(summaryRow).getByTestId("palette-sub")).not.toHaveClass("t-mono");
+  });
+
+  it("sets an area's id in mono", () => {
+    mount();
+    const domain = base.domains[0];
+    typeIn(domain.name);
+    const sub = within(screen.getByRole("dialog"))
+      .getAllByTestId("palette-sub")
+      .find((s) => s.textContent === domain.name);
+    expect(sub).toHaveClass("t-mono");
+  });
+
   it("finds what no record describes: a file without a record and an anchor whose record is absent", async () => {
     // The fixture scan reports an anchor whose record does not exist, and files no anchor names.
     const orphan = base.scan.orphanAnchors?.[0];
@@ -193,7 +221,7 @@ describe("the palette in the Atlas shell", () => {
     await userEvent.click(rowWith(`${orphan!.path}:${orphan!.line}`));
     expect(where()).toBe("/contents/anchor");
 
-    fireEvent.keyDown(window, { key: "k", ctrlKey: true });
+    fireEvent.keyDown(document, { key: "k", ctrlKey: true });
     typeIn(file!.path);
     expect(rowWith(file!.path)).toHaveTextContent("File without a record");
     await userEvent.click(rowWith(file!.path));
@@ -284,7 +312,7 @@ describe("the palette in the Atlas shell", () => {
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
     expect(where()).toBe(`/glossary/${term.term}`);
 
-    fireEvent.keyDown(window, { key: "k", ctrlKey: true });
+    fireEvent.keyDown(document, { key: "k", ctrlKey: true });
     typeIn("Drift");
     await userEvent.click(
       within(screen.getByRole("dialog"))
@@ -293,7 +321,7 @@ describe("the palette in the Atlas shell", () => {
     );
     expect(where()).toBe("/contents/drift");
 
-    fireEvent.keyDown(window, { key: "k", ctrlKey: true });
+    fireEvent.keyDown(document, { key: "k", ctrlKey: true });
     typeIn("language");
     await userEvent.click(screen.getByRole("option", { name: /^Language/ }));
     expect(where()).toBe("/settings/language");

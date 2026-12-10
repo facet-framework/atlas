@@ -10,6 +10,7 @@ import {
 } from "@facet-tools/ui";
 
 import { useText } from "../text";
+import { RecordName } from "../names";
 import type { TextKey } from "../text";
 import { KeyValues, KindFrame, MiniStat } from "./frame";
 import type { CalibrationMetric, Outlier, TaxDomain, ViewDef } from "./model";
@@ -115,7 +116,7 @@ export function TaxonomyPage(p: TaxonomyPageProps) {
                     onClick={() => p.onSelect?.(d.id)}
                   >
                     <span className="t-h3">{d.title}</span>
-                    <span className="t-meta">{d.id}</span>
+                    <span className="t-meta t-mono">{d.id}</span>
                   </button>
                   <span className="t-badge t-badge--plain t-hide-mobile">{d.klass}</span>
                   <span className="t-meta t-hide-mobile">{d.team}</span>
@@ -140,7 +141,7 @@ export function TaxonomyPage(p: TaxonomyPageProps) {
                           <span className="t-c-tree__indent" aria-hidden="true" />
                           <span className="t-c-tree__name">
                             <span>{c.title}</span>
-                            <span className="t-meta">{c.id}</span>
+                            <span className="t-meta t-mono">{c.id}</span>
                           </span>
                           <span className="t-meta t-hide-mobile">
                             {t("ui.screens-contents.structure-count-promises", {
@@ -319,7 +320,7 @@ const SIDE: Record<Outlier["side"], TextKey> = {
 
 /** Calibration: whether the registry has the shape the specification suggests. */
 export function CalibrationPage(p: CalibrationPageProps) {
-  const { t, plural } = useText();
+  const { t } = useText();
   const outside = sum(p.metrics.map((m) => m.above + m.below));
   const inBand = p.metrics.filter((m) => m.median >= m.band.low && m.median <= m.band.high).length;
   const metric = p.metric ?? p.metrics[0]?.key;
@@ -329,19 +330,16 @@ export function CalibrationPage(p: CalibrationPageProps) {
     <KindFrame
       groupId="Registry"
       testId="calibration-page"
-      kindLabel={t("ui.screens-contents.structure-calibration")}
+      kindLabel={t("ui.screens-contents.structure-registry-comparison")}
       group="Registry"
       figure={inBand}
       of={p.metrics.length}
       tone={inBand === p.metrics.length ? "ok" : "warn"}
-      sentence={t("ui.screens-contents.structure-inband-total-lie-within-band", {
-        inBand: plural("ui.screens-contents.structure-count-medians", inBand),
-        total: plural("ui.screens-contents.structure-count-medians", p.metrics.length),
-      })}
+      sentence={t("ui.screens-contents.structure-metrics-middle-value-typical-range")}
       lead={
         <>
           <span className="t-c-lead-line">
-            {t("ui.screens-contents.structure-band-typical-range-facet-gives-measure")}
+            {t("ui.screens-contents.structure-see-how-your-registry-compares-example")}
           </span>
           <span className="t-c-lead-line">
             {t("ui.screens-contents.structure-count-data-points-lie-outside-their", {
@@ -359,14 +357,18 @@ export function CalibrationPage(p: CalibrationPageProps) {
           <div className="t-c-explanation">
             <span
               className="t-c-explanation__sw"
-              style={{ background: "var(--t-ok-wash)", outline: "1px solid var(--t-ok)" }}
+              style={{
+                background: "var(--t-intent-ok-wash)",
+                outline: "1px solid var(--t-intent-ok)",
+              }}
             />{" "}
             {t("ui.screens-contents.structure-band")}
-            <span className="t-c-explanation__bar" /> {t("ui.screens-contents.structure-median")}
+            <span className="t-c-explanation__bar" />{" "}
+            {t("ui.screens-contents.structure-middle-value")}
             <span className="t-c-explanation__whisk" /> {t("ui.screens-contents.structure-range")}
             <span
               className="t-c-explanation__sw t-c-explanation__sw--round"
-              style={{ background: "var(--t-warn)" }}
+              style={{ background: "var(--t-intent-warn)" }}
             />{" "}
             {t("ui.screens-contents.structure-outside")}
           </div>
@@ -385,11 +387,11 @@ export function CalibrationPage(p: CalibrationPageProps) {
                       : "t-badge t-badge--warn"
                   }
                 >
-                  {t("ui.screens-contents.structure-median")} {m.median} {m.unit}
+                  {t("ui.screens-contents.structure-middle-value")} {m.median} {m.unit}
                 </span>
               </header>
               <BandChart
-                label={t("ui.screens-contents.structure-metric-median-median-band-low-high", {
+                label={t("ui.screens-contents.structure-metric-middle-value-median-band-low", {
                   metric: m.label,
                   median: m.median,
                   low: m.band.low,
@@ -442,14 +444,15 @@ export function CalibrationPage(p: CalibrationPageProps) {
                 label: m.label,
                 count: m.above + m.below,
               }))}
-              onChange={p.onMetric}
+              onValueChange={p.onMetric}
             />
           </div>
           {current ? (
-            <div className="t-row t-row--wrap t-c-small">
+            <div className="t-row t-row--wrap t-c-calibration-summary">
               <span className="t-meta">
                 {t("ui.screens-contents.structure-band")} {current.band.low}–{current.band.high}{" "}
-                {current.unit} {t("ui.screens-contents.structure-median-label")} {current.median}
+                {current.unit} {t("ui.screens-contents.structure-middle-value-calibrationpage")}{" "}
+                {current.median}
               </span>
             </div>
           ) : null}
@@ -462,7 +465,7 @@ export function CalibrationPage(p: CalibrationPageProps) {
               {
                 key: "id",
                 label: t("ui.screens-contents.structure-where"),
-                render: (r) => <span className="t-mono t-c-small">{r.id}</span>,
+                render: (r) => <RecordName id={r.id} className="t-c-small" />,
               },
               {
                 key: "side",

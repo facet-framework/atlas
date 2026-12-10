@@ -28,8 +28,16 @@ type repoHistoryEntry struct {
 }
 
 type repoStateResponse struct {
-	Repository       bool               `json:"repository"`
-	Name             string             `json:"name,omitempty"`
+	Repository bool   `json:"repository"`
+	Instance   string `json:"instance,omitempty"`
+	// Global marks the answer of `facet ui --global`, which reads no checkout.
+	Global bool   `json:"global,omitempty"`
+	Name   string `json:"name,omitempty"`
+	// Registry is the name of the registry this reader serves: a declared
+	// registries key (facet ui --registry), "" for a single registry and for
+	// a combined workspace, whose corpus declares no registries. Unlike
+	// Name it never falls back to the directory and is set without Git too.
+	Registry         string             `json:"registry"`
 	Branch           string             `json:"branch,omitempty"`
 	Commit           string             `json:"commit,omitempty"`
 	Dirty            bool               `json:"dirty"`
@@ -64,6 +72,17 @@ func (b *cappedBuffer) Write(p []byte) (int, error) {
 	return b.Buffer.Write(p)
 }
 
+// servedRegistry names the registry the corpus holds, as the .facetrc the
+// corpus carries declares it: a combined workspace corpus carries a .facetrc
+// without registries, so it is the single registry "" whatever the root
+// registry is called.
+func (s *Server) servedRegistry() string {
+	if len(s.Products) > 0 {
+		return ""
+	}
+	return s.Registry.Name
+}
+
 // repoState reports the project's checkout metadata without opening a write session.
 func (s *Server) repoState(w http.ResponseWriter, r *http.Request) {
 	if !allowLocalRead(w, r, "read the repository's state") {
@@ -71,7 +90,7 @@ func (s *Server) repoState(w http.ResponseWriter, r *http.Request) {
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), repoGitTimeout)
 	defer cancel()
-	state := repoStateResponse{}
+	state := repoStateResponse{Instance: s.instance(), Registry: s.servedRegistry()}
 	run := func(args ...string) (string, error) {
 		cmd := exec.CommandContext(ctx, "git", append([]string{"--no-optional-locks", "-c", "core.quotePath=false", "-C", s.Registry.Root}, args...)...)
 		out, err := cmd.Output()

@@ -1,0 +1,21 @@
+/* The toolbar popup and its pairing form. */
+html, body { margin: 0; }
+/* The popup window takes the document's width; both ends name it. */
+html, body { width: 340px; overflow-x: hidden; }
+.fx-popup { font-size: 13px; background: var(--t-float); color: var(--t-ink); min-height: 100%; }
+.fx-popup__foot { flex-direction: row; justify-content: space-between; padding-top: 8px; padding-bottom: 8px; }
+.fx-form__lead { margin: 0; font-size: 12.5px; color: var(--t-ink-2); line-height: 1.45; }
+.fx-form__lead code, .fx-form__hint code { font-family: var(--t-mono); font-size: 11.5px; color: var(--t-ink); }
+.fx-form__hint { margin: 0; font-size: 12px; color: var(--t-muted); line-height: 1.45; }
+.fx-field { display: flex; flex-direction: column; gap: 4px; min-width: 0; flex: 1 1 0; font-size: 12px; color: var(--t-muted); }
+.fx-field-row { display: flex; gap: 8px; }
+.t-input { min-height: 32px; padding: 6px 10px; border: 0; border-radius: var(--t-r-ctl); background: var(--t-sunken); color: var(--t-ink); box-shadow: inset 0 0 0 1px var(--t-line-strong); font-family: var(--t-mono); font-size: 12px; min-width: 0; }
+.t-input:focus { outline: 0; box-shadow: inset 0 0 0 1px var(--t-signal), 0 0 0 4px var(--t-signal-wash); }
+.t-input::placeholder { color: var(--t-faint); font-family: var(--t-font); }
+.fx-form__actions { display: flex; justify-content: flex-end; gap: 6px; margin-top: 4px; }
+.fx-error { margin: 0; color: var(--t-bad); font-size: 12px; overflow-wrap: anywhere; }
+dd .fx-error { font-family: var(--t-font); }
+.t-segment { display: inline-flex; gap: 2px; padding: 3px; border-radius: calc(var(--t-r-ctl) + 3px); background: var(--t-sunken); max-width: 100%; overflow-x: auto; }
+.t-segment__opt { display: inline-flex; align-items: center; gap: 6px; min-height: 28px; padding: 0 12px; border: 0; border-radius: var(--t-r-ctl); background: transparent; color: var(--t-muted); font: inherit; font-size: var(--t-fs-13); white-space: nowrap; cursor: pointer; transition: background-color var(--t-dur-hit), color var(--t-dur-hit); }
+.t-segment__opt:hover { color: var(--t-ink); }
+.t-segment__opt[aria-checked="true"] { background: var(--t-raised); color: var(--t-ink); box-shadow: var(--t-shadow-1); }

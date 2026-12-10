@@ -1,6 +1,4 @@
 // Package engine analyzes a deliberately bounded DMN decision-table subset.
-// @facet: customization/documents/dmn-analysis
-// @facet-role: primary
 package engine
 
 import (
@@ -8,208 +6,352 @@ import (
 	"encoding/hex"
 	"encoding/xml"
 	"fmt"
-	"io"
 	"strings"
 )
-
-const MaxXML = 2 << 20
 
 type Model struct {
 	Hash      string     `json:"sha256"`
 	Decisions []Decision `json:"decisions"`
-}
-type Decision struct {
-	ID           string     `xml:"id,attr" json:"id"`
-	Name         string     `xml:"name,attr" json:"name"`
-	Table        *Table     `xml:"decisionTable" json:"table,omitempty"`
-	Requirements []struct{} `xml:"informationRequirement" json:"-"`
-	Knowledge    []struct{} `xml:"knowledgeRequirement" json:"-"`
-	Unsupported  []string   `json:"unsupported"`
-}
-type Table struct {
-	ID          string   `xml:"id,attr" json:"id"`
-	Policy      string   `xml:"hitPolicy,attr" json:"hit_policy"`
-	Aggregation string   `xml:"aggregation,attr" json:"-"`
-	Inputs      []Input  `xml:"input" json:"inputs"`
-	Outputs     []Output `xml:"output" json:"outputs"`
-	Rules       []Rule   `xml:"rule" json:"rules"`
-}
-type Input struct {
-	Label      string `xml:"label,attr" json:"label"`
-	Expression struct {
-		Text string `xml:"text" json:"text"`
-		Type string `xml:"typeRef,attr" json:"type"`
-	} `xml:"inputExpression" json:"expression"`
-	Values Text `xml:"inputValues" json:"values"`
-}
-type Output struct {
-	Name    string `xml:"name,attr" json:"name"`
-	Type    string `xml:"typeRef,attr" json:"type"`
-	Default *Text  `xml:"defaultOutputEntry" json:"default,omitempty"`
-}
-type Text struct {
-	Text string `xml:"text" json:"text"`
-}
-type Rule struct {
-	ID      string `xml:"id,attr" json:"id"`
-	Inputs  []Text `xml:"inputEntry" json:"inputs"`
-	Outputs []Text `xml:"outputEntry" json:"outputs"`
+	Notes     []Note     `json:"notes"`
+
+	types map[string]*element
 }
 
+type Note struct {
+	Kind  string `json:"kind"`
+	ID    string `json:"id,omitempty"`
+	Owner string `json:"owner,omitempty"`
+	Line  int    `json:"line"`
+	Text  string `json:"text"`
+}
+
+const (
+	ClassShown       = "shown"
+	ClassAnalyzed    = "analyzed"
+	ClassNotAnalyzed = "not-analyzed"
+)
+
+type Decision struct {
+	ID          string       `json:"id"`
+	Name        string       `json:"name"`
+	Table       *Table       `json:"table,omitempty"`
+	Unsupported []string     `json:"unsupported"`
+	Diagnostics []Diagnostic `json:"diagnostics"`
+	Expression  *Expression  `json:"expression,omitempty"`
+	Class       string       `json:"class,omitempty"`
+
+	location sourceLocation
+}
+
+type Expression struct {
+	Kind string `json:"kind"`
+	Text string `json:"text"`
+}
+
+type Table struct {
+	ID          string   `json:"id"`
+	Policy      string   `json:"hit_policy"`
+	Aggregation string   `json:"-"`
+	Inputs      []Input  `json:"inputs"`
+	Outputs     []Output `json:"outputs"`
+	Rules       []Rule   `json:"rules"`
+
+	location sourceLocation
+}
+
+type Input struct {
+	Label      string          `json:"label"`
+	Expression InputExpression `json:"expression"`
+	Values     Text            `json:"values"`
+}
+
+type InputExpression struct {
+	Text string `json:"text"`
+	Type string `json:"type"`
+
+	location sourceLocation
+	typeName xml.Name
+}
+
+func readExpression(node *element, fallback sourceLocation) InputExpression {
+	if node == nil {
+		return InputExpression{location: fallback}
+	}
+	text := readText(node, fallback)
+	return InputExpression{Text: text.Text, Type: node.attr("typeRef"), location: text.location, typeName: node.typeName}
+}
+
+type Output struct {
+	Name    string `json:"name"`
+	Type    string `json:"type"`
+	Default *Text  `json:"default,omitempty"`
+
+	location sourceLocation
+	typeName xml.Name
+	values   *Text
+}
+
+type Text struct {
+	Text string `json:"text"`
+
+	location sourceLocation
+}
+
+type Rule struct {
+	ID      string `json:"id"`
+	Inputs  []Text `json:"inputs"`
+	Outputs []Text `json:"outputs"`
+
+	location sourceLocation
+}
+
+// @facet: customization/documents/dmn-analysis
+// @facet-role: primary
+
+// Parse reads DMN definitions and records structural problems per decision.
 func Parse(data string) (Model, error) {
-	var m Model
-	if len(data) > MaxXML {
-		return m, fmt.Errorf("model exceeds %d bytes", MaxXML)
-	}
-	// Reject directives and foreign semantic elements rather than silently dropping them.
-	dec := xml.NewDecoder(strings.NewReader(data))
-	unsupported := []string{}
-	mark := func(reason string) {
-		for _, old := range unsupported {
-			if old == reason {
-				return
-			}
-		}
-		if len(unsupported) < 20 {
-			unsupported = append(unsupported, reason)
-		}
-	}
-	depth := 0
-	roots := 0
-	rootNS := ""
-	tableCounts := []int{}
-	for {
-		tok, err := dec.Token()
-		if err == io.EOF {
-			break
-		}
-		if err != nil {
-			return m, err
-		}
-		switch t := tok.(type) {
-		case xml.CharData:
-			if depth == 0 && strings.TrimSpace(string(t)) != "" {
-				return m, fmt.Errorf("text outside definitions")
-			}
-		case xml.Directive:
-			return m, fmt.Errorf("XML directives are unsupported")
-		case xml.StartElement:
-			if supportedNS(t.Name.Space) {
-				if rootNS != "" && rootNS != t.Name.Space {
-					return m, fmt.Errorf("mixed DMN namespaces")
-				}
-				allowed := " definitions decision variable inputData informationRequirement requiredInput requiredDecision knowledgeRequirement requiredKnowledge authorityRequirement requiredAuthority knowledgeSource decisionTable input inputExpression inputValues output outputValues rule inputEntry outputEntry text description annotation annotationEntry "
-				if !strings.Contains(allowed, " "+t.Name.Local+" ") {
-					mark("unsupported DMN element: " + t.Name.Local)
-				}
-				for _, a := range t.Attr {
-					if a.Name.Local == "expressionLanguage" || a.Name.Local == "typeLanguage" {
-						mark("explicit expression/type language is not supported")
-					}
-				}
-			} else if strings.HasSuffix(t.Name.Space, "/MODEL/") {
-				return m, fmt.Errorf("mixed DMN namespaces")
-			} else if !diagramElement(t.Name) {
-				mark("unsupported XML namespace: " + t.Name.Space)
-			}
-			if depth == 0 {
-				roots++
-				rootNS = t.Name.Space
-				if t.Name.Local != "definitions" || !supportedNS(t.Name.Space) {
-					return m, fmt.Errorf("expected DMN 1.3, 1.4 or 1.5 definitions")
-				}
-			}
-			if t.Name.Local == "decision" {
-				tableCounts = append(tableCounts, 0)
-				if len(tableCounts) > 128 {
-					return m, fmt.Errorf("at most 128 decisions")
-				}
-			}
-			if t.Name.Local == "decisionTable" && len(tableCounts) > 0 {
-				tableCounts[len(tableCounts)-1]++
-				if tableCounts[len(tableCounts)-1] > 1 {
-					return m, fmt.Errorf("multiple tables in one decision")
-				}
-			}
-			depth++
-			if depth > 64 {
-				return m, fmt.Errorf("XML nesting exceeds 64 levels")
-			}
-		case xml.EndElement:
-			depth--
-		}
-	}
-	if roots != 1 {
-		return m, fmt.Errorf("expected one definitions element")
-	}
-	var raw struct {
-		Decisions []Decision `xml:"decision"`
-		Imports   []struct{} `xml:"import"`
-		Types     []struct{} `xml:"itemDefinition"`
-	}
-	if err := xml.Unmarshal([]byte(data), &raw); err != nil {
-		return m, err
+	root, notes, err := readDefinitions(data)
+	if err != nil {
+		return Model{}, err
 	}
 	sum := sha256.Sum256([]byte(data))
-	m.Hash = hex.EncodeToString(sum[:])
-	m.Decisions = raw.Decisions
-	if m.Decisions == nil {
-		m.Decisions = []Decision{}
+	m := Model{
+		Hash: hex.EncodeToString(sum[:]), Decisions: []Decision{}, Notes: notes,
+		types: make(map[string]*element),
 	}
-	seen := map[string]bool{}
-	for i := range m.Decisions {
-		d := &m.Decisions[i]
-		d.Unsupported = append(d.Unsupported, unsupported...)
-		if d.ID == "" || seen[d.ID] {
-			return m, fmt.Errorf("missing or duplicate decision id %q", d.ID)
+	ids := map[string]int{}
+	for _, node := range root.children {
+		switch node.name {
+		case "decision":
+			ids[node.attr("id")]++
+		case "itemDefinition":
+			if name := node.attr("name"); name != "" {
+				if _, exists := m.types[name]; exists {
+					m.types[name] = nil
+				} else {
+					m.types[name] = node
+				}
+			}
 		}
-		seen[d.ID] = true
-		if d.Table == nil {
-			d.Unsupported = append(d.Unsupported, "only decision tables are analyzed")
+	}
+	for _, node := range root.children {
+		if node.name != "decision" {
 			continue
 		}
-		if len(raw.Imports) > 0 || len(raw.Types) > 0 || len(d.Requirements) > 0 || len(d.Knowledge) > 0 {
-			d.Unsupported = append(d.Unsupported, "imports, item definitions and decision dependencies are not analyzed")
+		d := readDecision(node, ids)
+		// Definitions supply defaults for every expression in the model.
+		if d.Table != nil && len(d.Diagnostics) == 0 {
+			checkLanguage(&d, root, d.Table.location)
 		}
-		if d.Table.Inputs == nil {
-			d.Table.Inputs = []Input{}
-		}
-		if d.Table.Outputs == nil {
-			d.Table.Outputs = []Output{}
-		}
-		if d.Table.Rules == nil {
-			d.Table.Rules = []Rule{}
-		}
-		for j := range d.Table.Rules {
-			r := &d.Table.Rules[j]
-			if r.Inputs == nil {
-				r.Inputs = []Text{}
-			}
-			if r.Outputs == nil {
-				r.Outputs = []Text{}
-			}
-		}
-		if d.Table.Policy == "" {
-			d.Table.Policy = "UNIQUE"
-		}
+		d.Unsupported = messages(d.Diagnostics)
+		m.Decisions = append(m.Decisions, d)
 	}
 	return m, nil
 }
-func supportedNS(s string) bool {
-	return s == "https://www.omg.org/spec/DMN/20191111/MODEL/" || s == "https://www.omg.org/spec/DMN/20211108/MODEL/" || s == "https://www.omg.org/spec/DMN/20230324/MODEL/"
+
+// Inspect classifies every decision without evaluating cases or enumerating findings.
+func Inspect(m Model) Model {
+	m.Decisions = append(make([]Decision, 0, len(m.Decisions)), m.Decisions...)
+	for i := range m.Decisions {
+		d := &m.Decisions[i]
+		_, d.Diagnostics = prepare(m, *d)
+		d.Unsupported = messages(d.Diagnostics)
+		switch {
+		case len(d.Diagnostics) == 0:
+			d.Class = ClassAnalyzed
+		case d.Table == nil && d.Expression == nil && len(d.Diagnostics) == 1 && d.Diagnostics[0].Code == codeNoLogic:
+			d.Class = ClassShown
+		default:
+			d.Class = ClassNotAnalyzed
+		}
+	}
+	return m
 }
+
 func (m Model) Decision(id string) (Decision, error) {
+	var invalid decisionIDError
 	for _, d := range m.Decisions {
-		if d.ID == id {
+		if d.ID != id {
+			continue
+		}
+		if len(d.Diagnostics) == 0 || d.Diagnostics[0].Code != codeDecisionID {
 			return d, nil
 		}
+		invalid.diagnostics = append(invalid.diagnostics, d.Diagnostics[0])
+	}
+	if len(invalid.diagnostics) != 0 {
+		return Decision{}, invalid
 	}
 	return Decision{}, fmt.Errorf("decision %q does not exist", id)
 }
 
-// Diagram interchange is presentation only; similarly named foreign rule elements
-// must not be decoded as decision logic by encoding/xml's local-name matching.
-func diagramElement(n xml.Name) bool {
-	ns := n.Space == "https://www.omg.org/spec/DMN/20191111/DMNDI/" || n.Space == "https://www.omg.org/spec/DMN/20230324/DMNDI/" || n.Space == "https://www.omg.org/spec/DMN/20180521/DC/" || n.Space == "https://www.omg.org/spec/DMN/20180521/DI/"
-	return ns && strings.Contains(" DMNDI DMNDiagram DMNShape DMNEdge DMNLabel DMNStyle DMNLabelStyle Bounds Point Size waypoint fillColor strokeColor fontColor ", " "+n.Local+" ")
+type decisionIDError struct {
+	diagnostics []Diagnostic
+}
+
+func (e decisionIDError) Error() string {
+	return e.diagnostics[0].Message
+}
+
+func readDecision(node *element, ids map[string]int) Decision {
+	d := Decision{
+		ID: node.attr("id"), Name: node.attr("name"), location: node.location(),
+		Diagnostics: []Diagnostic{},
+	}
+	if d.ID == "" || ids[d.ID] != 1 {
+		d.reject(codeDecisionID, d.location, "The decision needs a unique, nonempty ID.")
+	}
+	var logic *element
+	var unknown *element
+	for _, child := range node.children {
+		switch {
+		case noteElement(child.name):
+			continue
+		case child.name == "decisionTable" || expressionElement(child.name):
+			if logic == nil {
+				logic = child
+			} else {
+				d.reject(codeLogicCount, child.location(), "The decision declares more than one logic element.")
+			}
+			if child.name == "decisionTable" && d.Table == nil {
+				d.Table = readTable(child)
+			}
+		default:
+			if _, allowed := tableChildren["decision"][child.name]; !allowed && unknown == nil {
+				unknown = child
+			}
+		}
+	}
+	if d.Table != nil {
+		checkLanguage(&d, node, node.location())
+		validateChildren(&d, node)
+		return d
+	}
+	if logic == nil {
+		logic = unknown
+	}
+	if logic == nil {
+		d.reject(codeNoLogic, d.location, "The decision has no logic to analyze.")
+	} else {
+		d.Expression = &Expression{Kind: logic.name, Text: logic.expressionText()}
+		d.reject(codeNonTable, logic.location(), "Only decision tables are analyzed. This decision uses "+logic.name+".")
+	}
+	return d
+}
+
+func readTable(node *element) *Table {
+	t := &Table{
+		ID: node.attr("id"), Policy: node.attr("hitPolicy"), Aggregation: node.attr("aggregation"),
+		Inputs: []Input{}, Outputs: []Output{}, Rules: []Rule{}, location: node.location(),
+	}
+	if t.Policy == "" {
+		t.Policy = "UNIQUE"
+	}
+	for _, child := range node.children {
+		switch child.name {
+		case "input":
+			exp := child.child("inputExpression")
+			in := Input{Label: child.attr("label"), Expression: readExpression(exp, child.location())}
+			in.Values = readText(child.child("inputValues"), child.location())
+			t.Inputs = append(t.Inputs, in)
+		case "output":
+			o := Output{Name: child.attr("name"), Type: child.attr("typeRef"), typeName: child.typeName, location: child.location()}
+			if v := child.child("defaultOutputEntry"); v != nil {
+				text := readText(v, o.location)
+				o.Default = &text
+			}
+			if v := child.child("outputValues"); v != nil {
+				text := readText(v, o.location)
+				o.values = &text
+			}
+			t.Outputs = append(t.Outputs, o)
+		case "rule":
+			r := Rule{ID: child.attr("id"), Inputs: []Text{}, Outputs: []Text{}, location: child.location()}
+			for _, entry := range child.children {
+				switch entry.name {
+				case "inputEntry":
+					r.Inputs = append(r.Inputs, readText(entry, r.location))
+				case "outputEntry":
+					r.Outputs = append(r.Outputs, readText(entry, r.location))
+				}
+			}
+			t.Rules = append(t.Rules, r)
+		}
+	}
+	return t
+}
+
+func readText(node *element, fallback sourceLocation) Text {
+	if node == nil {
+		return Text{location: fallback}
+	}
+	text := ""
+	if child := node.child("text"); child != nil {
+		text = child.content.String()
+	}
+	return Text{Text: text, location: node.location()}
+}
+
+func checkLanguage(d *Decision, node *element, at sourceLocation) {
+	for _, attribute := range []string{"expressionLanguage", "typeLanguage"} {
+		if language := node.attr(attribute); language != "" && !feelNamespace(language) {
+			d.reject(codeLanguage, at, fmt.Sprintf("The %s %q is unsupported; table analysis requires FEEL.", attribute, language))
+		}
+	}
+}
+
+func validateChildren(d *Decision, parent *element) {
+	counts := map[string]int{}
+	for _, child := range parent.children {
+		if noteElement(child.name) || parent.name == "decision" && (expressionElement(child.name) || child.name == "decisionTable" && counts[child.name] > 0) {
+			continue
+		}
+		repeated, allowed := tableChildren[parent.name][child.name]
+		if !allowed {
+			d.reject(codeElement, child.location(), fmt.Sprintf("The DMN element %q is unsupported inside %s.", child.name, parent.name))
+			continue
+		}
+		counts[child.name]++
+		if !repeated && counts[child.name] > 1 {
+			d.reject(codeElement, child.location(), fmt.Sprintf("Only one %s is supported inside %s.", child.name, parent.name))
+			continue
+		}
+		if strings.TrimSpace(child.content.String()) != "" && child.name != "text" && child.name != "annotationEntry" {
+			d.reject(codeElement, child.location(), fmt.Sprintf("Unexpected text inside %s.", child.name))
+		}
+		checkLanguage(d, child, child.location())
+		validateChildren(d, child)
+	}
+}
+
+func expressionElement(name string) bool {
+	switch name {
+	case "literalExpression", "invocation", "context", "list", "relation", "functionDefinition",
+		"conditional", "filter", "for", "every", "some":
+		return true
+	}
+	return false
+}
+
+// Each entry specifies whether a supported child can occur more than once.
+var tableChildren = map[string]map[string]bool{
+	"decision": {
+		"decisionTable": false, "variable": false, "informationRequirement": true, "knowledgeRequirement": true,
+		"authorityRequirement": true, "supportedObjective": true, "impactedPerformanceIndicator": true,
+		"decisionMaker": true, "decisionOwner": true, "usingProcess": true, "usingTask": true,
+	},
+	"informationRequirement": {"requiredInput": false, "requiredDecision": false},
+	"knowledgeRequirement":   {"requiredKnowledge": false},
+	"authorityRequirement":   {"requiredAuthority": false, "requiredInput": false, "requiredDecision": false},
+	"decisionTable":          {"input": true, "output": true, "rule": true, "annotation": true},
+	"input":                  {"inputExpression": false, "inputValues": false},
+	"output":                 {"outputValues": false, "defaultOutputEntry": false},
+	"rule":                   {"inputEntry": true, "outputEntry": true, "annotationEntry": true},
+	"inputExpression":        {"text": false},
+	"inputValues":            {"text": false},
+	"outputValues":           {"text": false},
+	"defaultOutputEntry":     {"text": false},
+	"inputEntry":             {"text": false},
+	"outputEntry":            {"text": false},
+	"annotationEntry":        {"text": false},
 }

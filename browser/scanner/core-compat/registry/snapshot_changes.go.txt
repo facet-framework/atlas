@@ -1,0 +1,48 @@
+package facet
+
+import (
+	"bytes"
+	"path/filepath"
+	"sort"
+)
+
+// SnapshotChangeSet compares two complete, commit-pinned file maps without Git.
+// Paths must be validated repository-relative paths. Renames are represented as
+// deletion/addition, preserving lost-association evidence without guessing intent.
+
+func SnapshotChangeSet(root string, baseline Baseline, before, after map[string][]byte) ChangeSet {
+	c := ChangeSet{Root: root, Baseline: baseline, anchorEdits: map[string]bool{}, before: map[string][]Anchor{}}
+	paths := map[string]bool{}
+	for p := range before {
+		paths[p] = true
+	}
+	for p := range after {
+		paths[p] = true
+	}
+	var ordered []string
+	for p := range paths {
+		ordered = append(ordered, p)
+	}
+	sort.Strings(ordered)
+	for _, p := range ordered {
+		old, had := before[p]
+		now, has := after[p]
+		if had && has && bytes.Equal(old, now) {
+			continue
+		}
+		status := byte('M')
+		if !had {
+			status = 'A'
+		} else if !has {
+			status = 'D'
+		}
+		c.Files = append(c.Files, FileChange{Status: status, Path: p})
+		c.anchorEdits[p] = true
+		anchors := ScanContent(filepath.Join(root, filepath.FromSlash(p)), old)
+		for i := range anchors {
+			anchors[i].Path = EvidenceBaseline
+		}
+		c.before[p] = anchors
+	}
+	return c
+}

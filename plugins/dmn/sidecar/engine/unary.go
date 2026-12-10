@@ -15,7 +15,6 @@ type value struct {
 }
 
 var decimal = regexp.MustCompile(`^-?[0-9]+(\.[0-9]+)?$`)
-var variable = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*$`)
 
 func literal(s string) (value, error) {
 	s = strings.TrimSpace(s)
@@ -123,8 +122,23 @@ func unary(s, typ string) (predicate, error) {
 		return false
 	}}, nil
 }
+func scalarType(typ string) bool {
+	return typ == "number" || typ == "string" || typ == "boolean"
+}
+
+func intersect(a, b predicate) predicate {
+	return predicate{
+		bounds: append(append([]value{}, a.bounds...), b.bounds...),
+		match: func(v value) bool {
+			return a.match(v) && b.match(v)
+		},
+	}
+}
+
 func compatible(v value, t string) bool {
 	switch t {
+	case "":
+		return true
 	case "number":
 		return v.num != nil
 	case "string":
@@ -200,12 +214,16 @@ func atom(s, typ string) (predicate, error) {
 		}
 	}}, nil
 }
-func representatives(typ string, domain predicate, bounds []value) ([]value, error) {
+
+// @facet: customization/documents/dmn-analysis
+// @facet-role: related
+
+func (c column) representatives(bounds []value) ([]value, error) {
 	if len(bounds) > 10000 {
 		return nil, fmt.Errorf("too many partition boundaries")
 	}
 	var vs []value
-	switch typ {
+	switch c.typ {
 	case "number":
 		nums := []*big.Rat{}
 		for _, v := range bounds {
@@ -213,10 +231,14 @@ func representatives(typ string, domain predicate, bounds []value) ([]value, err
 				nums = append(nums, v.num)
 			}
 		}
+		sort.Slice(nums, func(i, j int) bool { return nums[i].Cmp(nums[j]) < 0 })
+		if c.integer {
+			vs = integerRepresentatives(nums)
+			break
+		}
 		if len(nums) == 0 {
 			nums = append(nums, big.NewRat(0, 1))
 		}
-		sort.Slice(nums, func(i, j int) bool { return nums[i].Cmp(nums[j]) < 0 })
 		vs = append(vs, number(new(big.Rat).Sub(nums[0], big.NewRat(1, 1))))
 		for i, n := range nums {
 			vs = append(vs, number(n))
@@ -228,17 +250,23 @@ func representatives(typ string, domain predicate, bounds []value) ([]value, err
 	case "boolean":
 		vs = []value{{raw: false}, {raw: true}}
 	case "string":
-		vs = domain.bounds
-		if len(vs) == 0 {
-			return nil, fmt.Errorf("string domain must enumerate its values")
+		// Equality and wildcard tests can distinguish their literal strings
+		// and a single representative for all remaining strings.
+		vs = append(vs, bounds...)
+		size := 0
+		for _, v := range bounds {
+			if s, ok := v.raw.(string); ok {
+				size = max(size, len(s)+1)
+			}
 		}
+		vs = append(vs, value{raw: strings.Repeat("_", size)})
 	default:
-		return nil, fmt.Errorf("unsupported type %q", typ)
+		return nil, fmt.Errorf("unsupported type %q", c.typ)
 	}
 	var out []value
 	seen := map[string]bool{}
 	for _, v := range vs {
-		if !domain.match(v) {
+		if !c.domain.match(v) {
 			continue
 		}
 		key := fmt.Sprintf("%T:%v", v.raw, v.raw)
@@ -254,4 +282,30 @@ func representatives(typ string, domain predicate, bounds []value) ([]value, err
 		return nil, fmt.Errorf("empty input domain")
 	}
 	return out, nil
+}
+
+func integerRepresentatives(bounds []*big.Rat) []value {
+	if len(bounds) == 0 {
+		return []value{number(big.NewRat(0, 1))}
+	}
+	one := big.NewInt(1)
+	// Div rounds toward negative infinity with a positive denominator.
+	first := bounds[0]
+	below := new(big.Int).Div(first.Num(), first.Denom())
+	if first.IsInt() {
+		below.Sub(below, one)
+	}
+	vs := []value{number(new(big.Rat).SetInt(below))}
+	for i, bound := range bounds {
+		if bound.IsInt() {
+			vs = append(vs, number(bound))
+		}
+		floor := new(big.Int).Div(bound.Num(), bound.Denom())
+		above := new(big.Rat).SetInt(floor.Add(floor, one))
+		// An open interval is reachable only if its first integer is inside it.
+		if i+1 == len(bounds) || above.Cmp(bounds[i+1]) < 0 {
+			vs = append(vs, number(above))
+		}
+	}
+	return vs
 }

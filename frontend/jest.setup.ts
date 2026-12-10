@@ -1,4 +1,5 @@
 import "@testing-library/jest-dom";
+import { forgetWebGL } from "./src/screens/frame/webgl";
 
 // Pin English independently of the developer’s browser; locale specs select German explicitly.
 Object.defineProperty(navigator, "languages", {
@@ -44,3 +45,7 @@ if (!Blob.prototype.text) {
 HTMLCanvasElement.prototype.getContext = function getContext() {
   return null;
 } as typeof HTMLCanvasElement.prototype.getContext;
+
+// Each case decides afresh whether the browser has WebGL: a spec gives it by
+// mocking `getContext`, or leaves it out as jsdom does.
+beforeEach(() => forgetWebGL());

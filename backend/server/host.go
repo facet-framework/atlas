@@ -6,27 +6,50 @@ import (
 	"strings"
 )
 
-// localHost reports whether the Host header names this machine. Atlas binds
-// to loopback, but a foreign name that resolves to 127.0.0.1 (DNS rebinding)
-// would still reach it with its own Host; that request is refused.
-func localHost(host string) bool {
-	if h, _, err := net.SplitHostPort(host); err == nil {
-		host = h
+func hostName(host string) string {
+	if name, _, err := net.SplitHostPort(host); err == nil {
+		return name
 	}
-	host = strings.TrimSuffix(strings.TrimPrefix(host, "["), "]")
+	return strings.TrimSuffix(strings.TrimPrefix(host, "["), "]")
+}
+
+// localHost reports whether a host name, without its port, names this machine.
+func localHost(host string) bool {
 	return host == "localhost" || host == "127.0.0.1" || host == "::1"
 }
 
-// localHostOnly refuses every request whose Host header does not name this
-// machine, before any route sees it.
-func localHostOnly(next http.Handler) http.Handler {
+// readerHostOnly rejects unsolicited hostnames, including names used for DNS
+// rebinding. A network listener also accepts requests addressed to its actual IP.
+func readerHostOnly(listenHost string, next http.Handler) http.Handler {
+	network := listenHost != "" && !localHost(listenHost)
+	message := "only a local host name may reach this reader"
+	if network {
+		message = "this host name may not reach the reader"
+	}
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if !localHost(r.Host) {
+		host := hostName(r.Host)
+		allowed := localHost(host)
+		if network {
+			ip := net.ParseIP(listenHost)
+			if ip == nil && strings.EqualFold(host, listenHost) {
+				allowed = true
+			}
+			if addr, ok := r.Context().Value(http.LocalAddrContextKey).(*net.TCPAddr); ok && addr.IP.Equal(net.ParseIP(host)) {
+				allowed = true
+			}
+		}
+		if !allowed {
 			w.Header().Set("Cache-Control", "no-store")
 			w.Header().Set("X-Content-Type-Options", "nosniff")
-			http.Error(w, "only a local host name may reach this reader", http.StatusForbidden)
+			http.Error(w, message, http.StatusForbidden)
 			return
 		}
 		next.ServeHTTP(w, r)
 	})
+}
+
+// localHostOnly refuses every request whose Host header does not name this
+// machine, before any route sees it. Loopback-only surfaces use it.
+func localHostOnly(next http.Handler) http.Handler {
+	return readerHostOnly("", next)
 }

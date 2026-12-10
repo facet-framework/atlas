@@ -1,0 +1,248 @@
+schema_version: '0.1'
+id: registry/coverage/product-reach
+lifecycle: active
+intent:
+  summary: >-
+    Show on the Product page which features many others depend on and how many
+    test files cover their scenarios.
+contract:
+  scenarios:
+    - id: switch-to-reach
+      statement: |
+        Given the Product page in Treemap with a storey lens selected
+        When the reader switches to Reach
+        Then the reach chart appears and the storey lens control is hidden
+        And the reader can still switch to List
+    - id: reach-counts-transitive-dependents
+      statement: |
+        Given features whose lineage.depends_on forms a chain
+        When the reach view derives a feature's reach
+        Then reach counts features that depend on it directly or through others
+    - id: shared-paths-and-cycles
+      statement: |
+        Given features with shared dependency paths and a cycle
+        When the reach view derives a feature's reach
+        Then each dependent counts once and the feature itself does not count
+    - id: unknown-dependency
+      statement: |
+        Given a feature that names a dependency outside the viewed registry
+        When the reach view derives reach
+        Then it excludes that dependency from the graph
+    - id: historical-reach
+      statement: |
+        Given dated features with dependencies and current test, drift and repair evidence
+        When the reader moves the slider to an earlier date
+        Then reach counts only taxonomy features that already existed at that date
+        And net and measured drift still use current evidence
+        And the repair marker counts only repairs made by that date
+    - id: omit-assumptions-and-scenario-free-points
+      statement: |
+        Given a feature without scenarios and a dependency chain through an assumption
+        When the reach view derives the points
+        Then the scenario-free feature and the assumption are not plotted
+        And the assumption does not connect any features in the chain
+    - id: distinct-files-per-scenario
+      statement: |
+        Given verification tests of several kinds whose proves lists identify contract scenarios
+        When Atlas counts files for each scenario
+        Then it counts distinct nonempty file paths across the verification kinds
+        And a test id gives its file path before "::", or is the file path when it has no "::"
+    - id: net-is-test-files-per-scenario
+      statement: |
+        Given a feature with scenarios covered by different numbers of distinct test files
+        When the reach view derives the feature's net
+        Then net is the mean of those file counts across all scenarios, including scenarios without a test
+        And a scenario with a declared deviation is no claim and does not count
+        And a feature whose scenarios are all deviations is not plotted
+    - id: thin-coverage-at-the-boundaries
+      statement: |
+        Given a positive median net among plotted features
+        When the reach view determines which features have thin coverage
+        Then a feature is included when its reach is at least 10 and its net is below the median
+    - id: median-of-plotted-net-values
+      statement: |
+        Given the plotted features' net values
+        When the reach view calculates the median
+        Then it takes the middle value for an odd count or the mean of the two middle values for an even count
+        And it reports no median when there are no values
+    - id: zero-median
+      statement: |
+        Given a median net of 0
+        When the reach view determines which features have thin coverage
+        Then no feature qualifies
+    - id: headline-names-count-and-lead
+      statement: |
+        Given features in the thin-coverage zone
+        When the reader opens Reach
+        Then the headline names the count and the feature with the highest reach
+        And the axis labels identify reach as dependent features and net as test files per scenario
+        And the thin-coverage list names each feature by its full id with reach and test files per scenario
+    - id: disambiguate-lead-name
+      statement: |
+        Given a lead feature in the thin-coverage zone
+        When the reach view formats its name
+        Then it uses the short name, or the full id when another thin-coverage feature shares that short name
+    - id: sort-thin-coverage
+      statement: |
+        Given thin-coverage features with different reaches, nets and ids
+        When the reach view ranks them
+        Then it sorts by highest reach, then fewer test files per scenario, then lower id
+    - id: empty-thin-coverage
+      statement: |
+        Given a chart without features in the thin-coverage zone
+        When the reader opens Reach
+        Then the headline says that none reaches the threshold with fewer test files per scenario than the median
+        And no thin-coverage list is shown
+    - id: explain-empty-zone
+      statement: |
+        Given a chart whose thin-coverage zone holds no feature
+        When the reader opens Reach
+        Then the side column says why: no feature depends on another, no feature reaches the threshold,
+          only features without scenarios reach it, the median is 0, or every wide-reaching plotted
+          feature has at least the median
+        And reach for this answer counts every feature, plotted or not
+    - id: stacked-marks
+      statement: |
+        Given several features outside the thin-coverage zone with the same reach and net
+        When the reach view draws them
+        Then they share one larger mark that shows their count, and the legend explains the mark
+        And hovering the mark lists the first five ids and counts the rest
+        And a thin-coverage feature always keeps its own dot
+    - id: overlapping-marks-move-aside
+      statement: |
+        Given marks of the same reach whose nets lie so close that they would overlap
+        When the reach view places them
+        Then the larger mark keeps its place and the others move sideways within the room of their reach
+    - id: empty-chart
+      statement: |
+        Given no feature with scenarios
+        When the reader opens Reach
+        Then the page explains that no feature has scenarios and omits the chart
+    - id: open-from-list-or-pointer
+      statement: |
+        Given the reach view with plotted features and a thin-coverage list
+        When the reader clicks a list row or a dot outside the thin-coverage zone
+        Then the corresponding record opens
+    - id: focus-dot-and-open
+      statement: |
+        Given a dot in the thin-coverage zone
+        When the reader focuses it
+        Then the link describes the feature id, reach and test files per scenario
+        And those values appear in a tooltip without a live announcement
+        And Enter opens its record
+    - id: noninteractive-dot-for-assistive-technology
+      statement: |
+        Given a dot outside the thin-coverage zone
+        When the chart presents it to assistive technology
+        Then the dot is hidden and has no keyboard stop
+    - id: thin-coverage-names-stay-legible
+      statement: |
+        Given the five thin-coverage features of highest reach
+        When the chart labels their dots
+        Then each displayed name stands below its dot and moves down to avoid overlapping earlier names
+        And a name near the right edge runs to the left of its dot
+    - id: measured-drift
+      statement: |
+        Given a feature with drift
+        When the reach view draws its dot
+        Then a ring marks the dot and appears in the legend only when the host measured drift
+        And a scan whose drift comparison could not be made (no git baseline) counts as not measured
+    - id: repaired-defects
+      statement: |
+        Given plotted features with and without repairs in their defect registers
+        When the reach view draws their dots
+        Then a diamond marks dots for features with recorded repairs
+        And the legend includes the diamond only when at least one dot carries one
+    - id: reach-legend
+      statement: |
+        Given a registry with plotted features from several areas and a feature without scenarios
+        When the reader opens Reach
+        Then the legend names the areas and counts the features omitted for lack of scenarios
+    - id: narrow-reach-view
+      statement: |
+        Given the Product page at 390 pixels wide
+        When the reader opens Reach
+        Then all view options are visible on the page without hidden overflow
+        And the chart fits the width with its labels at full size and the horizontal axis title readable
+verification:
+  unit_tests:
+    - id: frontend/src/screens/frame/reach.spec.tsx::offers the reach view in the product page's view switch
+      proves: [switch-to-reach]
+    - id: frontend/src/screens/frame/reach.spec.tsx::counts every feature that depends on one through a chain, not only direct ones
+      proves: [reach-counts-transitive-dependents]
+    - id: frontend/src/screens/frame/reach.spec.tsx::counts a dependent reached on two paths once and never the feature itself
+      proves: [shared-paths-and-cycles]
+    - id: frontend/src/screens/frame/reach.spec.tsx::ignores a dependency on an id that is not in the list
+      proves: [unknown-dependency]
+    - id: frontend/src/screens/frame/reach.spec.tsx::counts only taxonomy features that exist at the slider's date
+      proves: [historical-reach]
+    - id: frontend/src/screens/frame/reach.spec.tsx::leaves out a dependent whose domain only records use
+      proves: [historical-reach]
+    - id: frontend/src/screens/frame/reach.spec.tsx::plots no feature without scenarios and no assumption
+      proves: [omit-assumptions-and-scenario-free-points]
+    - id: frontend/src/reader/derive-reader.spec.ts::counts the distinct test files that prove each scenario, across verification kinds
+      proves: [distinct-files-per-scenario, net-is-test-files-per-scenario]
+    - id: frontend/src/screens/frame/reach.spec.tsx::averages the test files of a feature's scenarios as its net
+      proves: [net-is-test-files-per-scenario]
+    - id: frontend/src/screens/frame/reach.spec.tsx::holds a feature at the reach threshold with a net below the median, and not one just under it
+      proves: [thin-coverage-at-the-boundaries]
+    - id: frontend/src/screens/frame/reach.spec.tsx::leaves out a feature whose net equals the median
+      proves: [thin-coverage-at-the-boundaries]
+    - id: frontend/src/screens/frame/reach.spec.tsx::takes the middle value, or the mean of the two middle values
+      proves: [median-of-plotted-net-values]
+    - id: frontend/src/screens/frame/reach.spec.tsx::keeps the median at zero from opening a thin-coverage zone
+      proves: [zero-median]
+    - id: frontend/src/screens/frame/reach.spec.tsx::names how many features are in the thin-coverage zone and the one leading it
+      proves: [headline-names-count-and-lead]
+    - id: frontend/src/screens/frame/reach.spec.tsx::uses the short name unless another thin-coverage feature shares it
+      proves: [disambiguate-lead-name]
+    - id: frontend/src/screens/frame/reach.spec.tsx::puts the highest reach first and breaks a tie by thinner net, then by id
+      proves: [sort-thin-coverage]
+    - id: frontend/src/screens/frame/reach.spec.tsx::says so when no feature is in the thin-coverage zone
+      proves: [empty-thin-coverage, explain-empty-zone]
+    - id: frontend/src/screens/frame/reach.spec.tsx::counts the reach of a hub without scenarios when it explains an empty zone
+      proves: [explain-empty-zone]
+    - id: frontend/src/screens/frame/reach.spec.tsx::names the widest reach when no feature carries enough others
+      proves: [explain-empty-zone]
+    - id: frontend/src/screens/frame/reach.spec.tsx::says when a median of zero leaves no room below it
+      proves: [explain-empty-zone, zero-median]
+    - id: frontend/src/screens/frame/reach.spec.tsx::explains an empty zone when every wide-reaching feature has at least the median
+      proves: [explain-empty-zone]
+    - id: frontend/src/screens/frame/reach.spec.tsx::names the reason the zone holds no feature
+      proves: [explain-empty-zone]
+    - id: frontend/src/screens/frame/reach.spec.tsx::draws features with the same reach and net as one mark that carries their count
+      proves: [stacked-marks]
+    - id: frontend/src/screens/frame/reach.spec.tsx::keeps thin-coverage features as single marks, because each is a link
+      proves: [stacked-marks]
+    - id: frontend/src/screens/frame/reach.spec.tsx::shows the count on a stacked mark and lists its features on hover
+      proves: [stacked-marks]
+    - id: frontend/src/screens/frame/reach.spec.tsx::moves overlapping marks of one reach sideways and keeps the larger one in its place
+      proves: [overlapping-marks-move-aside]
+    - id: frontend/src/screens/frame/reach.spec.tsx::shows no chart when no feature has scenarios
+      proves: [empty-chart]
+    - id: frontend/src/screens/frame/reach.spec.tsx::opens a record from the thin-coverage list and from a dot
+      proves: [open-from-list-or-pointer]
+    - id: frontend/src/screens/frame/reach.spec.tsx::shows id, reach and net of a focused thin-coverage dot and opens it with Enter
+      proves: [focus-dot-and-open]
+    - id: frontend/src/screens/frame/reach.spec.tsx::makes only thin-coverage dots links and keyboard stops
+      proves: [noninteractive-dot-for-assistive-technology]
+    - id: frontend/src/screens/frame/reach.spec.tsx::moves a name down until it clears the names placed before it
+      proves: [thin-coverage-names-stay-legible]
+    - id: frontend/src/screens/frame/reach.spec.tsx::runs a name to the left of its dot near the right edge
+      proves: [thin-coverage-names-stay-legible]
+    - id: frontend/src/screens/frame/reach.spec.tsx::rings a drifted feature only when drift was measured
+      proves: [measured-drift]
+    - id: frontend/src/reader/drift-measured.spec.tsx::lists Drift only when drift was measured
+      proves: [measured-drift]
+    - id: frontend/src/screens/frame/reach.spec.tsx::marks repaired defects with a diamond only where the register counts some
+      proves: [repaired-defects]
+    - id: frontend/src/screens/frame/reach.spec.tsx::shows the defect diamond in the legend only when a dot carries one
+      proves: [repaired-defects]
+    - id: frontend/src/screens/frame/reach.spec.tsx::names the domains in the legend and counts features left out for lack of scenarios
+      proves: [reach-legend]
+lineage:
+  owner:
+    team: atlas
+  created_at: '2026-11-21'
+  depends_on:
+    - registry/coverage/product-city

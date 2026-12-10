@@ -1,7 +1,7 @@
 /** Pieces shared by the group A pages: the path bar, open-promise and commit lists. */
 import type { TextKey } from "../text";
 import { useText } from "../text";
-import { Dot, ListRow, Breadcrumbs, type Crumb } from "@facet-tools/ui";
+import { DataTable, Dot, ListRow, Breadcrumbs, type Crumb } from "@facet-tools/ui";
 
 import { Mosaic } from "./charts";
 import type { CommitView, FeatureView } from "./model";
@@ -108,7 +108,7 @@ export function OpenRecordList({
       {open.map((f) => (
         <div key={f.id} role="listitem">
           <ListRow
-            title={<span className="t-mono">{f.id}</span>}
+            title={<span className={f.label ? undefined : "t-mono"}>{f.label ?? f.id}</span>}
             sub={t("ui.screens-frame.parts-open-open-tests-tests-lifecycle", {
               open: nf(f.scenarios - f.proven),
               tests: nf(f.tests),
@@ -118,7 +118,8 @@ export function OpenRecordList({
             trail={
               <Mosaic
                 cells={f.mosaic ?? Array.from({ length: f.scenarios }, (_, i) => i < f.proven)}
-                label={f.slug}
+                checks={f.confirmed}
+                label={f.label ?? f.slug}
                 size={8}
               />
             }
@@ -136,10 +137,12 @@ export function OpenRecordList({
 
 export function CommitList({
   commits,
+  table,
   limit,
   onOpenRecord,
 }: {
   commits: CommitView[] | null;
+  table?: boolean;
   limit: number;
   onOpenRecord?: (id: string) => void;
 }) {
@@ -160,10 +163,52 @@ export function CommitList({
         {t("ui.screens-frame.parts-no-commits-records-yet")}
       </p>
     );
+  const rows = commits.slice(0, limit);
+  if (table) {
+    return (
+      <DataTable<(typeof rows)[number]>
+        label={t("ui.screens-frame.parts-recently-changed")}
+        dense
+        className="t-a-commit-table"
+        rows={rows}
+        rowKey={(c) => `${c.sha}:${c.record}`}
+        columns={[
+          {
+            key: "subject",
+            label: t("ui.screens-frame.parts-commit-message"),
+            render: (c) => (
+              <span className="t-stack t-wrap" style={{ gap: "var(--t-space-2xs)" }}>
+                <span>{c.subject}</span>
+                <code className="t-meta t-mono">{c.sha}</code>
+              </span>
+            ),
+          },
+          {
+            key: "record",
+            label: t("ui.screens-frame.parts-record"),
+            render: (c) => (
+              <button
+                type="button"
+                className="t-a-link t-mono t-wrap"
+                onClick={() => onOpenRecord?.(c.record)}
+              >
+                {c.record}
+              </button>
+            ),
+          },
+          {
+            key: "date",
+            label: t("ui.screens-frame.parts-date"),
+            render: (c) => <span className="t-meta">{c.date}</span>,
+          },
+        ]}
+      />
+    );
+  }
   return (
     <ol className="t-a-commits">
-      {commits.slice(0, limit).map((c) => (
-        <li key={c.sha}>
+      {rows.map((c) => (
+        <li key={`${c.sha}:${c.record}`}>
           <span className="t-meta">{c.date}</span>
           <span className="t-stack" style={{ gap: 2, minWidth: 0 }}>
             <span className="t-a-commits__subject">{c.subject}</span>

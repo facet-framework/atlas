@@ -7,7 +7,7 @@ contract:
   scenarios:
     - id: model-selection
       statement: |
-        Given a question with an accepted model choice
+        Given an Ask-mode question with an accepted model choice
         When the host starts the agent
         Then the agent receives that model choice
     - id: submit-selected-model
@@ -15,15 +15,33 @@ contract:
         Given the Companion composer offers a choice of models
         When the reader chooses a model and asks a question
         Then the browser request includes the selected model
+    - id: offer-models-for-signed-in-provider
+      statement: |
+        Given Codex is signed in and Claude Code is signed out
+        When the reader opens the model picker
+        Then Atlas offers Luna for the available Codex connection
+    - id: offer-configured-models
+      statement: |
+        Given the models configuration lists the Claude aliases and the navigation model
+        When the reader asks the host which models it offers
+        Then the host answers with the configured models and the reader offers only those
 lineage:
   owner:
     team: atlas
   created_at: '2026-11-20'
 verification:
   unit_tests:
+    - id: frontend/src/reader/chat.spec.tsx::offers only Luna when Codex is signed in and Claude is signed out
+      proves: [offer-models-for-signed-in-provider]
     - id: frontend/src/reader/chat.spec.tsx::opens the model menu, sends the picked model, and closes
         on Esc
       proves:
         - submit-selected-model
-
-
+    - id: backend/internal/aimodels/aimodels_test.go::TestEmbeddedConfigurationNamesTheClaudeAliasesAndOneNavigationModel
+      proves: [offer-configured-models]
+    - id: backend/internal/aimodels/aimodels_test.go::TestParseRejectsAnIncompleteConfiguration
+      proves: [offer-configured-models]
+    - id: backend/server/companion_test.go::TestTheStateCarriesTheConfiguredModels
+      proves: [offer-configured-models]
+    - id: frontend/src/reader/chat.spec.tsx::offers no navigation model when the host announces none
+      proves: [offer-configured-models]

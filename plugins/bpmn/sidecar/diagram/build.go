@@ -1,6 +1,7 @@
 package diagram
 
 import (
+	"encoding/xml"
 	"fmt"
 	"math"
 	"strconv"
@@ -13,6 +14,9 @@ const maxWarnings = 50
 
 // margin is the space Bounds leaves around the drawing.
 const margin = 20
+
+// @facet: customization/documents/bpmn-plugin
+// @facet-role: related
 
 // Parse reads one BPMN 2.0 document and answers its drawing model.
 func Parse(src []byte) (Document, error) {
@@ -165,7 +169,33 @@ func (b *builder) shape(di *node) (Shape, bool) {
 		classifyEvent(&s, &resolved)
 	}
 	s.Label = shapeLabel(s, di)
+	if el.local == "businessRuleTask" {
+		s.Decision = calledDecision(el)
+	}
 	return s, true
+}
+
+// The namespaces in which Camunda's modellers name the decision a business
+// rule task calls.
+const (
+	nsCamunda = "http://camunda.org/schema/1.0/bpmn"
+	nsZeebe   = "http://camunda.org/schema/zeebe/1.0"
+)
+
+// calledDecision answers the decision id a business rule task names: the
+// camunda:decisionRef attribute, or the decisionId of zeebe:calledDecision
+// among its extension elements. BPMN itself has no such reference, so a task
+// from another modeller answers empty.
+func calledDecision(el *node) string {
+	if ref := strings.TrimSpace(el.vendor[xml.Name{Space: nsCamunda, Local: "decisionRef"}]); ref != "" {
+		return ref
+	}
+	if ext := el.child(nsModel, "extensionElements"); ext != nil {
+		if called := ext.child(nsZeebe, "calledDecision"); called != nil {
+			return strings.TrimSpace(called.attr("decisionId"))
+		}
+	}
+	return ""
 }
 
 // edge builds one drawn connection, or reports why it is skipped.
@@ -372,7 +402,7 @@ func bounds(d Diagram) Rect {
 		}
 	}
 	if math.IsInf(minX, 1) {
-		return Rect{}
+		return Rect{W: 2 * margin, H: 2 * margin}
 	}
 	return Rect{X: minX - margin, Y: minY - margin, W: maxX - minX + 2*margin, H: maxY - minY + 2*margin}
 }

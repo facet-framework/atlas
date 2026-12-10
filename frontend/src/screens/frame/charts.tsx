@@ -2,6 +2,7 @@
  * are given; an unmeasured value renders as a dash, never as a zero. */
 
 import type { ReactNode } from "react";
+import { CheckGlyph, useConfirmedText } from "../records/ConfirmedMark";
 import { useText, type FacetText } from "../text";
 import type { CalibrationView, TestMix, TrendPoint } from "./model";
 
@@ -23,9 +24,9 @@ export function shareTone(p: number | null): "ok" | "warn" | "plan" {
 
 /** Colour of a proven share as a mix of the state colours (CSS only, never hard-coded). */
 export function shareFill(p: number | null): string {
-  if (p == null) return "var(--t-faint)";
+  if (p == null) return "var(--t-fg-faint)";
   const ok = Math.max(0, Math.min(100, (p - 50) * 2));
-  return `color-mix(in srgb, var(--t-ok) ${ok}%, var(--t-warn))`;
+  return `color-mix(in srgb, var(--t-intent-ok) ${ok}%, var(--t-intent-warn))`;
 }
 
 /** Trend --------------------------------------------------------------------------- */
@@ -229,31 +230,39 @@ export function Pyramid({ mix }: { mix: TestMix | null }) {
 
 /** Proof mosaic ------------------------------------------------------------------------ */
 
-/** One cell per scenario: filled when a test proves it, hollow when it is open. */
+/** One cell per scenario: filled when a test proves it, hollow when it is
+ * open, with a check where the owner confirmed it. */
 export function Mosaic({
   cells,
+  checks,
   label,
   size = 9,
 }: {
   cells: boolean[];
+  /** Per cell, in the same order: the owner confirmed it. */
+  checks?: readonly boolean[];
   label: string;
   size?: number;
 }) {
   const { t } = useText();
+  const confirmedText = useConfirmedText();
   const open = cells.filter((c) => !c).length;
+  const confirmed = checks?.filter(Boolean).length ?? 0;
   return (
     <span
       className="t-a-mosaic"
       role="img"
-      aria-label={t("ui.screens-frame.charts-label-proven-total-test-named", {
+      aria-label={`${t("ui.screens-frame.charts-label-proven-total-test-named", {
         label,
         proven: cells.length - open,
         total: cells.length,
-      })}
-      style={{ ["--t-a-cell" as string]: `${size}px` }}
+      })}${confirmed ? ` · ${confirmedText.count(confirmed)}` : ""}`}
+      style={{ ["--atlas-cell" as string]: `${size}px` }}
     >
       {cells.map((c, i) => (
-        <i key={i} data-proven={c || undefined} />
+        <i key={i} data-proven={c || undefined} data-confirmed={checks?.[i] || undefined}>
+          {checks?.[i] ? <CheckGlyph /> : null}
+        </i>
       ))}
     </span>
   );

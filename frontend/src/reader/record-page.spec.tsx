@@ -142,12 +142,14 @@ describe("a test that names a promise", () => {
         modelWith((yaml) => yaml),
       );
       const card = screen.getByTestId("scenario-task-added");
-      expect(card).toHaveTextContent(language === "de" ? germanLabel("test named") : "test named");
+      expect(card).toHaveTextContent(
+        language === "de" ? germanLabel("with a test") : "with a test",
+      );
       expect(screen.queryByTestId("record-test-association-note")).toBeNull();
       const promises = within(screen.getByTestId("section-promises"));
       expect(
         promises.getByRole("radio", {
-          name: language === "de" ? germanLabel("test named") : "test named",
+          name: language === "de" ? germanLabel("with a test") : "with a test",
         }),
       ).toBeInTheDocument();
       expect(screen.getByTestId("record").textContent).not.toMatch(PROOF_WORDS);
@@ -209,7 +211,7 @@ describe("a test that names a promise", () => {
     ).toHaveLength(1);
     mount(`/record/${ID}`, model);
     const card = screen.getByTestId("scenario-empty-title-rejected");
-    const list = within(card).getByRole("list", { name: "Tests naming this promise" });
+    const list = within(card).getByRole("list", { name: "Tests for this scenario" });
     expect(
       within(list)
         .getAllByRole("listitem")
@@ -242,7 +244,7 @@ describe("the readership selection on a record page", () => {
     mount(`/record/${ID}`, model);
     const promises = within(screen.getByTestId("section-promises"));
     const unclassified = () => screen.getByTestId("record-unclassified");
-    expect(unclassified()).toHaveTextContent("1 of 3 promise without a readership");
+    expect(unclassified()).toHaveTextContent("1 of 3 scenarios without a readership");
     expect(
       within(screen.getByTestId("scenario-task-added")).getByTestId("scenario-audience"),
     ).toHaveTextContent("Product");
@@ -252,13 +254,13 @@ describe("the readership selection on a record page", () => {
     expect(promises.getAllByRole("article").map((a) => a.getAttribute("aria-label"))).toEqual([
       "task-added",
     ]);
-    expect(unclassified()).toHaveTextContent("1 of 3 promise without a readership");
+    expect(unclassified()).toHaveTextContent("1 of 3 scenarios without a readership");
 
     await userEvent.click(within(readership).getByRole("radio", { name: "Engineering" }));
     expect(promises.getAllByRole("article").map((a) => a.getAttribute("aria-label"))).toEqual([
       "offline-queue-handoff",
     ]);
-    expect(unclassified()).toHaveTextContent("1 of 3 promise without a readership");
+    expect(unclassified()).toHaveTextContent("1 of 3 scenarios without a readership");
   });
 
   it("names an empty readership selection as that selection", async () => {
@@ -272,7 +274,7 @@ describe("the readership selection on a record page", () => {
     );
     expect(promises.queryAllByRole("article")).toHaveLength(0);
     expect(screen.getByTestId("record-none-in-selection")).toHaveTextContent(
-      "No promise for the readership Product.",
+      "No scenario for the readership Product.",
     );
   });
 
@@ -314,6 +316,34 @@ describe("the references of a record page", () => {
         "  related_data_entities:\n    - data/tasks/task-item\n    - data/gone/shape",
       ),
     );
+
+  it("opens the features and policies that rely on an assumption", async () => {
+    const assumptionId = "assumption/sync/clock-skew-bounded";
+    const policyId = "policy/data/local-first-storage";
+    const file = `docs/facets/assumptions/${assumptionId.slice("assumption/".length)}.yaml`;
+    const model = loadCorpus({
+      facetrc: FACETRC,
+      index: INDEX,
+      records: {
+        ...RECORDS,
+        [file]: RECORDS[file].replace(
+          /^referenced_by:\n(?: {2}- .*\n)+/m,
+          `referenced_by: [${policyId}]\n`,
+        ),
+      },
+      scan: SCAN,
+    });
+
+    mount(`/record/${assumptionId}`, model);
+    const users = within(screen.getByTestId("assumption-users"));
+    expect(users.getByText("Used by")).toBeInTheDocument();
+    expect(users.getByRole("button", { name: policyId })).toBeInTheDocument();
+    await userEvent.click(users.getByRole("button", { name: ID }));
+    expect(window.location.pathname).toBe(`/record/${ID}`);
+    const assumptions = within(screen.getByTestId("references-assumptions"));
+    await userEvent.click(assumptions.getByText(assumptionId));
+    expect(screen.getByTestId("lookup")).toHaveTextContent(policyId);
+  });
 
   it("lists the rule, the assumption and the data shapes the lineage names, and opens an assumption and a data shape in the lookup", async () => {
     const model = MODEL();
@@ -383,4 +413,72 @@ verification:`,
       ).toEqual(["ADR-007", "ADR-019"]);
     },
   );
+});
+
+it("previews record images and browses scenarios with images and videos", async () => {
+  // jsdom does not implement modal dialogs.
+  const proto = HTMLDialogElement.prototype;
+  const dialogMethods = Object.getOwnPropertyDescriptors(proto);
+  Object.defineProperties(proto, {
+    showModal: {
+      configurable: true,
+      value(this: HTMLDialogElement) {
+        this.setAttribute("open", "");
+      },
+    },
+    close: {
+      configurable: true,
+      value(this: HTMLDialogElement) {
+        this.removeAttribute("open");
+      },
+    },
+  });
+  const user = userEvent.setup();
+  try {
+    mount(
+      `/record/${ID}`,
+      modelWith((yaml) =>
+        yaml
+          .replace("contract:", "media: overview.png\ncontract:")
+          .replace("- id: task-added", "- id: task-added\n      media: task-added.png")
+          .replace(
+            "- id: offline-queue-handoff",
+            "- id: offline-queue-handoff\n      media: offline/handoff.mp4",
+          ),
+      ),
+    );
+    const preview = screen.getByRole("button", { name: "Open media preview" });
+    expect(within(preview).getByRole("img").getAttribute("src")).toContain("overview.png");
+    expect(screen.queryByRole("button", { name: /media for empty-title-rejected/i })).toBeNull();
+
+    await user.click(screen.getByRole("button", { name: /media for task-added/i }));
+    expect(within(preview).getByRole("img").getAttribute("src")).toContain("task-added.png");
+    await user.click(preview);
+    const dialog = within(screen.getByRole("dialog", { name: "Media preview" }));
+    expect(dialog.getByRole("heading", { name: "Intent" })).toBeVisible();
+    expect(dialog.getByRole("heading", { name: "task-added" })).toBeVisible();
+    await user.click(dialog.getByRole("button", { name: "Hide context" }));
+    expect(dialog.queryByRole("heading", { name: "Intent" })).toBeNull();
+    await user.keyboard("{ArrowRight}");
+    const video = dialog.getByLabelText("Record video");
+    expect(video).toHaveAttribute("controls");
+    expect(video.getAttribute("src")).toContain("offline%2Fhandoff.mp4");
+    expect(dialog.getByRole("button", { name: "Next scenario" })).toBeDisabled();
+    await user.keyboard("{ArrowLeft}");
+    expect(dialog.getByRole("img").getAttribute("src")).toContain("task-added.png");
+    await user.keyboard("{ArrowRight}");
+    await user.click(dialog.getByRole("button", { name: "Close media" }));
+    expect(preview).toHaveFocus();
+    const previewVideo = within(preview).getByLabelText("Record video");
+    expect(previewVideo).not.toHaveAttribute("controls");
+    expect(previewVideo.getAttribute("src")).toContain("offline%2Fhandoff.mp4");
+  } finally {
+    mounted?.unmount();
+    mounted = null;
+    for (const key of ["showModal", "close"] as const) {
+      const original = dialogMethods[key];
+      if (original) Object.defineProperty(proto, key, original);
+      else Reflect.deleteProperty(proto, key);
+    }
+  }
 });

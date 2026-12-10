@@ -1,0 +1,186 @@
+schema_version: "0.1"
+id: workspace/hosting/browser-extension
+lifecycle: planned
+intent:
+  summary: |
+    Opens Atlas in GitHub and configured HTTPS GitLab project pages through the browser extension.
+    Public repositories need no sign-in. Private repositories require the
+    official FACET GitHub App and an explicit per-session repository grant.
+    Private GitLab uses an instance-bound public OAuth client with PKCE and read_api.
+    The scanner processes the snapshot locally in a browser WASM worker; the GitHub
+    credential remains confined to trusted, memory-only extension storage.
+contract:
+  scenarios:
+    - id: configurable-snapshot-limits
+      statement: |
+        Given a selected file limit between 100 and 100000
+        When the next snapshot is loaded
+        Then the reader applies that limit while retaining the 64 MiB byte limit
+    - id: gitlab-origin-and-project-boundaries
+      statement: |
+        Given an explicitly permitted HTTPS GitLab instance with a public OAuth application
+        When the reader authenticates through PKCE and grants projects for the session
+        Then authenticated GET requests stay on that exact origin and approved project endpoints
+        And neither refresh tokens nor credentials are sent to the reader
+    - id: bounded-local-retention-and-bulk-grants
+      statement: |
+        Given a connected account and a selected local retention duration
+        When the user grants all currently available repositories or shortens retention
+        Then only provider-visible repositories are granted and local expiry never exceeds token expiry
+        And removing a grant discards the affected provider or instance's private cached state
+    - id: incomplete-submodules-do-not-block-records
+      statement: |
+        Given unavailable submodule source contents and available registry records
+        When the browser scans the snapshot
+        Then available records and sources load with an explicit incomplete-scan notice
+    - id: inaccessible-repositories-stop-before-runtime-start
+      statement: |
+        Given the extension cannot read a repository through the GitHub API
+        When Atlas is opened on its repository page
+        Then the extension shows an access page with installation, sign-in and retry actions
+        And it starts no Atlas session
+    - id: native-scanner-needs-no-runtime-tab
+      statement: |
+        Given the native browser extension is loaded on a readable repository
+        When Atlas scans the snapshot
+        Then the bundled WASM worker produces the corpus without a runtime tab
+        And its memory filesystem produces the same anchors and drift as the native scanner
+    - id: immutable-files-reused-within-session
+      statement: |
+        Given a repository snapshot was read in the current browser session
+        When Atlas reads it again after checking access and the current commit
+        Then unchanged verified blobs are reused from a bounded repository-scoped memory cache
+        And background-worker restart preserves the cache while disconnect removes private blobs
+    - id: public-repositories-need-no-sign-in
+      statement: |
+        Given a publicly readable GitHub repository
+        When Atlas is opened
+        Then its snapshot can be read without app authorization or a local grant
+    - id: only-the-official-read-only-app-may-authorize
+      statement: |
+        Given GitHub returns the app metadata before device authorization
+        When its owner, slug or permission set differs from the configured FACET identity
+        Then the extension stops before requesting a device code
+    - id: credentials-remain-in-trusted-extension-memory
+      statement: |
+        Given the user authorizes the FACET App through the device flow
+        When GitHub returns an expiring access token and a refresh token
+        Then the access token remains in memory-only trusted extension session storage
+        And neither token is returned to the settings page, reader or runtime
+        And the refresh token is discarded
+    - id: connection-survives-worker-restart
+      statement: |
+        Given a valid connection and repository grant in this browser session
+        When the extension background worker restarts
+        Then the connection and grant remain available without another sign-in
+        And an expired or disconnected session is not restored
+    - id: private-downloads-need-a-repository-grant
+      statement: |
+        Given the user is signed in and the app can access a repository
+        When the extension downloads its private snapshot
+        Then the user must first grant that repository for this browser session
+        And authenticated requests use only approved read endpoints on api.github.com
+        And each response is handed on as it arrives, so a body past its read's byte limit stops there instead of being read whole
+    - id: snapshot-transfers-cannot-change-repository
+      statement: |
+        Given a runtime belongs to one source tab and Atlas session
+        When it requests a repository snapshot
+        Then the extension uses the session's repository and rejects a mismatching sender
+        And a page-supplied repository or URL cannot broaden that request
+        And no registry's private opaque-token map (surface-refs.json) is part of the snapshot or the blob cache
+    - id: labels-follow-the-reader-language
+      statement: |
+        Given the reader's saved language or the browser's preferred language is German
+        When the extension shows its settings, access page, loading status, errors or manifest text
+        Then each label comes from the German Atlas catalogue
+        And a language without a catalogue reads English
+    - id: results-leave-session-storage-free
+      statement: |
+        Given results for several repository tabs arrive before their readers attach
+        When the extension keeps them for their readers
+        Then session storage holds a result only until its reader received it
+        And at least 1 MiB of the session quota stays free for credentials
+        And every reader still receives its own result
+    - id: sites-cannot-probe-for-the-extension
+      statement: |
+        Given Chromium loads the extension
+        When a web page requests the reader resources
+        Then they are served only under a per-session dynamic id
+        And the reader and settings page are still recognized as the extension's own pages
+    - id: disconnect-clears-private-sessions
+      statement: |
+        Given an authenticated private Atlas session
+        When the connection is ended, expires or receives an unauthorized response
+        Then the extension discards the credential and local grants
+        And it removes private stored corpora and closes their owned runtime
+        And a late login or download response cannot restore the disconnected session
+verification:
+  unit_tests:
+    - id: browser/tests/gitlab.test.mjs
+      proves: [gitlab-origin-and-project-boundaries, bounded-local-retention-and-bulk-grants]
+    - id: browser/tests/limits-and-storage.test.mjs
+      proves: [configurable-snapshot-limits]
+    - id: browser/tests/repository-routes.test.mjs
+      proves: [incomplete-submodules-do-not-block-records]
+    - id: "browser/tests/repository-routes.test.mjs::Only the overlay's read of a private repository returns the selected registry's opaque-token map, beside the files"
+      proves: [snapshot-transfers-cannot-change-repository]
+    - id: browser/tests/blob-cache.test.mjs
+      proves: [immutable-files-reused-within-session, disconnect-clears-private-sessions]
+    - id: browser/tests/archive.test.mjs
+      proves: [immutable-files-reused-within-session]
+    - id: browser/tests/native-scanner.test.mjs
+      proves: [native-scanner-needs-no-runtime-tab]
+    - id: browser/tests/github-access.test.mjs
+      proves: [public-repositories-need-no-sign-in, inaccessible-repositories-stop-before-runtime-start]
+    - id: browser/tests/github-auth.test.mjs
+      proves: [connection-survives-worker-restart, only-the-official-read-only-app-may-authorize, credentials-remain-in-trusted-extension-memory, private-downloads-need-a-repository-grant, disconnect-clears-private-sessions, bounded-local-retention-and-bulk-grants]
+    - id: browser/tests/relay.test.mjs
+      proves: [native-scanner-needs-no-runtime-tab, inaccessible-repositories-stop-before-runtime-start, snapshot-transfers-cannot-change-repository, disconnect-clears-private-sessions, results-leave-session-storage-free, sites-cannot-probe-for-the-extension]
+    - id: browser/tests/manifest.test.mjs
+      proves: [sites-cannot-probe-for-the-extension]
+    - id: browser/tests/repository-transfer.test.mjs
+      proves: [snapshot-transfers-cannot-change-repository, disconnect-clears-private-sessions]
+    - id: browser/tests/labels.test.mjs
+      proves: [labels-follow-the-reader-language]
+knowledge:
+  prerequisite_knowledge:
+    question: "What must be configured before private access works?"
+    answer: |
+      The FACET GitHub App must be registered under facet-framework with Device
+      Flow, expiring user tokens and read-only Contents/Metadata permissions.
+      The repository owner installs it for selected repositories. The user then
+      signs in and grants the repository in the extension for that session.
+  not_for:
+    question: "Which access modes does the extension not provide?"
+    answer: |
+      HTTP GitLab instances, installations below a URL subpath, repository writes,
+      persisted credentials and automatic token refresh are not supported.
+  discoverability:
+    question: "Where does the reader connect GitHub?"
+    answer: |
+      Open Atlas in the repository navigation. An inaccessible repository offers
+      GitHub App installation, sign-in and retry. The extension's settings page
+      (from the toolbar popup or the browser's extension options) holds the
+      GitHub connection.
+    derive_from: [anchors]
+  common_pitfalls:
+    question: "What can prevent a private repository from loading?"
+    answer: |
+      Installation alone does not sign the extension in or grant the repository
+      locally. Background-worker restart and page reload preserve the connection.
+      Browser exit or extension reload requires sign-in again. Local disconnect is not GitHub-side revocation;
+      the settings page links to GitHub's authorization controls for that action.
+  success_signal:
+    question: "How is successful access visible?"
+    answer: |
+      The extension names the connected account and the granted repository.
+      Reloading the repository page opens Atlas with its records and source scan.
+lineage:
+  owner:
+    team: facet
+  created_at: "2026-11-20"
+  superseded_by: null
+authorship:
+  intent: agent-draft
+  contract: agent-draft
+  knowledge: agent-draft

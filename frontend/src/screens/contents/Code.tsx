@@ -17,7 +17,7 @@ import {
 import { useText } from "../text";
 import type { TextKey } from "../text";
 import { usePct } from "./charts";
-import { KeyValues, KindFrame, MiniStat, PathRef, RecordRef } from "./frame";
+import { KeyValues, KindFrame, MiniStat, PathRef, RecordRef, type FileLocationLink } from "./frame";
 import type {
   AnchorDir,
   AnchorRole,
@@ -45,12 +45,15 @@ export type AnchorsPageProps = {
   selectedDir?: string | null;
   mobile?: boolean;
   onView?: (v: AnchorsView) => void;
-  onDir?: (path: string) => void;
+  /** A directory picked in the map; null when the picked one is picked again. */
+  onDir?: (path: string | null) => void;
   onQuery?: (q: string) => void;
   onSort?: (key: string) => void;
   onPage?: (p: number) => void;
   onRole?: (role: string) => void;
   onOpenRecord?: (id: string) => void;
+  /** Open a file's place: what it carries and what depends on it. */
+  fileLink?: (path: string) => FileLocationLink | undefined;
 };
 
 /** `null`: the view is called "Treemap" in both languages. */
@@ -60,11 +63,11 @@ const A_VIEWS: (Omit<ViewDef<AnchorsView>, "label"> & { label: TextKey | null })
 ];
 
 const ROLE_TONE: Record<AnchorRole, string> = {
-  primary: "var(--t-signal)",
-  related: "color-mix(in srgb, var(--t-signal) 55%, var(--t-sunken))",
-  config: "var(--t-plan)",
-  data: "var(--t-ok)",
-  none: "var(--t-faint)",
+  primary: "var(--t-intent-signal)",
+  related: "color-mix(in srgb, var(--t-intent-signal) 55%, var(--t-bg-sunken))",
+  config: "var(--t-intent-plan)",
+  data: "var(--t-intent-ok)",
+  none: "var(--t-fg-faint)",
 };
 
 /** Role names are YAML values and stay as they are; only the missing role gets a word. */
@@ -139,8 +142,8 @@ export function AnchorsPage(p: AnchorsPageProps) {
           <Treemap
             label={t("ui.screens-contents.code-directories-anchor-count")}
             height={p.mobile ? 420 : 520}
-            selected={p.selectedDir}
-            onPick={p.onDir}
+            value={p.selectedDir}
+            onValueChange={p.onDir}
             items={p.dirs.map((d) => ({
               key: d.path,
               label: d.path,
@@ -156,11 +159,15 @@ export function AnchorsPage(p: AnchorsPageProps) {
             <span>{t("ui.screens-contents.code-area-anchors")}</span>
             <span
               className="t-c-explanation__sw"
-              style={{ background: "color-mix(in srgb, var(--t-signal) 20%, var(--t-raised))" }}
+              style={{
+                background: "color-mix(in srgb, var(--t-intent-signal) 20%, var(--t-bg-raised))",
+              }}
             />
             <span
               className="t-c-explanation__sw"
-              style={{ background: "color-mix(in srgb, var(--t-signal) 70%, var(--t-raised))" }}
+              style={{
+                background: "color-mix(in srgb, var(--t-intent-signal) 70%, var(--t-bg-raised))",
+              }}
             />
             <span>{t("ui.screens-contents.code-colour-anchors-per-file")}</span>
           </div>
@@ -173,7 +180,7 @@ export function AnchorsPage(p: AnchorsPageProps) {
               query={p.query}
               queryLabel={t("ui.screens-contents.code-search-anchors")}
               placeholder={t("ui.screens-contents.code-path-record")}
-              onQuery={p.onQuery}
+              onQueryChange={p.onQuery}
             />
           }
           distribution={roleBand}
@@ -182,7 +189,7 @@ export function AnchorsPage(p: AnchorsPageProps) {
               page={p.page}
               pageSize={p.pageSize}
               total={p.total}
-              onPage={p.onPage}
+              onPageChange={p.onPage}
               compact={p.mobile}
             />
           }
@@ -192,14 +199,20 @@ export function AnchorsPage(p: AnchorsPageProps) {
             rows={p.rows}
             rowKey={(r) => `${r.path}:${r.line}:${r.recordId}`}
             sort={p.sort}
-            onSort={p.onSort}
+            onSortChange={(next) => p.onSort?.(next.key)}
             dense
             columns={[
               {
                 key: "path",
                 label: t("ui.screens-contents.code-location"),
                 sortable: true,
-                render: (r) => <PathRef path={r.path} line={r.line} />,
+                render: (r) => (
+                  <PathRef
+                    path={r.path}
+                    line={r.line}
+                    link={r.orphan ? undefined : p.fileLink?.(r.path)}
+                  />
+                ),
               },
               {
                 key: "role",
@@ -426,7 +439,8 @@ export function FilesPage(p: FilesPageProps) {
                     tone={g.dirAnchoredPct < 75 ? "warn" : "ok"}
                   />
                   <span className="t-meta">
-                    {g.dir}/ {t("ui.screens-contents.code-value", { value: g.dirAnchoredPct })}
+                    <span className="t-mono">{g.dir}/</span>{" "}
+                    {t("ui.screens-contents.code-value", { value: g.dirAnchoredPct })}
                   </span>
                 </span>
               </button>
@@ -602,7 +616,7 @@ export function RulesPage({
                     </span>
                   ) : null}
                 </div>
-                <span className="t-meta">
+                <span className="t-meta t-mono">
                   {r.id} · {r.source}
                 </span>
               </article>

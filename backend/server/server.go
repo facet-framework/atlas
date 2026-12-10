@@ -1,16 +1,22 @@
 package server
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"io/fs"
 	"log"
 	"net"
 	"net/http"
+	"os"
 	"regexp"
+	"slices"
+	"strconv"
 	"strings"
 	"sync"
+	"time"
 
+	"github.com/facet-framework/atlas/backend/internal/review"
 	"github.com/facet-framework/core/registry"
 )
 
@@ -28,8 +34,18 @@ const RepoStatePath = "/api/repo/state"
 
 // Server serves the Atlas reader over one registry.
 type Server struct {
-	Products []facet.ProductRegistry
-	Registry facet.Registry
+	global           bool
+	globalOwner      *globalServer
+	globalID         string
+	globalConfig     *facet.Config
+	globalRoots      map[string]*os.Root
+	closeGlobalRoots func()
+	Products         []facet.ProductRegistry
+	Registry         facet.Registry
+	// ListenHost is the address the reader listens on. Empty or a loopback
+	// address admits only local host names; any other host also admits
+	// requests addressed to the listener's own IP.
+	ListenHost string
 	// Assets is the built reader. Nil serves the built-in bundle.
 	Assets fs.FS
 	// Companion answers questions about the repository. Nil builds one over the
@@ -71,9 +87,24 @@ type Server struct {
 	// sources caches which files the scanner counts as anchored, for
 	// /api/source (source.go).
 	sources sourceIndex
+
+	// ReviewStore holds the project's staged scenario source changes. Nil
+	// answers the review routes with 404.
+	ReviewStore          *review.Store
+	ReviewAccess         ReviewAccess
+	reviewCatalogueCache reviewCatalogueCache
+
+	// InstanceDir is where the server keeps the identifier /api/repo/state
+	// reports as `instance`, one file per registry root. Empty reports none.
+	InstanceDir  string
+	instanceOnce sync.Once
+	instanceID   string
 }
 
 func (s *Server) StopPlugins() {
+	if s.closeGlobalRoots != nil {
+		s.closeGlobalRoots()
+	}
 	if s.PluginClose != nil {
 		if err := s.PluginClose(); err != nil {
 			log.Printf("close plugin sessions: %v", err)
@@ -105,22 +136,33 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc(CompanionPath, s.streamCompanion)
 	mux.HandleFunc(CompanionStatePath, s.companionState)
 	mux.HandleFunc(CompanionScreenPath, s.postCompanionScreen)
-	mux.HandleFunc(RepoStatePath, s.repoState)
-	for pattern, handler := range s.PluginRoutes {
-		mux.HandleFunc(pattern, handler)
-	}
 	mux.HandleFunc(RAGPath, s.searchIndex)
-	mux.HandleFunc(MCPToolsPath, s.mcpTools)
-	mux.HandleFunc(TestReportPath, s.testReport)
 	mux.HandleFunc(SourcePath, s.source)
-	mux.HandleFunc(PluginCallPath, s.pluginCall)
-	mux.HandleFunc("/api/settings/directory", s.directorySettings)
-	mux.HandleFunc(PluginSessionPath, s.pluginSession)
-	mux.HandleFunc(InstalledPluginsPath, s.installedPlugins)
-	mux.Handle(PluginFilesPrefix, pluginFilesHandler{dir: func() string { return s.PluginsDir }})
+	var prepareDocument func(http.ResponseWriter, *http.Request)
+	if !s.global {
+		mux.HandleFunc(RepoStatePath, s.repoState)
+		for pattern, handler := range s.PluginRoutes {
+			mux.HandleFunc(pattern, handler)
+		}
+		mux.HandleFunc(ReviewMCPPath, http.NotFound)
+		mux.HandleFunc("GET "+ReviewAPIPath, s.reviewState)
+		mux.HandleFunc("POST "+ReviewSourcePath, s.reviewSource)
+		mux.HandleFunc("DELETE "+ReviewSourcePath, s.reviewSource)
+		mux.HandleFunc("POST "+ReviewSessionPath, s.reviewSession)
+		mux.HandleFunc("DELETE "+ReviewSessionPath, s.reviewSession)
+		mux.HandleFunc("/api/record-media", s.recordMedia)
+		mux.HandleFunc(MCPToolsPath, s.mcpTools)
+		mux.HandleFunc(TestReportPath, s.testReport)
+		mux.HandleFunc(PluginCallPath, s.pluginCall)
+		mux.HandleFunc("/api/settings/directory", s.directorySettings)
+		mux.HandleFunc(PluginSessionPath, s.pluginSession)
+		mux.HandleFunc(InstalledPluginsPath, s.installedPlugins)
+		mux.Handle(PluginFilesPrefix, pluginFilesHandler{dir: func() string { return s.PluginsDir }})
+		prepareDocument = s.preparePluginSession
+	}
 	mux.HandleFunc("/api/", http.NotFound)
-	mux.Handle("/", &spaHandler{files: http.FS(assets), prepareDocument: s.preparePluginSession})
-	return localHostOnly(sameServerOnly(mux))
+	mux.Handle("/", &spaHandler{files: http.FS(assets), prepareDocument: prepareDocument})
+	return readerHostOnly(s.ListenHost, sameServerOnly(mux))
 }
 
 // companion is the agent this server asks, built over the registry root unless
@@ -142,17 +184,32 @@ func (s *Server) companion() *Companion {
 
 // @facet: workspace/hosting/registry-reader
 // @facet-role: primary
-// Listen opens a loopback listener, falling back to a port the system picks
+// Listen opens a loopback listener with the port fallback of ListenOn.
+func Listen(port int) (net.Listener, error) {
+	return ListenOn("127.0.0.1", port)
+}
+
+// ListenOn opens a listener on host, falling back to a port the system picks
 // when the requested one is taken. A tool that refuses to start because some
 // other process holds a default port is a tool that gets started by hand.
-func Listen(port int) (net.Listener, error) {
-	if port > 0 {
-		ln, err := net.Listen("tcp", fmt.Sprintf("127.0.0.1:%d", port))
-		if err == nil {
-			return ln, nil
+func ListenOn(host string, port int) (net.Listener, error) {
+	if port < 0 || port > 65535 {
+		return nil, fmt.Errorf("Atlas port %d is outside 0–65535", port)
+	}
+	network := "tcp"
+	if host == "0.0.0.0" {
+		network = "tcp4"
+	} else if host == "::" {
+		network = "tcp6"
+	}
+	ln, err := net.Listen(network, net.JoinHostPort(host, strconv.Itoa(port)))
+	if err != nil && port != 0 {
+		fallback, fallbackErr := net.Listen(network, net.JoinHostPort(host, "0"))
+		if fallbackErr == nil {
+			return fallback, nil
 		}
 	}
-	return net.Listen("tcp", "127.0.0.1:0")
+	return ln, err
 }
 
 // @facet: workspace/hosting/registry-reader
@@ -190,18 +247,64 @@ func (s *Server) streamCorpus(w http.ResponseWriter, r *http.Request) {
 	}
 
 	report := func(status Status) { send("status", status) }
+	reg, products := s.Registry, s.Products
+	if s.global {
+		ctx, cancel := context.WithTimeout(r.Context(), 30*time.Second)
+		defer cancel()
+		if !s.globalOwner.acquireScan(ctx) {
+			send("failed", map[string]string{"message": ctx.Err().Error()})
+			return
+		}
+		defer s.globalOwner.releaseScan()
+		budget, err := s.globalOwner.loadBudget(s.globalID, reg, ctx)
+		if err != nil {
+			send("failed", map[string]string{"message": err.Error()})
+			return
+		}
+		reg = budget(reg)
+		products = slices.Clone(products)
+		for i := range products {
+			products[i].Registry = budget(products[i].Registry)
+		}
+	}
 	var corpus *Corpus
+	// payload is what the reader receives: the corpus, or for a combined
+	// workspace the corpus with its products.
+	var payload any
 	var err error
-	if len(s.Products) > 0 {
-		corpus, err = buildWorkspace(s.Registry.Root, s.Products, report)
+	if len(products) > 0 {
+		var combined *WorkspaceCorpus
+		if combined, err = buildWorkspace(reg.Root, products, report); err == nil {
+			corpus, payload = combined.Corpus, combined
+		}
 	} else {
-		corpus, err = Build(s.Registry, report)
+		var single *ReaderCorpus
+		if single, err = Build(reg, report); err == nil {
+			corpus, payload = single.Corpus, single
+		}
 	}
 	if err != nil {
+		if s.global && strings.Contains(err.Error(), workspaceLimitMessage) {
+			s.globalOwner.noteUsage(s.globalID, s, reg, true)
+			err = fmt.Errorf("%s", workspaceLimitMessage)
+		}
 		send("failed", map[string]string{"message": err.Error()})
 		return
 	}
-	send("ready", corpus)
+	if s.global {
+		s.globalOwner.noteUsage(s.globalID, s, reg, false)
+		// Combined workspace scans have no Git evidence either.
+		corpus.Scan.Drift = nil
+		corpus.Scan.ReferenceChanges = nil
+		files := make(map[string]bool, len(corpus.Scan.AnchoredFiles))
+		for _, file := range corpus.Scan.AnchoredFiles {
+			files[file.Path] = true
+		}
+		s.sources.mu.Lock()
+		s.sources.files = files
+		s.sources.mu.Unlock()
+	}
+	send("ready", payload)
 }
 
 // companionState says whether the companion can answer, and with what.
@@ -212,10 +315,17 @@ func (s *Server) companionState(w http.ResponseWriter, r *http.Request) {
 	// The sign-in is read from the agent on every call rather than cached: it
 	// changes in a terminal next door, and a reader still showing "signed out"
 	// after someone signed in would be worse than not showing it at all.
+	auth := s.companion().Auth(r.Context())
+	luna := navigationAvailable(r.Context())
 	_ = json.NewEncoder(w).Encode(struct {
-		Auth   CompanionAuth    `json:"auth"`
-		Models []CompanionModel `json:"models"`
-		Model  string           `json:"model"`
+		Auth       CompanionAuth `json:"auth"`
+		Navigation bool          `json:"navigation,omitempty"`
+		Luna       bool          `json:"lunaNavigation,omitempty"`
+		// NavigationModel is the model the reader selects for a navigation
+		// turn, by ID and label.
+		NavigationModel NavigationModel  `json:"navigationModel"`
+		Models          []CompanionModel `json:"models"`
+		Model           string           `json:"model"`
 		// BlockedTools is the deny list the agent is started with, delivered
 		// so the reader's "nothing written" is read from the sandbox itself
 		// and not written next to it as a sentence that could drift.
@@ -229,13 +339,16 @@ func (s *Server) companionState(w http.ResponseWriter, r *http.Request) {
 		// session configuration out, and what that leaves out.
 		Isolation CompanionIsolation `json:"isolation"`
 	}{
-		Auth:         s.companion().Auth(r.Context()),
-		Models:       CompanionModels,
-		Model:        s.companion().Model,
-		BlockedTools: strings.Split(blockedTools, ","),
-		AllowedTools: strings.Split(s.companion().tools(), ","),
-		FixedTools:   fixedTools(),
-		Isolation:    companionIsolation(),
+		Auth:            auth,
+		Navigation:      auth.Available || luna,
+		Luna:            luna,
+		NavigationModel: navigationModel(),
+		Models:          CompanionModels,
+		Model:           s.companion().Model,
+		BlockedTools:    strings.Split(blockedTools, ","),
+		AllowedTools:    strings.Split(s.companion().tools(), ","),
+		FixedTools:      fixedTools(),
+		Isolation:       companionIsolation(),
 	})
 }
 
@@ -283,6 +396,11 @@ func (s *Server) streamCompanion(w http.ResponseWriter, r *http.Request) {
 		return true
 	}
 
+	if r.URL.Query().Get("model") == navigationModel().ID {
+		s.navigate(r.Context(), question, r.URL.Query().Get("screen"), send)
+		return
+	}
+
 	// A copy, because the model is chosen per question in the picker and must
 	// not become the server's setting for everyone after it.
 	companion := *s.companion()
@@ -310,8 +428,8 @@ func (s *Server) streamCompanion(w http.ResponseWriter, r *http.Request) {
 	// What the page shows, posted before the question (companion_screen.go).
 	// An id that is unknown or expired still asks, and the prompt says that
 	// nothing arrived: a question must not fail because a tab sat open.
+	var shown *screen
 	if id, asked := r.URL.Query()["screen"]; asked {
-		var shown *screen
 		if entry, ok := s.screenStore().get(id[0]); ok {
 			shown = &entry
 		}
@@ -325,7 +443,31 @@ func (s *Server) streamCompanion(w http.ResponseWriter, r *http.Request) {
 	// The error is already on the stream as a 'failed' step, which is where the
 	// reader looks; returning it again here would only close the connection
 	// before that step was flushed.
-	_ = companion.Ask(r.Context(), question, r.URL.Query().Get("session"), send)
+	if s.global {
+		multiple := s.globalOwner.hasMultipleWorkspaces()
+		config, target, closeTools, err := s.globalOwner.workspaceToolConfig(r, s.globalID, multiple)
+		if err != nil {
+			send(CompanionStep{Kind: "failed", Text: err.Error()})
+			return
+		}
+		defer closeTools()
+		companion.workspaceMCP, companion.workspaceCurrent, companion.workspaceMultiple = config, s.globalID, multiple
+		downstream := send
+		send = func(step CompanionStep) bool {
+			if step.Kind == "done" && step.Target == "" {
+				if id := target(); id != "" && id != s.globalID {
+					return downstream(CompanionStep{Kind: "workspace", Text: id})
+				}
+			}
+			return downstream(step)
+		}
+	}
+	session := r.URL.Query().Get("session")
+	if shown != nil && len(shown.Destinations) > 0 {
+		askWithNavigation(r.Context(), companion, question, session, *shown, send)
+		return
+	}
+	_ = companion.Ask(r.Context(), question, session, send)
 }
 
 // modelNameRe is what may be passed on as a model.
@@ -384,14 +526,15 @@ func (h *spaHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 // contentSecurityPolicy permits same-origin scripts and connections, blocks
 // inline scripts and eval, and restricts resource sources. Inline style
 // attributes support React; stylesheets must come from the same origin.
+// Fonts arrive as data URLs inside the same-origin atlas.css, never from the network.
 // Plugins run in the host realm, so this policy does not isolate plugins.
 const contentSecurityPolicy = "default-src 'self'; " +
 	"script-src 'self'; " +
 	"style-src 'self'; " +
 	"style-src-elem 'self'; " +
 	"style-src-attr 'unsafe-inline'; " +
-	"img-src 'self' data:; " +
-	"font-src 'self'; " +
+	"img-src 'self' data:; media-src 'self'; " +
+	"font-src 'self' data:; " +
 	"connect-src 'self'; " +
 	"frame-ancestors 'none'; " +
 	"base-uri 'self'; " +
@@ -406,6 +549,9 @@ func setContentSecurityPolicy(w http.ResponseWriter) {
 
 // selectedConfig keeps registry-side plugin settings on the invocation's frozen source view.
 func (s *Server) selectedConfig() (*facet.Config, error) {
+	if s.global {
+		return s.globalConfig, nil
+	}
 	if err := s.Registry.ValidateSourceView(); err != nil {
 		return nil, err
 	}

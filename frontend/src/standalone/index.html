@@ -6,13 +6,13 @@
     <title>FACET Atlas</title>
     <link
       rel="icon"
-      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath fill='%231a2340' d='M3 4h10v24H3z'/%3E%3Cpath fill='%234765e8' d='M18 4h11v24H18z'/%3E%3C/svg%3E"
+      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Cstyle%3E.ink{fill:%23151820}.signal{fill:%233250d8}@media (prefers-color-scheme: dark){.ink{fill:%23e7ebf3}.signal{fill:%236f96ff}}%3C/style%3E%3Crect class='ink' x='0' y='0' width='44' height='78'/%3E%3Crect class='signal' x='56' y='22' width='44' height='78'/%3E%3C/svg%3E"
     />
     <!--
-      No fonts from the network. tokens.css names system fallbacks, so the page
-      reads without them — but asking at all is a request this reader makes on
-      a machine whose owner was promised it keeps to itself, and the strict CSP
-      below would refuse it anyway.
+      No fonts from the network. IBM Plex travels inside atlas.css as data URLs
+      (src/app/fonts.css): asking a font service at all is a request this reader
+      makes on a machine whose owner was promised it keeps to itself, and the
+      strict CSP would refuse it anyway.
     -->
     <link rel="stylesheet" href="/atlas.css" />
     <!--

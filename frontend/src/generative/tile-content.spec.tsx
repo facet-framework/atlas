@@ -70,7 +70,7 @@ describe("the question a generated tile sends", () => {
 
     expect(q).toContain("docs/facets/features/shop/cart/total.yaml");
     expect(q).toContain("anchors in: src/cart/total.ts");
-    expect(q).toContain("acceptance criteria 2, of which with test link 1, without test link 1");
+    expect(q).toContain("acceptance criteria 2, of which with a test 1, without a test 1");
     expect(q).toContain("requires: shop/cart/x");
   });
 

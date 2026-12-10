@@ -8,7 +8,13 @@ import userEvent from "@testing-library/user-event";
 import { loadCorpus, type AtlasModel } from "@/model";
 import { FACETRC, INDEX, RECORDS, SCAN } from "@/model/fixtures";
 import Atlas from "./Atlas";
-import { businessRules, decisionsOf, exampleBlocks, lookupTarget } from "./record-extras";
+import {
+  businessRules,
+  decisionsOf,
+  exampleBlocks,
+  lookupTarget,
+  processRefs,
+} from "./record-extras";
 import { derive } from "@/derive";
 
 const ID = "tasks/create/quick-add";
@@ -39,6 +45,14 @@ const DECLARED = `    - id: priority-outline
     - id: rounding
       kind: formula
       states: due times round to the next quarter hour
+  processes:
+    - id: triage-step
+      model: docs/bpmn/intake.bpmn
+      element: Task_triage
+      states: a new task is sorted into the **queue**
+      scenarios: [priority-outline, not-a-promise]
+    - id: no-element
+      model: docs/bpmn/intake.bpmn
 verification:`;
 
 const GLOSSARY = `schema_version: "0.1"
@@ -50,14 +64,14 @@ terms:
       en: queue
 `;
 
-function declaringModel(): AtlasModel {
+function declaringModel(declared: string = DECLARED): AtlasModel {
   const records = Object.fromEntries(
     Object.entries(RECORDS).map(([path, text]) => [
       path,
       text.replaceAll("Warteschlange", "queue"),
     ]),
   );
-  records[FILE] = records[FILE].replace(/^verification:$/m, DECLARED).replace(
+  records[FILE] = records[FILE].replace(/^verification:$/m, declared).replace(
     /(id: empty-title-rejected[\s\S]*?Then [^\n]+\n)/,
     "$1" +
       "      deviation:\n" +
@@ -138,6 +152,24 @@ describe("a Scenario Outline on the record page", () => {
     expect(next).toBeDisabled();
   });
 
+  it("reads rows written as YAML block sequences like rows written in flow style", () => {
+    const flow = exampleBlocks(MODEL.byId[ID], "priority-outline");
+    const block = declaringModel(
+      DECLARED.replace(
+        `            - ["!high", high]\n            - ["!low", low]`,
+        `            - - "!high"\n              - high\n            - - "!low"\n              - low`,
+      ).replace(`            - ["!x", none]`, `            - - "!x"\n              - none`),
+    );
+    // Premise: the fixture really is written in block style.
+    expect(DECLARED).toContain('["!high", high]');
+    const blockBlocks = exampleBlocks(block.byId[ID], "priority-outline");
+    expect(blockBlocks).toEqual(flow);
+    expect(blockBlocks[0].rows).toEqual([
+      ["!high", "high"],
+      ["!low", "low"],
+    ]);
+  });
+
   it("leaves a statement without examples exactly as written", () => {
     mount(`/record/${ID}`);
     const card = screen.getByTestId("scenario-task-added");
@@ -150,7 +182,9 @@ describe("a Scenario Outline on the record page", () => {
 describe("a Scenario Outline in the records lens", () => {
   it("fills the steps with the first case, steps through the cases and opens their table", () => {
     mount("/records");
-    // The precondition: the lens holds the record that declares the Outline.
+    const quickAdd = screen.getAllByTestId("lens-dot").find((dot) => dot.dataset.lensId === ID);
+    expect(quickAdd).toBeDefined();
+    fireEvent.click(quickAdd!);
     expect(screen.getByTestId("lens-focus-name")).toHaveTextContent("quick-add");
     fireEvent.click(screen.getByRole("button", { name: /priority-outline/ }));
     const stepper = within(screen.getByTestId("examples-priority-outline"));
@@ -166,9 +200,9 @@ describe("a Scenario Outline in the records lens", () => {
     expect(params()).toEqual(["!low", "low"]);
 
     fireEvent.click(stepper.getByRole("button", { name: "Show table of all examples" }));
-    const tables = within(panel).getAllByRole("table");
+    const tables = within(panel).getAllByRole("grid");
     expect(tables.map((t) => t.getAttribute("aria-label"))).toEqual(["markers", "unknown markers"]);
-    fireEvent.click(within(tables[1]).getByRole("button", { name: "Show example 3" }));
+    fireEvent.click(tables[1].querySelector('tr[data-row="2"]')!);
     expect(params()).toEqual(["!x", "none"]);
   });
 });
@@ -197,7 +231,7 @@ describe("business rules on the record page", () => {
     ).not.toBeInTheDocument();
     expect(
       within(screen.getByTestId("brule-rounding")).getByTestId("brule-no-case"),
-    ).toHaveTextContent("No promise is named as a case of it.");
+    ).toHaveTextContent("This rule has no links to scenarios.");
   });
 
   it("opens a declared case's promise and shows an undeclared one without a link", async () => {
@@ -215,7 +249,9 @@ describe("business rules on the record page", () => {
     const line = within(screen.getByTestId("scenario-priority-outline")).getByTestId(
       "case-of-priority-table",
     );
-    expect(line).toHaveTextContent(/Case of\s*priority-table\s*which marker sets which priority/);
+    expect(line).toHaveTextContent(
+      /Business rule\s*priority-table\s*which marker sets which priority/,
+    );
     expect(
       within(screen.getByTestId("scenario-task-added")).queryByTestId("case-of-priority-table"),
     ).not.toBeInTheDocument();
@@ -229,6 +265,41 @@ describe("business rules on the record page", () => {
       "contract.business_rules · not set",
     );
     expect(businessRules({ doc: { contract: { business_rules: [] } }, scenarios: [] })).toEqual([]);
+  });
+});
+
+describe("process steps on the record page", () => {
+  it("lists each step the record describes with what it holds, and leaves out an entry naming no element", () => {
+    mount(`/record/${ID}`);
+    const block = within(screen.getByTestId("section-rules")).getByTestId("process-refs");
+    const step = within(block).getByTestId("process-triage-step");
+    expect(step).toHaveTextContent("a new task is sorted into the queue");
+    expect(within(step).getByTestId("process-step")).toHaveTextContent(
+      "docs/bpmn/intake.bpmn # Task_triage",
+    );
+    expect(within(block).queryByTestId("process-no-element")).not.toBeInTheDocument();
+    expect(processRefs(MODEL.byId[ID]).map((r) => r.id)).toEqual(["triage-step"]);
+  });
+
+  it("opens the process on the step, with the step selected", async () => {
+    mount(`/record/${ID}`);
+    await userEvent.click(screen.getByTestId("process-step"));
+    expect(where()).toBe("/p/bpmn/docs/bpmn/intake.bpmn/-/Task_triage");
+  });
+
+  it("opens a declared scenario of the step and shows an undeclared one without a link", async () => {
+    mount(`/record/${ID}`);
+    const step = screen.getByTestId("process-triage-step");
+    expect(within(step).queryByRole("button", { name: "not-a-promise" })).not.toBeInTheDocument();
+    expect(step).toHaveTextContent("not-a-promise");
+    await userEvent.click(within(step).getByRole("button", { name: "priority-outline" }));
+    expect(scrolled.at(-1)).toBe(screen.getByTestId("scenario-priority-outline"));
+  });
+
+  it("shows nothing for a record that describes no step", () => {
+    mount("/record/tasks/recurring/repeat-rule");
+    expect(screen.queryByTestId("process-refs")).not.toBeInTheDocument();
+    expect(processRefs({ doc: { contract: {} }, scenarios: [] })).toEqual([]);
   });
 });
 
@@ -380,7 +451,7 @@ describe("reading a record", () => {
     // Precondition: three tests name the promise.
     expect(MODEL.byId[ID].scenarios.find((x) => x.id === "task-added")?.tests).toHaveLength(3);
     const card = within(screen.getByTestId("scenario-task-added"));
-    const list = card.getByRole("list", { name: "Tests naming this promise" });
+    const list = card.getByRole("list", { name: "Tests for this scenario" });
     expect(
       within(list)
         .getAllByRole("listitem")
@@ -393,7 +464,7 @@ describe("reading a record", () => {
     expect(screen.queryByText(/Proving tests/)).not.toBeInTheDocument();
     expect(
       within(screen.getByTestId("scenario-priority-outline")).getByText(
-        "No test names this promise.",
+        "This scenario has no test.",
       ),
     ).toBeInTheDocument();
   });
@@ -409,7 +480,7 @@ describe("reading a record", () => {
     expect(promises.getAllByRole("article").map((n) => n.getAttribute("aria-label"))).toEqual([
       "priority-outline",
     ]);
-    await userEvent.click(promises.getByRole("radio", { name: "test named" }));
+    await userEvent.click(promises.getByRole("radio", { name: "with a test" }));
     expect(promises.queryByTestId("scenario-priority-outline")).not.toBeInTheDocument();
     expect(promises.getAllByRole("article")).toHaveLength(3);
   });
@@ -422,8 +493,8 @@ describe("reading a record", () => {
     const promises = within(screen.getByTestId("section-promises"));
     await userEvent.click(promises.getByRole("radio", { name: /^open/ }));
     expect(promises.queryAllByRole("article")).toHaveLength(0);
-    expect(promises.getByText("No promise in this selection.")).toBeInTheDocument();
-    expect(promises.queryByText("The record names no scenario yet.")).not.toBeInTheDocument();
+    expect(promises.getByText("No scenario in this selection.")).toBeInTheDocument();
+    expect(promises.queryByText("The record has no scenario yet.")).not.toBeInTheDocument();
   });
 
   it("opens a dependency that exists and offers no link for one the registry lacks", async () => {

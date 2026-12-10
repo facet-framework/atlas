@@ -1,54 +1,95 @@
 /** A plugin's theme: a palette of the FACET design system, chosen in the
- * reader beside FACET and Paper. */
+ * reader beside FACET. */
 
-/** The palette tokens of the FACET design system a plugin may set. Every
+/** The palette roles of the FACET design system a plugin may set. Every
  * palette block of facet-ui's tokens.css sets each of them (themes.spec reads
  * the file and compares), so a name here is one the design system answers. */
 
 export const THEME_TOKENS = [
-  "--t-ground",
-  "--t-ground-2",
-  "--t-surface",
-  "--t-raised",
-  "--t-float",
-  "--t-sunken",
-  "--t-line",
-  "--t-line-strong",
-  "--t-ink",
-  "--t-ink-2",
-  "--t-muted",
-  "--t-faint",
-  "--t-signal",
-  "--t-signal-ink",
-  "--t-signal-wash",
-  "--t-ok",
-  "--t-ok-wash",
-  "--t-warn",
-  "--t-warn-wash",
-  "--t-plan",
-  "--t-plan-wash",
-  "--t-bad",
-  "--t-bad-wash",
+  "--t-bg-ground",
+  "--t-bg-sunken",
+  "--t-bg-surface",
+  "--t-bg-raised",
+  "--t-bg-float",
+  "--t-bg-hover",
+  "--t-bg-selected",
+  "--t-fg-default",
+  "--t-fg-secondary",
+  "--t-fg-muted",
+  "--t-fg-faint",
+  "--t-fg-on-fill",
+  "--t-border-default",
+  "--t-border-strong",
+  "--t-focus-ring",
+  "--t-intent-signal",
+  "--t-intent-signal-wash",
+  "--t-intent-signal-text",
+  "--t-intent-ok",
+  "--t-intent-ok-wash",
+  "--t-intent-ok-text",
+  "--t-intent-warn",
+  "--t-intent-warn-wash",
+  "--t-intent-warn-text",
+  "--t-intent-plan",
+  "--t-intent-plan-wash",
+  "--t-intent-plan-text",
+  "--t-intent-bad",
+  "--t-intent-bad-wash",
+  "--t-intent-bad-text",
   "--t-series-1",
   "--t-series-2",
   "--t-series-3",
   "--t-series-4",
-  "--t-scrim",
-  "--t-shadow-1",
-  "--t-shadow-2",
-  "--t-shadow-3",
+  "--t-overlay-scrim",
+  "--t-shadow-raised",
+  "--t-shadow-float",
+  "--t-shadow-overlay",
 ] as const;
 
 export type ThemeToken = (typeof THEME_TOKENS)[number];
 
-/** Palette tokens a plugin does not set itself: gradients the host computes
- * from a colour (`--t-glow`) or takes from the base (`--t-dots`). They still
- * belong to a palette, so the base supplies them. */
+/** The token names of the plugin theme API before the design system's role
+ * contract, and the role each one is read as. A theme that uses them still
+ * applies: each name is translated and reported back on the handle and in the
+ * console, so the plugin can move to the role names. The names follow the
+ * design system's migration table; `--t-glow` and `--t-dots` have no role and
+ * are refused like any other unknown name. */
 
-const BASE_ONLY = ["--t-glow", "--t-dots"] as const;
+export const LEGACY_THEME_TOKENS: Readonly<Record<string, ThemeToken>> = {
+  "--t-ground": "--t-bg-ground",
+  "--t-ground-2": "--t-bg-sunken",
+  "--t-surface": "--t-bg-surface",
+  "--t-raised": "--t-bg-raised",
+  "--t-float": "--t-bg-float",
+  "--t-sunken": "--t-bg-sunken",
+  "--t-line": "--t-border-default",
+  "--t-line-strong": "--t-border-strong",
+  "--t-ink": "--t-fg-default",
+  "--t-ink-2": "--t-fg-secondary",
+  "--t-muted": "--t-fg-muted",
+  "--t-faint": "--t-fg-faint",
+  "--t-signal": "--t-intent-signal",
+  "--t-signal-ink": "--t-fg-on-fill",
+  "--t-signal-wash": "--t-intent-signal-wash",
+  "--t-ok": "--t-intent-ok",
+  "--t-ok-wash": "--t-intent-ok-wash",
+  "--t-warn": "--t-intent-warn",
+  "--t-warn-wash": "--t-intent-warn-wash",
+  "--t-plan": "--t-intent-plan",
+  "--t-plan-wash": "--t-intent-plan-wash",
+  "--t-bad": "--t-intent-bad",
+  "--t-bad-wash": "--t-intent-bad-wash",
+  "--t-scrim": "--t-overlay-scrim",
+  "--t-shadow-1": "--t-shadow-raised",
+  "--t-shadow-2": "--t-shadow-float",
+  "--t-shadow-3": "--t-shadow-overlay",
+};
+
+/** A legacy name a theme used, and the role it was read as. */
+export type ThemeRename = { from: string; to: ThemeToken };
 
 /** Every token a palette block carries: what the base is measured for. */
-export const PALETTE_TOKENS: readonly string[] = [...THEME_TOKENS, ...BASE_ONLY];
+export const PALETTE_TOKENS: readonly string[] = THEME_TOKENS;
 
 /** The two versions of a palette, as `data-t-mode` names them. */
 export type ThemeMode = "light" | "dark";
@@ -59,6 +100,7 @@ export type ThemeMode = "light" | "dark";
 export type PluginTheme = {
   /** The name the theme choice shows; the theme's own name when absent. */
   label?: string;
+  /** Role names; a legacy name from `LEGACY_THEME_TOKENS` is translated. */
   light: Readonly<Partial<Record<ThemeToken, string>>>;
   dark: Readonly<Partial<Record<ThemeToken, string>>>;
 };
@@ -114,7 +156,7 @@ export function themeId(plugin: string, name: string): string {
   return `${plugin}:${name}`;
 }
 
-/** Whether a palette value names a plugin's theme (as opposed to FACET or Paper). */
+/** Whether a palette value names a plugin's theme (as opposed to FACET). */
 export function isPluginThemeId(value: string): boolean {
   return /^[a-z][a-z0-9-]{0,31}:[a-z][a-z0-9-]{0,31}$/.test(value);
 }
@@ -122,15 +164,22 @@ export function isPluginThemeId(value: string): boolean {
 /** Tones the design system computes from a colour: a plugin that sets the
  * colour and not the tone gets the tone mixed from it, per version, in the
  * shares FACET's own palette uses. Otherwise the selection would keep
- * glowing in the base palette's colour. */
+ * glowing in the base palette's colour. A share of 100 is the colour itself. */
 
 const DERIVED: readonly (readonly [ThemeToken, ThemeToken, number, number])[] = [
   // [tone, colour it is mixed from, share in light, share in dark]
-  ["--t-signal-wash", "--t-signal", 10, 14],
-  ["--t-ok-wash", "--t-ok", 10, 14],
-  ["--t-warn-wash", "--t-warn", 10, 14],
-  ["--t-plan-wash", "--t-plan", 12, 14],
-  ["--t-bad-wash", "--t-bad", 10, 14],
+  ["--t-intent-signal-wash", "--t-intent-signal", 12, 16],
+  ["--t-intent-ok-wash", "--t-intent-ok", 12, 16],
+  ["--t-intent-warn-wash", "--t-intent-warn", 12, 16],
+  ["--t-intent-plan-wash", "--t-intent-plan", 12, 16],
+  ["--t-intent-bad-wash", "--t-intent-bad", 12, 16],
+  ["--t-bg-selected", "--t-intent-signal", 11, 14],
+  ["--t-intent-signal-text", "--t-intent-signal", 100, 100],
+  ["--t-intent-ok-text", "--t-intent-ok", 100, 100],
+  ["--t-intent-warn-text", "--t-intent-warn", 100, 100],
+  ["--t-intent-plan-text", "--t-intent-plan", 100, 100],
+  ["--t-intent-bad-text", "--t-intent-bad", 100, 100],
+  ["--t-focus-ring", "--t-intent-signal", 100, 100],
 ];
 
 /** The base palette of one version, token by token. */
@@ -170,13 +219,12 @@ function versionBlock(
       ([token, value]) => PALETTE_TOKENS.includes(token) && !/[{};<>\\]/.test(value),
     ),
   );
-  for (const [tone, from, light, dark] of DERIVED)
+  for (const [tone, from, light, dark] of DERIVED) {
+    const share = mode === "light" ? light : dark;
     if (given[from] && !given[tone])
       values[tone] =
-        `color-mix(in srgb,${given[from]} ${mode === "light" ? light : dark}%,transparent)`;
-  if (given["--t-signal"])
-    values["--t-glow"] =
-      `radial-gradient(1200px 600px at 20% -10%,color-mix(in srgb,${given["--t-signal"]} ${mode === "light" ? 7 : 8}%,transparent),transparent 60%)`;
+        share === 100 ? given[from] : `color-mix(in srgb,${given[from]} ${share}%,transparent)`;
+  }
   Object.assign(values, given);
   return [
     ...Object.entries(values).map(([token, value]) => `${token}:${value}`),
@@ -193,37 +241,46 @@ export function themeSheetCSS(
   name: string,
   theme: PluginTheme,
   base: ThemeBase = measureBase,
-): { css: string } | { refused: string } {
+): { css: string; renamed: readonly ThemeRename[] } | { refused: string } {
   if (!NAME.test(plugin)) return { refused: `plugin id ${plugin} is not a name` };
   if (!NAME.test(name)) return { refused: `theme name ${name} is not a name` };
   if (!theme || typeof theme !== "object" || !theme.light || !theme.dark)
     return { refused: "a theme needs a light and a dark side" };
 
-  for (const [side, tokens] of [
-    ["light", theme.light],
-    ["dark", theme.dark],
-  ] as const) {
+  const renamed = new Map<string, ThemeToken>();
+  const sides: Record<ThemeMode, Record<string, string>> = { light: {}, dark: {} };
+  for (const side of ["light", "dark"] as const) {
+    const tokens = theme[side] as Readonly<Record<string, unknown>>;
     const names = Object.keys(tokens);
     if (names.length === 0) return { refused: `the ${side} side sets no token` };
-    for (const token of names) {
-      if (!(THEME_TOKENS as readonly string[]).includes(token)) {
+    // Role names first, so a role the theme sets wins over a legacy name for it.
+    const ordered = [
+      ...names.filter((token) => token in LEGACY_THEME_TOKENS),
+      ...names.filter((token) => !(token in LEGACY_THEME_TOKENS)),
+    ];
+    for (const token of ordered) {
+      const role = LEGACY_THEME_TOKENS[token] ?? token;
+      if (!(THEME_TOKENS as readonly string[]).includes(role)) {
         return { refused: `${token} is not a token this host defines` };
       }
-      const value = String((tokens as Record<string, unknown>)[token]);
-      const ok = /^--t-shadow-/.test(token) ? isShadow(value) : isColour(value);
+      const value = String(tokens[token]);
+      const ok = /^--t-shadow-/.test(role) ? isShadow(value) : isColour(value);
       if (!ok)
         return {
-          refused: `the value of ${token} is not a ${/shadow/.test(token) ? "shadow" : "colour"}`,
+          refused: `the value of ${token} is not a ${/shadow/.test(role) ? "shadow" : "colour"}`,
         };
+      if (role !== token) renamed.set(token, role as ThemeToken);
+      sides[side][role] = value;
     }
   }
 
   const selector = `[data-t-theme="${themeId(plugin, name)}"]`;
   return {
     css: [
-      `${selector}[data-t-mode="light"]{${versionBlock(theme.light, base("light"), "light")}}`,
-      `${selector}[data-t-mode="dark"]{${versionBlock(theme.dark, base("dark"), "dark")}}`,
+      `${selector}[data-t-mode="light"]{${versionBlock(sides.light, base("light"), "light")}}`,
+      `${selector}[data-t-mode="dark"]{${versionBlock(sides.dark, base("dark"), "dark")}}`,
     ].join("\n"),
+    renamed: [...renamed].map(([from, to]) => ({ from, to })),
   };
 }
 
@@ -242,7 +299,14 @@ export function adoptConstructedSheet(css: string): (() => void) | string {
 }
 
 /** What a plugin gets back: its theme's palette value and the way to take it away, or the reason. */
-export type ThemeHandle = { theme: string; remove: () => void } | { refused: string };
+export type ThemeHandle =
+  | {
+      theme: string;
+      remove: () => void;
+      /** Legacy token names the theme used, each read as its role. */
+      renamed?: readonly ThemeRename[];
+    }
+  | { refused: string };
 
 /** A theme the reader can choose. */
 export type ContributedTheme = {
@@ -291,7 +355,14 @@ export class ThemeRegistry {
         : name;
     this.themes.set(id, { id, plugin, name, label });
     this.changed();
+    if (built.renamed.length)
+      console.warn(
+        `${id}: theme token names are deprecated and were read as roles: ${built.renamed
+          .map((r) => `${r.from} → ${r.to}`)
+          .join(", ")}`,
+      );
     return {
+      ...(built.renamed.length ? { renamed: built.renamed } : {}),
       theme: id,
       remove: () => {
         if (!this.themes.delete(id)) return;
@@ -321,13 +392,13 @@ export class ThemeRegistry {
   }
 }
 
-/** The palette the reader draws for a stored choice: FACET and Paper as they
- * are, a plugin's theme while a loaded plugin contributes it, FACET for
+/** The palette the reader draws for a stored choice: FACET as it is, a
+ * plugin's theme while a loaded plugin contributes it, FACET for
  * anything else — a plugin switched off or gone, or not loaded yet. */
 
 // @facet: customization/themes/theme-palette
 // @facet-role: primary
 export function drawnPalette(stored: string, contributed: (id: string) => boolean): string {
-  if (stored === "facet" || stored === "paper") return stored;
+  if (stored === "facet") return stored;
   return isPluginThemeId(stored) && contributed(stored) ? stored : "facet";
 }

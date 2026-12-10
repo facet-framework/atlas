@@ -1,3 +1,4 @@
+import { workspaceAddress } from "@/workspace-address";
 import { tx } from "@/i18n";
 /** Assemble the host API passed to each plugin. */
 
@@ -193,7 +194,7 @@ export class PluginHost {
     if (!capability) return { ok: false, denied: tx("ui.plugin.host-no-verified-plugin-identity") };
     let res: Response;
     try {
-      res = await this.fetcher("/api/plugin/call", {
+      res = await this.fetcher(workspaceAddress("/api/plugin/call"), {
         method: "POST",
         headers: {
           "Content-Type": "application/json",

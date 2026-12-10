@@ -1,6 +1,6 @@
 import { germanLabel } from "@/i18n/testing-labels.spec-support";
 import { screen, within, fireEvent } from "@testing-library/react";
-import { renderInEnglish as render, renderInEnglish } from "../testing";
+import { chooseOption, renderInEnglish as render, renderInEnglish } from "../testing";
 import userEvent from "@testing-library/user-event";
 import {
   AdrCollection,
@@ -214,6 +214,19 @@ describe("Decisions", () => {
     expect(on.onSettings).toHaveBeenCalled();
   });
 
+  it("sets a card's number and area in mono and its date in the text family", () => {
+    const a = data.adrs480[0];
+    render(<AdrCollection state="ready" view="board" items={[a]} {...base} />);
+    const card = screen.getAllByTestId("adr-card-date")[0];
+    expect(card).toHaveTextContent(a.date);
+    expect(card.closest(".t-mono")).toBeNull();
+    const button = card.closest("button")!;
+    expect(within(button).getByText(`ADR ${String(a.number).padStart(4, "0")}`)).toHaveClass(
+      "t-mono",
+    );
+    expect(within(button).getByText(a.area)).toHaveClass("t-mono");
+  });
+
   it("keeps each year of the timeline to its own dates, in the chosen direction, whatever the rows are sorted by", () => {
     const rows = data.sortAdrs(data.adrs480, "title", "asc").slice(0, 60);
     const byNumber = new Map(rows.map((a) => [a.number, a]));
@@ -424,10 +437,17 @@ describe("Decisions", () => {
     };
     const { rerender } = render(<AdrStatusForm {...p} next="superseded" {...on} />);
     expect(screen.getByRole("dialog", { name: "Propose status" })).toBeInTheDocument();
-    expect(screen.getByRole("radio", { name: /accepted/ })).toBeDisabled();
+    expect(screen.getByRole("radio", { name: /accepted/ })).toHaveAttribute(
+      "aria-disabled",
+      "true",
+    );
     await user().click(screen.getByRole("radio", { name: /rejected/ }));
     expect(on.onNext).toHaveBeenCalledWith("rejected");
-    await user().selectOptions(screen.getByLabelText("Superseded by"), "6");
+    await chooseOption(
+      user(),
+      screen.getByRole("combobox", { name: "Superseded by" }),
+      "0006 · Approval",
+    );
     await user().type(screen.getByLabelText("Reason"), "x");
     expect(on.onChange).toHaveBeenCalledWith("reason", expect.any(String));
     await user().click(screen.getByRole("button", { name: "Propose as PR" }));
@@ -444,12 +464,13 @@ describe("Decisions", () => {
       />,
     );
     expect(screen.getByRole("button", { name: "Propose as PR" })).toBeDisabled();
-    expect(screen.queryByLabelText("Superseded by")).not.toBeInTheDocument();
+    expect(screen.queryByRole("combobox", { name: "Superseded by" })).not.toBeInTheDocument();
     await user().click(screen.getByRole("button", { name: "Cancel" }));
     expect(on.onClose).toHaveBeenCalled();
     rerender(<AdrStatusForm {...p} next="superseded" />);
     fireEvent.click(screen.getByRole("radio", { name: /rejected/ }));
-    fireEvent.change(screen.getByLabelText("Superseded by"), { target: { value: "6" } });
+    fireEvent.click(screen.getByRole("combobox", { name: "Superseded by" }));
+    fireEvent.click(screen.getByRole("option", { name: "0006 · Approval" }));
     fireEvent.change(screen.getByLabelText("Reason"), { target: { value: "q" } });
     fireEvent.click(screen.getByRole("button", { name: "Propose as PR" }));
     fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
@@ -731,8 +752,9 @@ describe("Processes", () => {
       <ProcessWorkspace {...props} selected="el-15" panel="detail" outlineOpen {...on} />,
     );
     expect(screen.getByRole("dialog", { name: "Outline" })).toBeInTheDocument();
-    expect(screen.getByRole("complementary", { name: "Element" })).toHaveTextContent(
-      "No record names this element.",
+    // An annotation is no step: it gets no hint that a feature is missing.
+    expect(screen.getByRole("complementary", { name: "Element" })).not.toHaveTextContent(
+      "No feature describes this step yet.",
     );
     await user().click(screen.getAllByRole("button", { name: "Outline" })[0]);
     expect(on.onOutline).toHaveBeenCalled();
@@ -845,7 +867,7 @@ describe("Ask Atlas", () => {
     await user().click(screen.getByRole("button", { name: "Continue" }));
     expect(onContinue).toHaveBeenCalled();
     rerender(<ChatTurn turn={data.turns("stopped")[1]} onRetry={onRetry} />);
-    expect(screen.getByRole("status")).toHaveTextContent("Stopped after 6 s.");
+    expect(screen.getByRole("status")).toHaveTextContent("Stopped after 6s.");
     await user().click(screen.getByRole("button", { name: "Ask again" }));
     rerender(<ChatTurn turn={data.turns("failed")[1]} onRetry={onRetry} compact />);
     expect(screen.getByRole("alert")).toHaveTextContent("host timeout");
@@ -866,7 +888,8 @@ describe("Ask Atlas", () => {
         }}
       />,
     );
-    expect(screen.getByRole("status")).toHaveTextContent("—");
+    // Without a measured time the banner names no duration rather than a dash.
+    expect(screen.getByRole("status")).toHaveTextContent(/^Stopped\.Ask again$/);
     fireEvent.click(screen.getByRole("button", { name: "Ask again" }));
     rerender(<ChatTurn turn={{ ...t, answer: { ...t.answer!, error: undefined } }} />);
     expect(screen.getByRole("alert")).toHaveTextContent("The host closed the connection.");
@@ -1021,8 +1044,8 @@ describe("Ask Atlas", () => {
       />,
     );
     const menu = screen.getByRole("menu", { name: "Models" });
-    expect(within(menu).getByRole("menuitem", { current: true })).toHaveTextContent("Opus");
-    await user().click(within(menu).getByRole("menuitem", { name: "Haiku" }));
+    expect(within(menu).getByRole("menuitemradio", { checked: true })).toHaveTextContent("Opus");
+    await user().click(within(menu).getByRole("menuitemradio", { name: "Haiku" }));
     expect(on.onPickModel).toHaveBeenCalledWith(1);
   });
 
@@ -1348,6 +1371,7 @@ describe("Palette", () => {
       />,
     );
     expect(screen.getByText("2,000 matches")).toBeInTheDocument();
+    expect(screen.getByText("2,000 matches")).not.toHaveClass("t-mono");
     await user().click(
       screen.getByRole("button", {
         name: `show all ${groups[0].total!.toLocaleString("en-US")}`,
@@ -1582,7 +1606,7 @@ describe("review fixes", () => {
     render(<ChatTurn turn={data.turns("streaming")[1]} />);
     const live = screen.getByTestId("answer-live");
     expect(live).toHaveTextContent("Atlas is answering");
-    expect(live).toHaveTextContent("9 s");
+    expect(live).toHaveTextContent("9s");
     expect(live).toHaveTextContent("Read file internal/facet/config.go");
     expect(screen.queryByRole("toolbar", { name: "Answer" })).not.toBeInTheDocument();
   });

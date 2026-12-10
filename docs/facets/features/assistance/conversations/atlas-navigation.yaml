@@ -1,0 +1,83 @@
+schema_version: '0.1'
+id: assistance/conversations/atlas-navigation
+lifecycle: active
+intent:
+  summary: Find and open Atlas pages from a question in Ask Atlas, or get help with the current page.
+contract:
+  scenarios:
+    - id: open-listed-destination
+      statement: |
+        Given the reader submits a question in Ask Atlas
+        When the chosen model returns a successful open action for a destination in the submitted catalogue
+        Then the tab opens that destination through Atlas history
+    - id: open-role-overview
+      statement: |
+        Given the reader submits a question about a named built-in role's overview
+        When the chosen model returns that role's overview destination
+        Then Atlas selects the role and opens the overview
+    - id: show-records-with-missing-tests
+      statement: |
+        Given the reader chooses the starter for records with missing tests
+        When the chosen model returns the filtered Records destination
+        Then Atlas shows records with at least one scenario without a linked test
+    - id: open-unfiltered-records
+      statement: |
+        Given the reader sees a filtered Records collection
+        When the chosen model returns the destination for all Records
+        Then Atlas shows the Records collection with its filter and search cleared
+    - id: refuse-additional-mcp-capabilities
+      statement: |
+        Given Luna is starting an Atlas navigation turn
+        When the Codex thread reports an unexpected MCP capability
+        Then Atlas ends the request before sending the question to the model
+    - id: open-record-as-yaml
+      statement: |
+        Given the reader asks to see a record as YAML
+        When the chosen model returns a matching feature, assumption, policy, or data entity destination
+        Then Atlas opens the record in its YAML view
+    - id: keep-current-page
+      statement: |
+        Given the reader submits a question in Ask Atlas
+        When the chosen model returns a stay action
+        Then the reader receives the answer on the current page
+    - id: discard-invalid-destination
+      statement: |
+        Given the reader submits a question in Ask Atlas
+        When a tool call names a destination outside the submitted catalogue
+        Then Atlas rejects that tool call without changing the route
+    - id: discard-stale-destination
+      statement: |
+        Given the reader submits a question in Ask Atlas
+        When the tab shows another page by the time the reply arrives
+        Then the navigation reply leaves that page open
+verification:
+  unit_tests:
+    - id: frontend/src/reader/chat.spec.tsx::opens only a destination in the submitted navigation catalogue
+      proves: [open-listed-destination, open-role-overview, show-records-with-missing-tests, open-unfiltered-records, open-record-as-yaml, keep-current-page, discard-stale-destination]
+    - id: backend/internal/navigation/navigation_test.go::TestExchangeOnlyAcceptsOneListedDestination
+      proves: [discard-invalid-destination]
+    - id: backend/internal/navigation/navigation_test.go::TestExchangeBeforeTurnDisablesInheritedMCPAndRejectsAnAdvertisedTool
+      proves: [refuse-additional-mcp-capabilities]
+lineage:
+  owner:
+    team: atlas
+  created_at: '2026-12-03'
+  depends_on:
+    - assistance/conversations/chat
+    - workspace/navigation/places
+knowledge:
+  prerequisite_knowledge:
+    question: What does the local Atlas host need to run navigation?
+    answer: The host needs a signed-in Claude Code installation for Default, Haiku, Sonnet or Opus. Luna uses a signed-in Codex CLI with access to the navigation model configured in backend/internal/aimodels/models.yaml.
+  not_for:
+    question: Which places can Ask Atlas open?
+    answer: It opens Atlas destinations supplied by the current reader, such as a product domain, a record or a settings section.
+  discoverability:
+    question: Where do I start a navigation question?
+    answer: Open Ask Atlas and use the composer or one of its conversation starters.
+  common_pitfalls:
+    question: What happens if I remove the current-page context before asking about this page?
+    answer: The request still includes the navigation catalogue. The current page and its contents are omitted.
+  success_signal:
+    question: How can I tell Atlas opened the requested place?
+    answer: The tab shows the destination and the chat gives its answer. Use Atlas history to return to the previous page.

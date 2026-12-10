@@ -395,7 +395,9 @@ function AreaLine({
           <span
             className="t-mono"
             data-testid="tree-folder-path"
-            style={{ color: z.mono ? "var(--t-bad)" : "var(--t-muted)" }}
+            style={{
+              color: z.mono ? "var(--t-intent-bad-text)" : "var(--t-fg-muted)",
+            }}
           >
             {z.folder}
           </span>

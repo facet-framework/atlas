@@ -30,7 +30,10 @@ type streamLine struct {
 	// Event carries the partial message chunks, which is where reasoning and
 	// prose arrive while they are being written rather than once they are done.
 	Event struct {
-		Type  string `json:"type"`
+		Type         string `json:"type"`
+		ContentBlock struct {
+			Type string `json:"type"`
+		} `json:"content_block"`
 		Delta struct {
 			Type     string `json:"type"`
 			Text     string `json:"text"`
@@ -39,9 +42,32 @@ type streamLine struct {
 	} `json:"event"`
 }
 
-// decodeStreamLine turns one line of the agent's stream into steps worth
-// showing. Lines that carry no news, and there are several kinds, yield none.
+// streamDecoder reads one run's stream. It remembers whether prose has been
+// written and whether a new text block began since, because the agent writes
+// its answer in several blocks: "Let me look that up." before a tool call and
+// the answer after it. The deltas carry no separator between blocks, so the
+// reader showed "Let me look that up.The answer is …" as one run-on line.
+type streamDecoder struct {
+	root string
+	// wrote is true once any prose was sent in this run.
+	wrote bool
+	// newBlock is true when a text block started after earlier prose, so its
+	// first delta has to open a new paragraph.
+	newBlock bool
+}
+
+// textBreak separates two text blocks as a paragraph break in Markdown.
+const textBreak = "\n\n"
+
+// decodeStreamLine decodes a single line with no memory of earlier lines.
 func decodeStreamLine(line []byte, root string) []CompanionStep {
+	return (&streamDecoder{root: root}).decode(line)
+}
+
+// decode turns one line of the agent's stream into steps worth showing. Lines
+// that carry no news, and there are several kinds, yield none.
+func (d *streamDecoder) decode(line []byte) []CompanionStep {
+	root := d.root
 	var parsed streamLine
 	if err := json.Unmarshal(line, &parsed); err != nil {
 		return nil
@@ -52,13 +78,24 @@ func decodeStreamLine(line []byte, root string) []CompanionStep {
 		// Prose and reasoning arrive here, character by character. The finished
 		// assistant message repeats them, which is why it is read only for the
 		// tool calls below: everything else would arrive twice.
+		if parsed.Event.Type == "content_block_start" {
+			if parsed.Event.ContentBlock.Type == "text" && d.wrote {
+				d.newBlock = true
+			}
+			return nil
+		}
 		if parsed.Event.Type != "content_block_delta" {
 			return nil
 		}
 		switch parsed.Event.Delta.Type {
 		case "text_delta":
-			if parsed.Event.Delta.Text != "" {
-				return []CompanionStep{{Kind: "text", Text: parsed.Event.Delta.Text}}
+			if text := parsed.Event.Delta.Text; text != "" {
+				if d.newBlock {
+					text = textBreak + strings.TrimLeft(text, "\n")
+					d.newBlock = false
+				}
+				d.wrote = true
+				return []CompanionStep{{Kind: "text", Text: text}}
 			}
 		case "thinking_delta":
 			if parsed.Event.Delta.Thinking != "" {

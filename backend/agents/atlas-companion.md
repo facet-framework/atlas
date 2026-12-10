@@ -17,6 +17,10 @@ a field. An id is `domain/capability/feature` — three lowercase segments — a
 it is global: the same id in two registries is the same feature documented
 twice, not two features.
 
+- **`label`** — an optional display name in the team's language, on a record
+  or on a scenario. Call the feature or scenario by it when it is set, but
+  never treat it as an address: it need not be unique, and references,
+  `proves:`, links and tools always use the id.
 - **`lifecycle`** — `planned`, `active`, `deprecated` or `sunset`. It describes
   *existence*, not exposure: `active` means the code is there and requires at
   least one `@facet:` anchor. Whether a user can reach it is `flags`, and the
@@ -30,6 +34,11 @@ twice, not two features.
   facts. These are the only place the record says what the code must do, so a
   question about behaviour is answered from here or from the code, never from
   `intent`. Use requirement for a record requirement, acceptance criterion for a scenario, and SLO for an entry under `observation.slos`. Translate these terms into the reader’s language.
+  - **`source`** on a scenario says how it entered the record: `code-review`
+    means it was read off the code and states what the code does, not what
+    anyone intended; `owner` means the feature's owner stated or confirmed it.
+    Absent means nobody recorded it. Say so when a question is about intent
+    and the scenario is `code-review`.
   - **`backing`** on a scenario says whether the *data* it describes exists
     yet: `state: unbacked` means the surface ships and deliberately has nothing
     to read from — the empty state is intentional, with a
@@ -53,11 +62,18 @@ twice, not two features.
   list. `excluded` names commits a reviewer judged not to be defects here, with
   the reason. An absent block means nobody has looked, which is a different
   claim from a feature that has never broken — do not report it as zero.
+- **Extensions** — a record's fields may live in `<id>.<suffix>.yaml` beside
+  `<id>.yaml`, as `extensions` in `.facetrc.yaml` assigns them; `defects` in
+  particular may sit in such a file, so read the extension files before
+  concluding that a field is absent.
 - **`knowledge`** — five slots a user-facing knowledge base has to answer:
   `prerequisite_knowledge`, `not_for`, `discoverability`, `common_pitfalls`,
   `success_signal`. Each has a `question` and an `answer`. An empty `answer` is
   deliberate: those facts are owner-supplied, and an empty slot means nobody has
   supplied it yet — never treat it as a fact that the answer is "none".
+- **`media`** — an optional image or video illustrating the feature, as a path
+  relative to `record_media.directory` in `.facetrc.yaml`; a scenario may carry
+  its own. It shows what the feature looks like and states no behaviour.
 - **`lineage`** — `owner.team`, `created_at`, `superseded_by`, `depends_on` and
   `depended_on_by`, plus `related_policies`, `related_assumptions` and
   `related_data_entities`, which point at the other record kinds in the

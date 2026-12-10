@@ -3,6 +3,8 @@
 package server
 
 import (
+	"encoding/json"
+	"errors"
 	"fmt"
 	"path"
 	"sort"
@@ -11,15 +13,85 @@ import (
 	"github.com/goccy/go-yaml"
 )
 
-func buildWorkspace(root string, products []facet.ProductRegistry, report Report) (*Corpus, error) {
+// WorkspaceCorpus is the corpus of a combined workspace: every product's
+// records in one corpus, and which product each record belongs to.
+type WorkspaceCorpus struct {
+	*Corpus
+	// RecordExtensions carries every product's extensions under the main
+	// record's prefixed path, as Records does.
+	RecordExtensions RecordExtensions
+	ExtensionErrors  []ExtensionError
+	Workspace        Workspace
+}
+
+// Workspace names the products a combined corpus holds. The merged .facetrc
+// declares no registries, so a reference's prefix can only be checked against
+// this list.
+type Workspace struct {
+	Products []WorkspaceProduct `json:"products"`
+}
+
+// WorkspaceProduct is one member of a combined workspace: its product name
+// from the workspace configuration, the local registry name its own source
+// uses as a reference prefix ("" for a single registry) and the ids of the
+// records it declares, sorted.
+type WorkspaceProduct struct {
+	Name     string   `json:"name"`
+	Registry string   `json:"registry"`
+	Records  []string `json:"records"`
+	// Extensions is the product's effective `extensions` configuration. The
+	// merged .facetrc of a workspace declares none, so the reader takes each
+	// product's from here.
+	Extensions ExtensionConfig `json:"extensions,omitempty"`
+}
+
+// MarshalJSON writes the corpus as Core serialises it, then the record
+// extensions under "recordExtensions" when there are any, then the workspace
+// under the key "workspace". The corpus's own MarshalJSON would otherwise be
+// promoted and drop the field. Without a corpus there is nothing to describe,
+// so it is an error rather than a workspace beside no records.
+func (w WorkspaceCorpus) MarshalJSON() ([]byte, error) {
+	if w.Corpus == nil {
+		return nil, errors.New("workspace corpus: no corpus")
+	}
+	data, err := json.Marshal(w.Corpus)
+	if err != nil {
+		return nil, err
+	}
+	// An empty workspace lists no products, not an unknown list.
+	if w.Workspace.Products == nil {
+		w.Workspace.Products = []WorkspaceProduct{}
+	}
+	if data, err = spliceExtensions(data, w.RecordExtensions, w.ExtensionErrors); err != nil {
+		return nil, fmt.Errorf("workspace corpus: %w", err)
+	}
+	data, err = spliceJSONField(data, "workspace", w.Workspace)
+	if err != nil {
+		return nil, fmt.Errorf("workspace corpus: %w", err)
+	}
+	return data, nil
+}
+
+func buildWorkspace(root string, products []facet.ProductRegistry, report Report) (*WorkspaceCorpus, error) {
+	members := make([]WorkspaceProduct, 0, len(products))
 	combined := &Corpus{Facetrc: "schema_version: '0.1'\n", Records: map[string]string{}, Scan: Scan{Root: root, Anchors: map[string][]Anchor{}, LastChanged: map[string]string{}, Drift: []facet.Drift{}, ReferenceChanges: []facet.ReferenceChange{}, AnchoredFiles: []ScannedFile{}, UnanchoredFiles: []ScannedFile{}, OrphanAnchors: []Orphan{}}}
 	owners := map[string]string{}
+	extensions := RecordExtensions{}
+	var problems []ExtensionError
 	var paths []string
 	domains := map[string]map[string]any{}
 	for _, p := range products {
 		member, err := Build(p.Registry, report)
 		if err != nil {
 			return nil, fmt.Errorf("%s: %w", p.Product, err)
+		}
+		product := WorkspaceProduct{Name: p.Product, Registry: p.Registry.Name, Records: []string{}}
+		if len(member.Config) > 0 {
+			product.Extensions = member.Config
+		}
+		for _, problem := range member.ExtensionErrors {
+			problem.Path = path.Join(p.Product, problem.Path)
+			problems = append(problems, problem)
 		}
 		for file, raw := range member.Records {
 			var header struct {
@@ -30,6 +102,7 @@ func buildWorkspace(root string, products []facet.ProductRegistry, report Report
 					return nil, fmt.Errorf("record %s is declared by %s and %s", header.ID, owner, p.Product)
 				}
 				owners[header.ID] = p.Product
+				product.Records = append(product.Records, header.ID)
 			}
 			name := path.Join(p.Product, file)
 			combined.Records[name] = raw
@@ -58,7 +131,12 @@ func buildWorkspace(root string, products []facet.ProductRegistry, report Report
 				domains[name] = domain
 			}
 		}
+		for main, suffixes := range member.RecordExtensions {
+			extensions[path.Join(p.Product, main)] = suffixes
+		}
 		mergeWorkspaceScan(&combined.Scan, member.Scan, p.Product)
+		sort.Strings(product.Records)
+		members = append(members, product)
 	}
 	sort.Strings(paths)
 	index, err := yaml.Marshal(map[string]any{"records": paths})
@@ -73,7 +151,7 @@ func buildWorkspace(root string, products []facet.ProductRegistry, report Report
 	if len(domains) > 0 {
 		combined.Taxonomy = string(taxonomy)
 	}
-	return combined, nil
+	return &WorkspaceCorpus{Corpus: combined, RecordExtensions: extensions, ExtensionErrors: problems, Workspace: Workspace{Products: members}}, nil
 }
 
 func mergeWorkspaceScan(out *Scan, member Scan, product string) {

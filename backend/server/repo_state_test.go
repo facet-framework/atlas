@@ -182,3 +182,65 @@ func TestUnknownAPIRouteIsNotASPADocument(t *testing.T) {
 		t.Fatalf("unknown API status = %d", rec.Code)
 	}
 }
+
+// The registry field names the registry the reader serves, without a Git
+// checkout too, and never the directory the name field falls back to.
+func TestRepoStateReportsTheServedRegistryWithAndWithoutACheckout(t *testing.T) {
+	read := func(t *testing.T, reg facet.Registry, products ...facet.ProductRegistry) (repoStateResponse, map[string]json.RawMessage) {
+		t.Helper()
+		rec := httptest.NewRecorder()
+		(&Server{Registry: reg, Products: products}).Handler().ServeHTTP(rec, loopbackRequest(http.MethodGet, RepoStatePath, nil))
+		if rec.Code != http.StatusOK {
+			t.Fatalf("status %d: %s", rec.Code, rec.Body.String())
+		}
+		var state repoStateResponse
+		var raw map[string]json.RawMessage
+		if err := json.Unmarshal(rec.Body.Bytes(), &state); err != nil {
+			t.Fatal(err)
+		}
+		if err := json.Unmarshal(rec.Body.Bytes(), &raw); err != nil {
+			t.Fatal(err)
+		}
+		return state, raw
+	}
+
+	t.Run("a named registry outside a checkout", func(t *testing.T) {
+		got, _ := read(t, facet.Registry{Root: t.TempDir(), Name: "web"})
+		if got.Repository || got.Registry != "web" || got.Name != "" {
+			t.Fatalf("state: %+v", got)
+		}
+	})
+
+	t.Run("a named registry in a checkout", func(t *testing.T) {
+		root := t.TempDir()
+		repoGit(t, root, "init", "-q", "-b", "fixture")
+		got, _ := read(t, facet.Registry{Root: root, Name: "web"})
+		if !got.Repository || got.Registry != "web" || got.Name != "web" {
+			t.Fatalf("state: %+v", got)
+		}
+	})
+
+	t.Run("a combined workspace", func(t *testing.T) {
+		// Its corpus carries a .facetrc without registries (buildWorkspace).
+		root := t.TempDir()
+		got, raw := read(t, facet.Registry{Root: root, Name: "web"}, facet.ProductRegistry{Product: "web", Registry: facet.Registry{Root: root, Name: "web"}})
+		if got.Registry != "" || string(raw["registry"]) != `""` {
+			t.Fatalf("a combined workspace names no registry: %+v", got)
+		}
+	})
+
+	t.Run("a single registry in a checkout", func(t *testing.T) {
+		root := filepath.Join(t.TempDir(), "web")
+		if err := os.Mkdir(root, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		repoGit(t, root, "init", "-q", "-b", "fixture")
+		got, raw := read(t, facet.Registry{Root: root})
+		if !got.Repository || got.Name != "web" {
+			t.Fatalf("the name falls back to the directory: %+v", got)
+		}
+		if string(raw["registry"]) != `""` {
+			t.Fatalf("registry must be sent as \"\", got %s", raw["registry"])
+		}
+	})
+}
