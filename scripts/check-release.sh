@@ -12,5 +12,6 @@ for suite in scripts/release-*.test.sh; do
     [ -f "$suite" ] || continue
     sh "$suite"
 done
+sh scripts/ci-classify.test.sh
 go run github.com/rhysd/actionlint/cmd/actionlint@v1.7.10 -shellcheck= -pyflakes=
 go test -mod=readonly ./backend/cmd/release

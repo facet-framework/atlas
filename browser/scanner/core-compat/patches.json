@@ -1,7 +1,7 @@
 {
-  "version": "v0.1.0-rc.8",
+  "version": "v0.1.0-rc.9",
   "sources": [
-    {"version": "v0.1.0-rc.8", "sum": "h1:THKaNzEacHV26h2ML9aNJyFrjC1YHxM5OZJJ67rdx3Y="}
+    {"version": "v0.1.0-rc.9", "sum": "h1:QQpPm9QZR7cjvcVTdIaVmeCnZ/XX+5vSwnPvW2kcQT4="}
   ],
   "excludeJS": {
     "registry/test_execution_unix.go": "f76b4819427f18ef847f07a5fa7599a2565110be2c81c35243a9e2a8d7f5cdd9",

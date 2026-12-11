@@ -1,6 +1,6 @@
 # Pinned Core compatibility
 
-Core `v0.1.0-rc.8` supplies the registry and corpus APIs, but its native process
+Core `v0.1.0-rc.9` supplies the registry and corpus APIs, but its native process
 helpers do not compile for `js/wasm` and it does not expose a constructor for
 comparing in-memory snapshots. The browser scanner needs both capabilities.
 

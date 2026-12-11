@@ -15,8 +15,8 @@ github.com/davecgh/go-spew v1.1.1 h1:vj9j/u1bqnvCEfJOwUhtlOARqs3+rkHYY13jYWTU97c
 github.com/davecgh/go-spew v1.1.1/go.mod h1:J7Y8YcW2NihsgmVo/mv3lAwl/skON4iLHjSsI+c5H38=
 github.com/dlclark/regexp2 v1.12.0 h1:0j4c5qQmnC6XOWNjP3PIXURXN2gWx76rd3KvgdPkCz8=
 github.com/dlclark/regexp2 v1.12.0/go.mod h1:DHkYz0B9wPfa6wondMfaivmHpzrQ3v9q8cnmRbL6yW8=
-github.com/facet-framework/core v0.1.0-rc.8 h1:THKaNzEacHV26h2ML9aNJyFrjC1YHxM5OZJJ67rdx3Y=
-github.com/facet-framework/core v0.1.0-rc.8/go.mod h1:ohkb8YHTem0f6DmzTNPxRYCnGmu3N9w/xoilt9qSgN4=
+github.com/facet-framework/core v0.1.0-rc.9 h1:QQpPm9QZR7cjvcVTdIaVmeCnZ/XX+5vSwnPvW2kcQT4=
+github.com/facet-framework/core v0.1.0-rc.9/go.mod h1:ohkb8YHTem0f6DmzTNPxRYCnGmu3N9w/xoilt9qSgN4=
 github.com/go-quicktest/qt v1.102.0 h1:HSQxCeh5YZH3EL3W39ixjtyaEhcWSXQHtHnMBzSs474=
 github.com/go-quicktest/qt v1.102.0/go.mod h1:p4lGIVX+8Wa6ZPNDvqcxq36XpUDLh42FLetFU7odllI=
 github.com/goccy/go-yaml v1.19.2 h1:PmFC1S6h8ljIz6gMRBopkjP1TVT7xuwrButHID66PoM=

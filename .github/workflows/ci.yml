@@ -10,7 +10,39 @@ concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
 jobs:
+  changes:
+    name: classify change
+    runs-on: ${{ fromJSON(github.event_name == 'pull_request' && github.event.repository.private && '["self-hosted","linux","x64","facet-atlas-local"]' || '["ubuntu-24.04"]') }}
+    timeout-minutes: 5
+    outputs:
+      docs_only: ${{ steps.classify.outputs.docs_only }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Classify the change
+        id: classify
+        env:
+          EVENT: ${{ github.event_name }}
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
+        run: |
+          result=full
+          # Only pull requests may skip; pushes and manual runs always run in full.
+          if [ "$EVENT" = pull_request ]; then
+            result=$(sh scripts/ci-classify.sh "$BASE" "$HEAD")
+          fi
+          echo "Change class: $result"
+          if [ "$result" = docs-only ]; then
+            echo "docs_only=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "docs_only=false" >> "$GITHUB_OUTPUT"
+          fi
+
   check:
+    needs: changes
+    if: needs.changes.outputs.docs_only != 'true'
     runs-on: ${{ fromJSON(github.event_name == 'pull_request' && github.event.repository.private && '["self-hosted","linux","x64","facet-atlas-local"]' || '["ubuntu-24.04"]') }}
     timeout-minutes: 30
     env:
@@ -88,7 +120,7 @@ jobs:
         run: |
           test -f .facetrc.yaml
           test -d docs/facets
-          npx --yes facet-framework@0.1.0-rc.8 lint 2>&1 | tee "$RUNNER_TEMP/facet-lint.log"
+          npx --yes facet-framework@0.1.0-rc.9 lint 2>&1 | tee "$RUNNER_TEMP/facet-lint.log"
           want=$(find docs/facets -type f -name '*.yaml' ! -name taxonomy.yaml | wc -l)
           got=$(sed -nE 's/^([0-9]+) record\(s\), [0-9]+ anchor\(s\) checked.*/\1/p' "$RUNNER_TEMP/facet-lint.log")
           test -n "$got"
