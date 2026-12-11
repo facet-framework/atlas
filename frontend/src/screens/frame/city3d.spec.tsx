@@ -88,6 +88,8 @@ import {
   PLAN_FLOOR,
   PLAN_SCALE,
   CITY_STRIDE,
+  driftAndMedia,
+  mediaCounts,
   PLAN_UNTIL,
   TOWER_STOREY,
   towerGrid,
@@ -402,6 +404,46 @@ describe("the 3D city as data", () => {
     };
     expect(flags({ drift: 1 })).toBe(1);
     expect(flags({ drift: 0 })).toBe(0);
+  });
+
+  it("packs a storey's media windows by state beside its drift, for the lighter windows", () => {
+    // Four scenarios: proven with media, open with media, proven without, unbacked with.
+    const x = feature("shop/cart/x", {
+      scenarios: 4,
+      proven: 2,
+      scenarioStates: ["proven", "open", "proven", "unbacked"],
+      scenarioIds: ["a", "b", "c", "d"],
+      scenarioMedia: [true, true, false, true],
+      drift: 1,
+    });
+    const world = buildWorld(D, [x]);
+    const floor = world.floors[0];
+    expect(floor.media).toEqual([true, true, false, true]);
+    expect(mediaCounts(floor)).toEqual({ proven: 1, unbacked: 1, open: 1 });
+    const packed = driftAndMedia(true, mediaCounts(floor));
+    expect(packed).toBe(1 + 2 * (1 + 64 * 1 + 4096 * 1));
+    // The shader's decoding: drift in the lowest bit, six bits per state.
+    const media = Math.floor(packed / 2);
+    expect([
+      packed - 2 * media,
+      media % 64,
+      Math.floor(media / 64) % 64,
+      Math.floor(media / 4096),
+    ]).toEqual([1, 1, 1, 1]);
+    const mesh = meshOf(world);
+    expect(mesh[mesh.length - CITY_STRIDE + 21]).toBe(packed);
+    // Known only by count, no window carries media.
+    expect(
+      buildWorld(D, [feature("shop/cart/y", { scenarios: 3, proven: 1 })]).floors[0].media,
+    ).toEqual([false, false, false]);
+    // A tower's storey is a scenario: the storey of one with media carries a one.
+    const towers = meshOf(buildWorld(D, [x], "tests", "towers"));
+    const storeys = new Map<number, number>();
+    for (let i = 0; i < towers.length; i += CITY_STRIDE)
+      if (towers[i + 9] === 0) storeys.set(towers[i + 11], towers[i + 21]);
+    expect(
+      [...storeys.entries()].sort((a, b) => a[0] - b[0]).map(([, v]) => Math.floor(v / 2) % 64),
+    ).toEqual([1, 1, 0, 1]);
   });
 
   it("keeps every building in place and as tall at the start, one step in and close up", () => {
@@ -3168,9 +3210,10 @@ it("stays within the eight vertex attributes WebGL 1 promises", async () => {
   const attributes = vertex.match(/^attribute /gm) ?? [];
   expect(attributes.length).toBeGreaterThan(0);
   expect(attributes.length).toBeLessThanOrEqual(8);
-  // The record's drift rides in the face's size, which keeps the stride.
+  // The record's drift and its media windows ride in the face's size, which
+  // keeps the stride.
   expect(vertex).toContain("attribute vec3 aSize;");
-  expect(vertex).toContain("vDrift = aSize.z;");
+  expect(vertex).toContain("vDrift = aSize.z - 2.0 * media;");
   const pointers = log.filter(([key]) => key === "vertexAttribPointer").map(([, a]) => a);
   expect(pointers).toContainEqual([0, 3, 0, false, CITY_STRIDE * 4, 19 * 4]);
 });

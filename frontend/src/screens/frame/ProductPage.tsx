@@ -1,4 +1,4 @@
-import { useEffect, useRef, type CSSProperties, type KeyboardEvent } from "react";
+import { useEffect, useRef, useState, type CSSProperties, type KeyboardEvent } from "react";
 import type { TextKey } from "../text";
 import { useText } from "../text";
 import { compareNames } from "../names";
@@ -46,6 +46,8 @@ import { WIDTH_NAMES, WIDTH_NEXT_NAMES, nextWidth, type ProductWidth } from "./p
 import type { CityMode } from "./cityMode";
 import { ScenarioCard, type RecordScenario } from "../records/RecordDetailsPage";
 import { RecordCheck } from "../records/ConfirmedMark";
+import { RecordMediaViewer } from "../records/RecordMedia";
+import { RecordMediaCard, type MediaItem } from "../records/RecordMediaLayouts";
 
 export type ProductView = "city" | "treemap" | "dependencies" | "reach" | "list";
 
@@ -61,6 +63,8 @@ export type ProductPageProps = {
   /** A scenario of a record as the record page shows it, for the selection
    * beside the city; absent or null shows the record instead. */
   scenarioOf?: (record: string, scenario: string) => RecordScenario | null;
+  /** A record's recordings, its own first, then its scenarios'; empty: none. */
+  mediaOf?: (record: string) => MediaItem[];
   /** Creation dates the slider steps through; `index` is the shown moment. */
   time?: { dates: string[]; index: number };
   mobile?: boolean;
@@ -73,6 +77,8 @@ export type ProductPageProps = {
   onView?: (v: ProductView) => void;
   onSelect?: (id: string | null, scenario?: string) => void;
   onOpenRecord?: (id: string) => void;
+  /** Opens a record's page at one of its scenarios. */
+  onOpenScenario?: (record: string, scenario: string) => void;
   onOpenDomain?: (id: string) => void;
   onOpenCapability?: (domain: string, capability: string) => void;
   onTime?: (index: number) => void;
@@ -82,6 +88,8 @@ export type ProductPageProps = {
   cityHeight?: number | null;
   /** `hover`: the city names only the place under the pointer and the chosen one. */
   cityNames?: "always" | "hover";
+  /** Lighten the city's windows whose scenario carries media. */
+  cityMedia?: boolean;
   cityLabels?: "tag" | "pin";
   /** Switches the names of every map view between always shown and shown on hover. */
   onCityNames?: (names: "always" | "hover") => void;
@@ -202,6 +210,7 @@ export function ProductPage(props: ProductPageProps) {
     sel && view === "city" && props.cityMode === "towers" && props.selectedScenario
       ? (props.scenarioOf?.(sel.id, props.selectedScenario) ?? null)
       : null;
+  const media = sel ? (props.mediaOf?.(sel.id) ?? []) : [];
   const loading = state === "loading";
   const isMap = view === "city" || view === "treemap";
   const viewOptions = VIEWS.map((v) => ({
@@ -381,6 +390,7 @@ export function ProductPage(props: ProductPageProps) {
                   onOpenDomain={props.onOpenDomain}
                   onOpenCapability={props.onOpenCapability}
                   names={props.cityNames}
+                  media={props.cityMedia}
                   labels={props.cityLabels}
                   lens={storeyLens}
                   extraControl={widthSwitch}
@@ -483,16 +493,28 @@ export function ProductPage(props: ProductPageProps) {
           ) : null}
         </div>
         {sel && !mobile ? (
-          <aside
-            className="t-raised t-a-product__aside t-anim-rise"
-            aria-label={t("ui.screens-frame.productpage-selection")}
-          >
-            {scenario ? (
-              <ScenarioSelection f={sel} s={scenario} {...props} />
-            ) : (
-              <Selection f={sel} {...props} />
-            )}
-          </aside>
+          <div className="t-a-product__side">
+            <aside
+              className="t-raised t-a-product__aside t-anim-rise"
+              aria-label={t("ui.screens-frame.productpage-selection")}
+            >
+              {scenario ? (
+                <ScenarioSelection f={sel} s={scenario} {...props} />
+              ) : (
+                <Selection f={sel} {...props} />
+              )}
+            </aside>
+            {media.length ? (
+              <SelectionMedia
+                key={sel.id}
+                f={sel}
+                items={media}
+                scenario={props.selectedScenario ?? null}
+                onOpenRecord={props.onOpenRecord}
+                onOpenScenario={props.onOpenScenario}
+              />
+            ) : null}
+          </div>
         ) : rank ? (
           <StoreyRanking {...props} features={features} lens={storeyLens} />
         ) : null}
@@ -512,6 +534,16 @@ export function ProductPage(props: ProductPageProps) {
             <ScenarioSelection f={sel} s={scenario} {...props} bare />
           ) : sel ? (
             <Selection f={sel} {...props} bare />
+          ) : null}
+          {sel && media.length ? (
+            <SelectionMedia
+              key={sel.id}
+              f={sel}
+              items={media}
+              scenario={props.selectedScenario ?? null}
+              onOpenRecord={props.onOpenRecord}
+              onOpenScenario={props.onOpenScenario}
+            />
           ) : null}
         </Sheet>
       ) : null}
@@ -1096,6 +1128,72 @@ function Selection({
         {t("ui.screens-frame.productpage-open-record")}
       </Button>
     </div>
+  );
+}
+
+/** The chosen record's recordings under its card: a chosen scenario's own
+ * first, otherwise the record's; the full-screen viewer one press away. */
+function SelectionMedia({
+  f,
+  items,
+  scenario,
+  onOpenRecord,
+  onOpenScenario,
+}: {
+  f: FeatureView;
+  items: MediaItem[];
+  scenario: string | null;
+  onOpenRecord?: (id: string) => void;
+  onOpenScenario?: (record: string, scenario: string) => void;
+}) {
+  const fits = (id: string | null) => items.some((i) => i.scenario === id);
+  const [active, setActive] = useState<string | null>(
+    scenario && fits(scenario) ? scenario : (items[0]?.scenario ?? null),
+  );
+  // A storey chosen later shows its scenario's recording, when it has one.
+  const [seen, setSeen] = useState(scenario);
+  if (scenario !== seen) {
+    setSeen(scenario);
+    if (scenario && fits(scenario)) setActive(scenario);
+  }
+  const [full, setFull] = useState(false);
+  const current = items.find((i) => i.scenario === active) ?? items[0];
+  const cover = items.find((i) => i.scenario === null)?.media;
+  return (
+    <>
+      <RecordMediaCard
+        items={items}
+        active={current?.scenario ?? null}
+        onActive={setActive}
+        onFull={() => setFull(true)}
+      />
+      {full && current ? (
+        <RecordMediaViewer
+          media={current.media}
+          cover={cover}
+          recordId={f.id}
+          recordLabel={f.label}
+          summary={f.summary}
+          scenarios={items.flatMap((i) =>
+            i.scenario
+              ? [
+                  {
+                    id: i.scenario,
+                    label: i.label !== i.scenario ? i.label : undefined,
+                    media: i.media,
+                    steps: i.steps ?? [],
+                  },
+                ]
+              : [],
+          )}
+          active={current.scenario ?? undefined}
+          onSelect={setActive}
+          onClose={() => setFull(false)}
+          onOpenRecord={onOpenRecord ? () => onOpenRecord(f.id) : undefined}
+          onOpenScenario={onOpenScenario ? (id) => onOpenScenario(f.id, id) : undefined}
+        />
+      ) : null}
+    </>
   );
 }
 

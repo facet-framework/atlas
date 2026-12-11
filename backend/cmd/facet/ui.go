@@ -143,6 +143,36 @@ func atlasTrustedOrigins(path string) ([]server.TrustedOrigin, error) {
 	return origins, nil
 }
 
+// atlasDeleteSessions reads atlas.companion.delete_sessions from the project
+// configuration at path. It is off unless set to true; a value that is not a
+// boolean stops facet ui before it listens.
+// @facet: assistance/conversations/session-file-deletion
+// @facet-role: config
+func atlasDeleteSessions(path string) (bool, error) {
+	if path == "" {
+		return false, nil
+	}
+	var config struct {
+		Atlas struct {
+			Companion struct {
+				DeleteSessions *bool `yaml:"delete_sessions"`
+			} `yaml:"companion"`
+		} `yaml:"atlas"`
+	}
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return false, err
+	}
+	if err := yaml.Unmarshal(data, &config); err != nil {
+		var wrongType *yaml.TypeError
+		if errors.As(err, &wrongType) {
+			return false, fmt.Errorf("%s: atlas.companion.delete_sessions must be true or false: %w", path, err)
+		}
+		return false, fmt.Errorf("%s: %w", path, err)
+	}
+	return config.Atlas.Companion.DeleteSessions != nil && *config.Atlas.Companion.DeleteSessions, nil
+}
+
 // newUICmd wires the reader into the command surface.
 // @facet: workspace/hosting/workspace-catalogue
 // @facet-role: config
@@ -198,6 +228,7 @@ address that opens is the address to share.`,
 			var combined bool
 			var reader *server.Server
 			var trusted []server.TrustedOrigin
+			var deleteSessions bool
 			// The global catalogue has no project configuration, so it keeps
 			// the loopback default; only --port moves it.
 			host, listenPort := "127.0.0.1", port
@@ -252,6 +283,9 @@ address that opens is the address to share.`,
 				} else if trusted, err = atlasTrustedOrigins(cfg.Path); err != nil {
 					return err
 				}
+				if deleteSessions, err = atlasDeleteSessions(cfg.Path); err != nil {
+					return err
+				}
 				reg, err := cfg.Select("")
 				if err != nil {
 					return err
@@ -273,6 +307,7 @@ address that opens is the address to share.`,
 						reader.Products = products
 						reader.ListenHost = host
 						reader.TrustedOrigins = trusted
+						reader.DeleteCompanionSessions = deleteSessions
 						defer reader.StopPlugins()
 						reader.ReviewAccess = access
 						reader.ReviewStore = reviewStore
@@ -304,6 +339,7 @@ address that opens is the address to share.`,
 					reader = newUIServer(reg, companion, testReport)
 					reader.ListenHost = host
 					reader.TrustedOrigins = trusted
+					reader.DeleteCompanionSessions = deleteSessions
 					defer reader.StopPlugins()
 					reader.ReviewAccess = access
 					reader.ReviewStore = reviewStore
@@ -384,6 +420,9 @@ address that opens is the address to share.`,
 			}
 			if reviewStore != nil {
 				fmt.Fprintln(cmd.OutOrStdout(), "Review:     ", reviewStore.Path())
+			}
+			if deleteSessions {
+				fmt.Fprintln(cmd.OutOrStdout(), "Sessions:    deleting a conversation also deletes its companion session files (atlas.companion.delete_sessions)")
 			}
 			fmt.Fprintln(cmd.OutOrStdout(), "Stop with Ctrl-C.")
 

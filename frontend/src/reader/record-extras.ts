@@ -144,6 +144,49 @@ export function decisionsOf(rec: Pick<FacetRecord, "doc">): records.RecordDecisi
     .map((target) => ({ target }));
 }
 
+const VIDEO = /\.(mp4|webm)$/;
+
+/** The recording a feature declares as `media` (on itself or on a scenario),
+ * as the reader loads it through the host; none for another record kind or
+ * a value that is not a path. */
+export function recordMedia(
+  rec: Pick<FacetRecord, "kind" | "path">,
+  value: unknown,
+): records.MediaReference | undefined {
+  return rec.kind === "feature" && typeof value === "string" && value
+    ? {
+        src: "/api/record-media?" + new URLSearchParams({ record: rec.path, path: value }),
+        kind: VIDEO.test(value) ? "video" : "image",
+      }
+    : undefined;
+}
+
+/** The `media` a scenario of the record declares, as written. */
+export function scenarioMedia(rec: Pick<FacetRecord, "doc">, id: string): unknown {
+  return rawScenario(rec, id)?.media;
+}
+
+/** How many recordings a feature carries, its own and its scenarios', by kind;
+ * null when it carries none. */
+export function mediaKindsOf(
+  model: AtlasModel,
+  id: string,
+): { images: number; videos: number } | null {
+  const rec = model.byId[id];
+  if (!rec || rec.kind !== "feature") return null;
+  const contract = rec.doc.contract;
+  const scenarios =
+    isObject(contract) && Array.isArray(contract.scenarios)
+      ? (contract.scenarios as unknown[])
+      : [];
+  const found = [rec.doc.media, ...scenarios.map((s) => (isObject(s) ? s.media : undefined))]
+    .map((value) => recordMedia(rec, value))
+    .filter((m): m is records.MediaReference => m !== undefined);
+  if (!found.length) return null;
+  const videos = found.filter((m) => m.kind === "video").length;
+  return { images: found.length - videos, videos };
+}
+
 /** The record with everything this file reads added: examples, rule cases
  * and deviation reasons on the scenarios, the rules, decisions and cycle flag
  * on the record. */
@@ -155,13 +198,7 @@ export function withDeclarations(
   const rec = model.byId[record.id];
   if (!rec) return record;
   const rules = businessRules(rec);
-  const media = (value: unknown) =>
-    rec.kind === "feature" && typeof value === "string" && value
-      ? {
-          src: "/api/record-media?" + new URLSearchParams({ record: rec.path, path: value }),
-          kind: /\.(mp4|webm)$/.test(value) ? ("video" as const) : ("image" as const),
-        }
-      : undefined;
+  const media = (value: unknown) => recordMedia(rec, value);
   return {
     ...record,
     media: media(rec.doc.media),

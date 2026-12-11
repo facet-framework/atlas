@@ -58,6 +58,8 @@ export type WikiBlock =
   | { kind: "list"; ordered: boolean; items: WikiListItem[] }
   | { kind: "code"; language: string; text: string }
   | { kind: "quote"; inline: WikiInline[] }
+  /** A quote that opens with GitHub's alert marker (`> [!NOTE]`, `> [!WARNING]`). */
+  | { kind: "callout"; tone: "info" | "warn"; inline: WikiInline[] }
   | { kind: "table"; head: WikiInline[][]; rows: WikiInline[][][] }
   /** An `atlas` fence — in this cut its own YAML, visible. */
   | { kind: "embed"; yaml: string }
@@ -70,6 +72,8 @@ const QUOTE = /^\s{0,3}>\s?(.*)$/;
 const TABLE = /^\s*\|/;
 const RULE = /^\s{0,3}(?:-{3,}|\*{3,}|_{3,})\s*$/;
 const STEP = /^(\d+)\.\s+(.*)$/;
+/** GitHub's alert marker on a quote's first line; the warning kinds draw as a warning. */
+const ALERT = /^\[!(NOTE|INFO|TIP|IMPORTANT|WARNING|CAUTION)\]\s*(.*)$/i;
 
 /**
  * Translates the library's pieces into the wiki's.
@@ -113,14 +117,41 @@ function cells(row: string): string[] {
  * applying at some point.
  */
 export function parsePage(body: string, category?: string | null): WikiBlock[] {
+  return parseSpans(body, category).blocks;
+}
+
+/**
+ * The lines one top-level block was read from: `start` up to, not including,
+ * `end`, counted in the body's lines (`\r\n` read as `\n`).
+ */
+export type BlockSpan = { start: number; end: number };
+
+/**
+ * A page's blocks together with the lines each top-level block was read from.
+ * The editor keeps a block's source text by these spans, so a block the reader
+ * did not change is written back as it was.
+ */
+export function parseSpans(
+  body: string,
+  category?: string | null,
+): { blocks: WikiBlock[]; spans: BlockSpan[] } {
   const lines = String(body ?? "")
     .replace(/\r\n?/g, "\n")
     .split("\n");
   const out: WikiBlock[] = [];
+  const spans: BlockSpan[] = [];
   let i = 0;
   let step = 0;
+  let start = 0;
+  let before = 0;
+  const mark = () => {
+    if (out.length > before) spans.push({ start, end: i });
+  };
 
   while (i < lines.length) {
+    mark();
+    start = i;
+    before = out.length;
     const line = lines[i];
     if (!line.trim()) {
       i++;
@@ -173,7 +204,18 @@ export function parsePage(body: string, category?: string | null): WikiBlock[] {
       const buffer: string[] = [];
       while (i < lines.length && QUOTE.test(lines[i]))
         buffer.push(QUOTE.exec(lines[i++])![1]);
-      out.push({ kind: "quote", inline: inline(buffer.join(" ").trim()) });
+      const alert = ALERT.exec(buffer[0]?.trim() ?? "");
+      out.push(
+        alert
+          ? {
+              kind: "callout",
+              tone: /WARNING|CAUTION|IMPORTANT/i.test(alert[1])
+                ? "warn"
+                : "info",
+              inline: inline([alert[2], ...buffer.slice(1)].join(" ").trim()),
+            }
+          : { kind: "quote", inline: inline(buffer.join(" ").trim()) },
+      );
       continue;
     }
 
@@ -218,8 +260,9 @@ export function parsePage(body: string, category?: string | null): WikiBlock[] {
       out.push({ kind: "paragraph", inline: inline(paragraph.join(" ")) });
     else i++;
   }
+  mark();
 
-  return out;
+  return { blocks: out, spans };
 }
 
 /**
@@ -256,6 +299,14 @@ function readList(
   while (i < lines.length) {
     const line = lines[i];
     const bullet = LIST.exec(line);
+    // An item of the other kind (a number after bullets, or the reverse) starts
+    // a list of its own, as in CommonMark.
+    if (
+      bullet &&
+      bullet[1].length === indent &&
+      /\d/.test(bullet[2]) !== ordered
+    )
+      break;
     if (bullet && bullet[1].length === indent) {
       flush();
       current = { inline: inline(bullet[3]), blocks: [] };
@@ -268,7 +319,10 @@ function readList(
       // list any more. A paragraph of space before an indented block is the
       // shape markdown is written in.
       const next = lines[i + 1];
-      if (next && (/^\s{2,}\S/.test(next) || LIST.test(next))) {
+      const item = next ? LIST.exec(next) : null;
+      const same =
+        !!item && (item[1].length !== indent || /\d/.test(item[2]) === ordered);
+      if (next && (/^\s{2,}\S/.test(next) || same)) {
         if (/^\s{2,}\S/.test(next) && pending.length) pending.push("");
         i++;
         continue;

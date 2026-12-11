@@ -1944,3 +1944,241 @@ button.t-c-tree__name {
   color: var(--t-intent-signal-text);
   background: var(--t-intent-signal-wash);
 }
+
+/** Media -------------------------------------------------------------------------- */
+/* The search takes the room the view switch leaves, up to a text column. */
+.t-c-kind__tools:has(.t-c-media__search) {
+  flex: 1 1 auto;
+  justify-content: flex-end;
+}
+.t-c-media__search {
+  flex: 0 1 24rem;
+  min-width: 0;
+}
+.t-c-media__address {
+  max-inline-size: 100%;
+  overflow: hidden;
+  font-size: var(--t-text-meta-size);
+  line-height: var(--t-text-meta-line);
+  text-align: start;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.t-c-media-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(16rem, 1fr));
+  gap: var(--t-space-lg);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.t-c-media-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--t-space-sm);
+  min-width: 0;
+  padding: var(--t-space-sm);
+  border-radius: var(--t-radius-panel);
+  background: var(--t-bg-surface);
+  box-shadow: var(--t-shadow-raised);
+}
+.t-c-media-card .t-media-thumb {
+  width: 100%;
+}
+.t-c-media-card__name,
+.t-c-media-preview__name {
+  display: flex;
+  align-items: center;
+  gap: var(--t-space-sm);
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font-weight: var(--t-font-weight-medium);
+}
+.t-c-media-card__name > svg {
+  flex: none;
+  color: var(--t-fg-muted);
+}
+.t-c-media-preview {
+  display: flex;
+  flex-direction: column;
+  gap: var(--t-space-sm);
+  padding: var(--t-space-md);
+  border-radius: var(--t-radius-panel);
+}
+.t-c-media-preview .t-media-thumb {
+  width: 100%;
+}
+.t-c-media-preview__foot {
+  align-items: center;
+}
+.t-c-media-tree {
+  margin: 0;
+  padding: var(--t-space-xs);
+  list-style: none;
+  border-radius: var(--t-radius-panel);
+  background: var(--t-bg-surface);
+  box-shadow: var(--t-shadow-raised);
+}
+.t-c-media-tree__group {
+  margin: 0;
+  padding: 0;
+  padding-inline-start: var(--t-space-xl);
+  list-style: none;
+}
+.t-c-media-tree__row {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--t-space-sm);
+  width: 100%;
+  padding: var(--t-space-sm);
+  border: 0;
+  border-radius: var(--t-radius-control);
+  color: inherit;
+  background: none;
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+.t-c-media-tree__row:hover {
+  background-image: linear-gradient(var(--t-bg-hover), var(--t-bg-hover));
+}
+.t-c-media-tree__row > svg {
+  color: var(--t-fg-muted);
+}
+.t-c-media-tree__leaf[aria-current="true"] {
+  background-color: var(--t-bg-selected);
+  box-shadow: inset var(--t-size-rule) 0 0 var(--t-intent-signal);
+}
+.t-c-media-tree__name {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--t-space-2xs) var(--t-space-sm);
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+/* The scroll view: one recording per screen, snapped, its name under it. */
+.t-media-scroll {
+  box-sizing: border-box;
+  width: 100vw;
+  height: 100dvh;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  border: 0;
+  color: var(--t-fg-default);
+  background: var(--t-bg-ground);
+}
+.t-media-scroll[open] {
+  display: flex;
+  flex-direction: column;
+}
+.t-media-scroll::backdrop {
+  background: var(--t-overlay-scrim);
+}
+.t-media-scroll__bar {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--t-space-sm);
+  padding: var(--t-space-md) var(--t-space-lg);
+  background: var(--t-bg-surface);
+}
+.t-media-scroll__title {
+  font-weight: var(--t-font-weight-medium);
+}
+.t-media-scroll__list {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scroll-snap-type: y mandatory;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .t-media-scroll__list {
+    scroll-behavior: smooth;
+  }
+}
+.t-media-scroll__slide {
+  box-sizing: border-box;
+  display: grid;
+  grid-template-rows: minmax(0, 1fr) auto;
+  gap: var(--t-space-md);
+  height: 100%;
+  padding: var(--t-space-lg) var(--t-space-lg) var(--t-space-md);
+  scroll-snap-align: start;
+  scroll-snap-stop: always;
+}
+.t-media-scroll__stage {
+  display: grid;
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+  place-items: center;
+  min-height: 0;
+  overflow: hidden;
+  border-radius: var(--t-radius-panel);
+  background: var(--t-bg-sunken);
+}
+.t-media-scroll__stage img,
+.t-media-scroll__stage video {
+  display: block;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  object-fit: contain;
+}
+.t-media-scroll__caption {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--t-space-xs) var(--t-space-md);
+  min-width: 0;
+}
+.t-media-scroll__name {
+  overflow-wrap: anywhere;
+  font-size: var(--t-text-heading-size);
+  font-weight: var(--t-font-weight-medium);
+  line-height: var(--t-text-heading-line);
+}
+@media (max-width: 767px) {
+  /* On a phone the search and the full-screen button take a row of their own. */
+  .t-c-kind__bar:has(.t-c-media__search) {
+    flex-wrap: wrap;
+    overflow-x: visible;
+  }
+  .t-c-kind__tools:has(.t-c-media__search) {
+    flex-basis: 100%;
+    margin-inline-start: 0;
+  }
+  .t-c-media__search {
+    flex: 1 1 auto;
+  }
+  .t-c-media-grid {
+    grid-template-columns: repeat(auto-fill, minmax(10rem, 1fr));
+    gap: var(--t-space-md);
+  }
+  .t-c-media-tree__group {
+    padding-inline-start: var(--t-space-md);
+  }
+  .t-media-scroll__slide {
+    padding: var(--t-space-sm) var(--t-space-sm) var(--t-space-md);
+  }
+}
+
+/* The scroll view's name leads to its record: it reads as the heading it is. */
+button.t-media-scroll__name {
+  padding: 0;
+  border: 0;
+  color: inherit;
+  background: none;
+  text-align: start;
+  cursor: pointer;
+}
+
+button.t-media-scroll__name:hover {
+  color: var(--t-intent-signal-text);
+  text-decoration: underline;
+}

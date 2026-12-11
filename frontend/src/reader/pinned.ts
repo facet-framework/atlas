@@ -72,6 +72,7 @@ const KIND_NAV: Record<string, [TextKey, IconName]> = {
   anchor: ["ui.reader.pinned-anchors", "anchor"],
   files: ["ui.reader.pinned-files", "file"],
   rules: ["ui.reader.pinned-rules", "checklist"],
+  media: ["ui.reader.pinned-media", "play"],
 };
 
 /** The kinds a reader can pin. */

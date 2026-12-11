@@ -11,7 +11,8 @@ import { impactFiles } from "../derive-file-impact";
 import { tileFigure, UNMEASURED } from "../plugin-host";
 import { safeCall } from "../plugin-guard";
 import { knowledgePrompt } from "../knowledge-ask";
-import { anchoredPaths, RECORD_SLOTS } from "../derive-reader";
+import { anchoredPaths, RECORD_SLOTS, recordOf } from "../derive-reader";
+import { withDeclarations } from "../record-extras";
 import { proseRenderer } from "../prose";
 import { SHAPES_KIND, ShapesPage } from "./shapes";
 import { runTime } from "@/time";
@@ -48,6 +49,7 @@ export const KIND_KEYS = new Set([
   "cycles",
   "read-errors",
   "decisions",
+  "media",
 ]);
 
 /** The time of day the run read the repository; `undefined` when the scan carries none. */
@@ -352,9 +354,123 @@ function KindBody({ ctx, kind }: { ctx: PageContext; kind: string }) {
           onOpenRecord={open}
         />
       );
+    case "media":
+      return <MediaKind ctx={ctx} />;
     default:
       return null;
   }
+}
+
+/** The media page's state: the view, the search, the open tree nodes, the
+ * recording beside the tree, the one open full size and the scroll view. */
+type MediaState = {
+  view: contents.MediaView;
+  query: string;
+  expanded: string[];
+  selected: string | null;
+  open: string | null;
+  scrolling: string | null;
+};
+
+function MediaKind({ ctx }: { ctx: PageContext }) {
+  const [s, set] = ctx.slot<MediaState>("contents:media", {
+    view: "gallery",
+    query: "",
+    expanded: [],
+    selected: null,
+    open: null,
+    scrolling: null,
+  });
+  const all = useMemo(() => D.mediaEntries(ctx.model), [ctx.model]);
+  const items = D.filterMedia(all, s.query);
+  const tree = D.mediaTree(items);
+  const opened = all.find((e) => e.key === s.open);
+  return (
+    <>
+      <contents.MediaPage
+        view={s.view}
+        total={all.length}
+        items={items}
+        tree={tree}
+        query={s.query}
+        expanded={s.expanded}
+        selected={s.selected}
+        scrolling={s.scrolling ?? undefined}
+        mobile={ctx.mobile}
+        onView={(view) => set({ view })}
+        onQuery={(query) =>
+          // A search opens every branch that holds a hit, so the hits stand in view.
+          set({
+            query,
+            expanded: query.trim()
+              ? D.mediaTreeKeys(D.mediaTree(D.filterMedia(all, query)))
+              : s.expanded,
+          })
+        }
+        onToggle={(id) => set({ expanded: toggle(s.expanded, id) })}
+        // On a phone the tree has no room beside it: the recording opens full size.
+        onSelect={(key) => set(ctx.mobile ? { selected: key, open: key } : { selected: key })}
+        onOpen={(key) => set({ open: key })}
+        onScroll={(key) => set({ scrolling: key })}
+        onOpenRecord={(id, scenario) =>
+          ctx.go(href({ area: "record", id, ...(scenario ? { section: scenario } : {}) }))
+        }
+      />
+      {opened ? (
+        <MediaViewer
+          ctx={ctx}
+          entry={opened}
+          onSelect={(key) => set({ open: key })}
+          onClose={() => set({ open: null })}
+        />
+      ) : null}
+    </>
+  );
+}
+
+/** One recording full size, as the record page opens it: its scenario beside
+ * it, every recording of its record along the bottom. */
+function MediaViewer({
+  ctx,
+  entry,
+  onSelect,
+  onClose,
+}: {
+  ctx: PageContext;
+  entry: contents.MediaEntry;
+  onSelect: (key: string) => void;
+  onClose: () => void;
+}) {
+  const base = recordOf(ctx.model, entry.recordId);
+  const full = base ? withDeclarations(ctx.model, base) : null;
+  if (!full) return null;
+  const scenarios = full.scenarios.flatMap((x) =>
+    x.media
+      ? [{ id: x.id, label: x.label, media: x.media, steps: x.steps, examples: x.examples }]
+      : [],
+  );
+  return (
+    <records.RecordMediaViewer
+      media={entry.media}
+      cover={full.media}
+      recordId={full.id}
+      recordLabel={full.label}
+      summary={full.summary}
+      scenarios={scenarios}
+      active={entry.scenarioId ?? undefined}
+      onSelect={(scenario) => onSelect(scenario ? `${full.id}#${scenario}` : full.id)}
+      onClose={onClose}
+      // The viewer is closed on the way out, so it does not open again on return.
+      onOpenRecord={() => {
+        onClose();
+        ctx.go(href({ area: "record", id: full.id }));
+      }}
+      onOpenScenario={(scenario) => {
+        onClose();
+        ctx.go(href({ area: "record", id: full.id, section: scenario }));
+      }}
+    />
+  );
 }
 
 function PromisesKind({ ctx, open }: { ctx: PageContext; open: (id: string) => void }) {

@@ -1,0 +1,904 @@
+/*
+ * The in-place editor. It inherits the article's type (size, line, measure) from
+ * the theme it stands in; a theme tunes the rest through --wiki-ed-* properties.
+ * BlockNote's own look (Inter, bold headings, dark code, grey tables) is replaced
+ * here by facet-ui roles, in light and dark.
+ *
+ * Motion: menus and the picker appear in `enter` with --t-motion-ease-out; nothing
+ * travels, so reduced motion needs no other path.
+ *
+ * @facet: customization/documents/wiki-plugin
+ * @facet-role: related
+ */
+
+/*
+ * The editor takes the reading view's geometry from its layout, so Edit changes
+ * nothing on screen but the caret: the gap after a block, the space around headings
+ * (before = the reader's heading margin less the block gap), the list indent and gap,
+ * the list marker's face, inline code's size. A layout sets these on `.wiki-editor`.
+ */
+.wiki-editor {
+  --wiki-ed-gap: var(--t-space-xl);
+  --wiki-ed-h2-size: var(--t-text-title-size);
+  --wiki-ed-h2-line: var(--t-text-title-line);
+  --wiki-ed-h2-weight: var(--t-font-weight-regular);
+  --wiki-ed-h3-size: var(--t-text-heading-size);
+  --wiki-ed-h3-line: var(--t-text-heading-line);
+  --wiki-ed-h2-before: var(--t-space-2xl);
+  --wiki-ed-h2-after: var(--t-space-md);
+  --wiki-ed-h3-before: var(--t-space-xl);
+  --wiki-ed-h3-after: var(--t-space-sm);
+  --wiki-ed-list-indent: var(--t-space-2xl);
+  --wiki-ed-list-gap: var(--t-space-sm);
+  --wiki-ed-marker-font: var(--t-font-mono);
+  --wiki-ed-marker-size: var(--t-text-base-size);
+  --wiki-ed-code-size: 0.9em;
+  --wiki-ed-code-inset: var(--t-space-lg);
+  --wiki-ed-callout-size: inherit;
+  /* The space a rule keeps beyond the block gap above and below it. */
+  --wiki-ed-rule-extra: var(--t-space-sm);
+  --wiki-ed-callout-line: inherit;
+  /* A heading that opens the page stands as far down as the reader's first one. */
+  --wiki-ed-h2-first: var(--t-space-3xl);
+  --wiki-ed-h3-first: var(--t-space-2xl);
+
+  position: relative;
+  font: inherit;
+  color: inherit;
+}
+
+.wiki-editor .bn-root,
+.wiki-editor .bn-default-styles {
+  font-family: inherit;
+  font-size: inherit;
+  color: inherit;
+  background: none;
+}
+
+.wiki-editor .bn-editor {
+  padding: 0;
+  font: inherit;
+  line-height: inherit;
+  color: inherit;
+  background: none;
+  outline: none;
+  caret-color: var(--t-intent-signal);
+}
+
+/* The editor is the page: no frame while it has the focus. The edit bar says that
+   the page is being edited; controls keep the one focus ring. */
+.wiki-editor .bn-editor:focus,
+.wiki-editor .bn-editor:focus-visible {
+  outline: none;
+}
+
+.wiki-editor .bn-block-outer {
+  line-height: inherit;
+}
+
+/* The page ends where the reading view ends: the last block keeps no gap, and the
+   click target after it (to start a new block) lies over the space below instead
+   of adding to it. */
+.wiki-editor
+  .bn-editor
+  > .bn-block-group
+  > .bn-block-outer:last-child
+  > .bn-block
+  > .bn-block-content {
+  padding-block-end: 0;
+}
+
+.wiki-editor .bn-trailing-block {
+  flex-grow: 0;
+  block-size: var(--wiki-ed-gap);
+  margin-block-end: calc(-1 * var(--wiki-ed-gap));
+}
+
+.wiki-editor .bn-inline-content:is(p, h1, h2, h3, h4, h5, h6),
+.wiki-editor li {
+  margin: 0;
+  padding: 0;
+  font-size: inherit;
+  font-weight: inherit;
+  line-height: inherit;
+}
+
+.wiki-editor .bn-block-content {
+  padding: 0 0 var(--wiki-ed-gap);
+}
+
+.wiki-editor .bn-block-content[data-content-type="bulletListItem"],
+.wiki-editor .bn-block-content[data-content-type="numberedListItem"] {
+  padding-block-end: var(--wiki-ed-list-gap);
+}
+
+.wiki-editor .bn-block-content[data-content-type="bulletListItem"]::before,
+.wiki-editor .bn-block-content[data-content-type="numberedListItem"]::before {
+  justify-content: flex-start;
+  min-inline-size: var(--wiki-ed-list-indent);
+  padding-inline-end: 0;
+  font-family: var(--wiki-ed-marker-font);
+  font-size: var(--wiki-ed-marker-size);
+  color: var(--t-fg-muted);
+}
+
+/* Numbered items count like the reader's list: a run of items restarts after any
+   other block. A layout that shows "01" sets the marker's content. */
+.wiki-editor .bn-block-group {
+  counter-reset: wiki-ed-item;
+}
+
+.wiki-editor
+  .bn-block-outer:not(
+    :has(> .bn-block > [data-content-type="numberedListItem"])
+  ) {
+  counter-reset: wiki-ed-item;
+}
+
+.wiki-editor .bn-block-content[data-content-type="numberedListItem"] {
+  counter-increment: wiki-ed-item;
+}
+
+/* Headings as the reader draws them: `#` in the article's h2, every deeper level
+   in its h3 (the reader starts its outline one level down). BlockNote leaves
+   `data-level` off a level-1 heading. */
+.wiki-editor
+  .bn-block-outer
+  > .bn-block
+  > .bn-block-content[data-content-type="heading"] {
+  padding-block: var(--wiki-ed-h2-before) var(--wiki-ed-h2-after);
+  font-size: var(--wiki-ed-h2-size);
+  font-weight: var(--wiki-ed-h2-weight);
+  line-height: var(--wiki-ed-h2-line);
+  letter-spacing: -0.01em;
+}
+
+.wiki-editor
+  .bn-block-outer
+  > .bn-block
+  > .bn-block-content[data-content-type="heading"][data-level]:not(
+    [data-level="1"]
+  ) {
+  padding-block: var(--wiki-ed-h3-before) var(--wiki-ed-h3-after);
+  font-size: var(--wiki-ed-h3-size);
+  font-weight: var(--t-font-weight-medium);
+  line-height: var(--wiki-ed-h3-line);
+  letter-spacing: 0;
+}
+
+.wiki-editor
+  .bn-editor
+  > .bn-block-group
+  > .bn-block-outer:first-child
+  > .bn-block
+  > .bn-block-content[data-content-type="heading"] {
+  padding-block-start: var(--wiki-ed-h2-first);
+}
+
+.wiki-editor
+  .bn-editor
+  > .bn-block-group
+  > .bn-block-outer:first-child
+  > .bn-block
+  > .bn-block-content[data-content-type="heading"][data-level]:not(
+    [data-level="1"]
+  ) {
+  padding-block-start: var(--wiki-ed-h3-first);
+}
+
+.wiki-editor .bn-inline-content code {
+  padding: 0 var(--t-space-2xs);
+  border-radius: var(--t-radius-control);
+  font-family: var(--t-font-mono);
+  font-size: var(--wiki-ed-code-size);
+  background: var(--t-bg-sunken);
+}
+
+.wiki-editor .bn-inline-content strong {
+  font-weight: var(--t-font-weight-medium);
+}
+
+.wiki-editor .bn-block-content[data-content-type="codeBlock"] {
+  margin-block-end: var(--wiki-ed-gap);
+  padding: 0;
+  border-radius: var(--t-radius-panel);
+  color: var(--t-fg-default);
+  background: var(--t-bg-sunken);
+}
+
+/* The language above the code, where the reader puts its head (language and copy). */
+.wiki-editor .bn-block-content[data-content-type="codeBlock"]::before {
+  display: flex;
+  align-items: center;
+  box-sizing: content-box;
+  min-block-size: var(--t-space-xl);
+  padding: var(--t-space-xs) var(--t-space-xs) var(--t-space-xs)
+    var(--wiki-ed-code-inset);
+  font-family: var(--t-font-mono);
+  font-size: var(--t-text-meta-size);
+  color: var(--t-fg-muted);
+  content: attr(data-language);
+}
+
+.wiki-editor .bn-block-content[data-content-type="codeBlock"] {
+  flex-direction: column;
+}
+
+.wiki-editor .bn-block-content[data-content-type="codeBlock"] > pre {
+  padding: var(--t-space-xs) var(--wiki-ed-code-inset) var(--t-space-lg);
+  font-family: var(--t-font-mono);
+  font-size: var(--t-text-body-size);
+  line-height: var(--t-text-body-line);
+}
+
+.wiki-editor .bn-block-content[data-content-type="codeBlock"] > div > select {
+  font-family: var(--t-font-mono);
+  color: var(--t-fg-muted);
+}
+
+.wiki-editor [data-content-type="quote"] blockquote {
+  margin: 0;
+  padding-inline-start: var(--t-space-xl);
+  border-inline-start: var(--t-size-rule) solid var(--t-border-strong);
+  color: var(--t-fg-muted);
+}
+
+.wiki-editor [data-content-type="table"] .tableWrapper {
+  padding: 0;
+}
+
+/* The reader's table spans the column and sizes its columns by their text.
+   BlockNote fixes its table's width with !important, so this one needs it too. */
+.wiki-editor [data-content-type="table"] table {
+  inline-size: 100% !important;
+  table-layout: auto;
+  font-size: var(--t-text-body-size);
+  line-height: var(--t-text-body-line);
+}
+
+.wiki-editor [data-content-type="table"] th,
+.wiki-editor [data-content-type="table"] td {
+  --default-cell-min-width: 0;
+
+  padding: var(--t-space-md) var(--t-space-lg) var(--t-space-md) 0;
+  border: 0;
+  border-block-end: var(--t-size-hairline) solid var(--t-border-default);
+}
+
+.wiki-editor [data-content-type="table"] :is(th, td) > p {
+  min-block-size: 0;
+}
+
+.wiki-editor [data-content-type="table"] th {
+  padding-block: var(--t-space-sm);
+  border-block-end-color: var(--t-border-strong);
+  font-size: var(--t-text-meta-size);
+  font-weight: var(--t-font-weight-medium);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--t-fg-muted);
+}
+
+.wiki-editor .ProseMirror .selectedCell::after {
+  background: var(--t-bg-selected);
+}
+
+.wiki-editor
+  .bn-block-content:has(.ProseMirror-trailingBreak:only-child)::after {
+  font-style: normal;
+  color: var(--t-fg-muted);
+}
+
+.wiki-editor .bn-block-content.ProseMirror-selectednode > ::after,
+.wiki-editor .bn-inline-content .ProseMirror-selectednode::after {
+  border-radius: var(--t-radius-control);
+  background: var(--t-intent-signal-wash);
+  box-shadow: none;
+}
+
+/* Callout and scenario embed, as the reader draws them. */
+.wiki-ed-callout {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: var(--t-space-md);
+  align-items: start;
+  inline-size: 100%;
+  padding: var(--t-space-lg) var(--t-space-xl);
+  border-radius: var(--t-radius-panel);
+  font-size: var(--wiki-ed-callout-size);
+  line-height: var(--wiki-ed-callout-line);
+  background: var(--t-intent-signal-wash);
+}
+
+.wiki-ed-callout[data-tone="warn"] {
+  background: var(--t-intent-warn-wash);
+}
+
+.wiki-ed-callout__icon {
+  display: flex;
+  padding-block-start: var(--t-space-xs);
+  color: var(--t-intent-signal-text);
+}
+
+.wiki-ed-callout[data-tone="warn"] .wiki-ed-callout__icon {
+  color: var(--t-intent-warn-text);
+}
+
+.wiki-ed-embed {
+  inline-size: 100%;
+  margin: 0;
+  padding: var(--t-space-lg) var(--t-space-xl);
+  border-radius: var(--t-radius-panel);
+  background: var(--t-bg-surface);
+  box-shadow: var(--t-shadow-raised);
+  user-select: none;
+}
+
+.wiki-ed-embed__head {
+  display: flex;
+  gap: var(--t-space-sm);
+  align-items: center;
+  margin-block-end: var(--t-space-sm);
+  font-size: var(--t-text-meta-size);
+  color: var(--t-fg-muted);
+}
+
+.wiki-ed-embed__id {
+  font-family: var(--t-font-mono);
+}
+
+.wiki-ed-embed__ratio {
+  margin-inline-start: auto;
+  font-family: var(--t-font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.wiki-ed-embed__list {
+  display: grid;
+  gap: var(--t-space-xs);
+  margin: 0;
+  padding: 0;
+  font-size: var(--t-text-body-size);
+  list-style: none;
+}
+
+.wiki-ed-embed__list > li {
+  display: flex;
+  gap: var(--t-space-sm);
+  align-items: center;
+}
+
+.wiki-ed-embed__list > li[data-proven="true"] > svg {
+  color: var(--t-intent-ok-text);
+}
+
+/* Chips: Atlas references inside the editor and in the commands view. */
+.wiki-chip {
+  display: inline-flex;
+  gap: var(--t-space-xs);
+  align-items: center;
+  padding: 0 var(--t-space-sm);
+  border-radius: var(--t-radius-pill);
+  font-size: 0.85em;
+  line-height: 1.5;
+  white-space: nowrap;
+  vertical-align: 0.05em;
+  color: var(--t-intent-signal-text);
+  background: var(--t-intent-signal-wash);
+}
+
+.wiki-chip[data-kind="page"][data-broken] {
+  color: var(--t-intent-bad-text);
+  background: var(--t-intent-bad-wash);
+}
+
+.wiki-chip[data-kind="term"] {
+  padding: 0;
+  border-radius: 0;
+  font-size: inherit;
+  color: inherit;
+  background: none;
+  text-decoration-line: underline;
+  text-decoration-style: dotted;
+  text-decoration-color: var(--t-fg-muted);
+  text-decoration-thickness: var(--t-size-rule);
+  text-underline-offset: 0.22em;
+  vertical-align: baseline;
+}
+
+.wiki-chip[data-kind="scenario"][data-proven="true"] > svg {
+  color: var(--t-intent-ok-text);
+}
+
+.wiki-chip[data-kind="embed"] {
+  font-family: var(--t-font-mono);
+  color: var(--t-fg-default);
+  background: var(--t-bg-sunken);
+}
+
+.wiki-chip__ratio,
+.wiki-chip__record {
+  font-family: var(--t-font-mono);
+  font-size: 0.85em;
+  font-variant-numeric: tabular-nums;
+  color: var(--t-fg-muted);
+}
+
+/* References in the text, as the reader's mentions: the same size and baseline as
+   the text around them, the record's proof as a superscript ratio. */
+.wiki-ref {
+  color: var(--t-intent-signal-text);
+  text-decoration-line: underline;
+  text-decoration-color: var(--t-intent-signal-wash);
+  text-decoration-thickness: var(--t-size-hairline);
+  text-underline-offset: 0.22em;
+}
+
+.wiki-ref[data-kind="term"] {
+  color: inherit;
+  text-decoration-style: dotted;
+  text-decoration-color: var(--t-fg-muted);
+  text-decoration-thickness: var(--t-size-rule);
+}
+
+.wiki-ref[data-kind="page"][data-broken] {
+  color: var(--t-intent-bad-text);
+  text-decoration-style: wavy;
+  text-decoration-color: var(--t-intent-bad);
+}
+
+.wiki-ref__mark {
+  margin-inline-start: var(--t-space-2xs);
+  vertical-align: -0.1em;
+}
+
+.wiki-ref__ratio {
+  margin-inline-start: var(--t-space-2xs);
+  font-family: var(--t-font-mono);
+  font-size: var(--t-text-meta-size);
+  font-variant-numeric: tabular-nums;
+  line-height: 0;
+  vertical-align: super;
+  color: var(--t-intent-warn-text);
+}
+
+.wiki-ref__ratio[data-full] {
+  color: var(--t-intent-ok-text);
+}
+
+.wiki-ref__proof {
+  display: inline-flex;
+  margin-inline-end: var(--t-space-2xs);
+  vertical-align: -0.05em;
+}
+
+.wiki-ref[data-kind="scenario"][data-proven] .wiki-ref__proof {
+  color: var(--t-intent-ok-text);
+}
+
+/* A raw block: the reader's drawing of markdown the editor keeps as written. */
+.wiki-ed-raw {
+  inline-size: 100%;
+  cursor: default;
+  user-select: none;
+}
+
+.wiki-ed-raw > :is(p, h2, h3, h4, ul, ol, blockquote, pre, table, hr) {
+  margin: 0;
+}
+
+.wiki-ed-raw > * + * {
+  margin-block-start: var(--wiki-ed-gap);
+}
+
+.wiki-ed-raw__link {
+  color: var(--t-intent-signal-text);
+  text-decoration-line: underline;
+  text-decoration-color: var(--t-intent-signal-wash);
+  text-underline-offset: 0.22em;
+}
+
+.wiki-ed-raw table {
+  inline-size: 100%;
+  border-collapse: collapse;
+}
+
+.wiki-ed-raw :is(th, td) {
+  padding: var(--t-space-md) var(--t-space-lg) var(--t-space-md) 0;
+  border-block-end: var(--t-size-hairline) solid var(--t-border-default);
+  text-align: start;
+}
+
+.wiki-ed-raw hr {
+  margin-block: var(--wiki-ed-rule-extra);
+  border: 0;
+  border-block-start: var(--t-size-hairline) solid var(--t-border-default);
+}
+
+.wiki-ed-raw th {
+  padding-block: var(--t-space-sm);
+  border-block-end-color: var(--t-border-strong);
+  font-size: var(--t-text-meta-size);
+  font-weight: var(--t-font-weight-medium);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--t-fg-muted);
+}
+
+.wiki-ed-raw pre {
+  overflow-x: auto;
+  font-family: var(--t-font-mono);
+}
+
+/* The markdown source, in the article's place. */
+.wiki-editor__source {
+  inline-size: 100%;
+  min-block-size: 60vh;
+}
+
+/* Floating surfaces: toolbar, slash menu, picker, commands. */
+.wiki-toolbar,
+.wiki-slash,
+.wiki-pick,
+.wiki-cmd {
+  border-radius: var(--t-radius-panel);
+  font-family: var(--t-font-sans);
+  font-size: var(--t-text-base-size);
+  line-height: var(--t-text-base-line);
+  color: var(--t-fg-default);
+  background: var(--t-bg-float);
+  box-shadow: var(--t-shadow-overlay);
+  animation: wiki-ed-in var(--t-motion-duration-enter) var(--t-motion-ease-out);
+}
+
+@keyframes wiki-ed-in {
+  from {
+    opacity: 0;
+  }
+}
+
+.wiki-toolbar {
+  display: flex;
+  gap: var(--t-space-2xs);
+  align-items: center;
+  padding: var(--t-space-xs);
+}
+
+.wiki-toolbar[data-docked] {
+  position: fixed;
+  inset-inline: 0;
+  inset-block-end: var(--wiki-keyboard, 0px);
+  z-index: var(--t-layer-sticky);
+  justify-content: space-around;
+  padding: var(--t-space-sm) var(--t-space-md);
+  border-radius: 0;
+  box-shadow: var(--t-shadow-raised);
+}
+
+.wiki-toolbar__style {
+  display: inline-grid;
+  place-items: center;
+  inline-size: var(--t-space-2xl);
+  block-size: var(--t-space-2xl);
+  padding: 0;
+  border: 0;
+  border-radius: var(--t-radius-control);
+  font: inherit;
+  color: inherit;
+  background: none;
+  cursor: pointer;
+}
+
+.wiki-toolbar__style:hover {
+  background: var(--t-bg-hover);
+}
+
+.wiki-toolbar__style[aria-pressed="true"] {
+  background: var(--t-bg-raised);
+  box-shadow: var(--t-shadow-raised);
+}
+
+.wiki-toolbar__style:focus-visible {
+  outline: var(--t-size-rule) solid var(--t-focus-ring);
+  outline-offset: var(--t-size-hairline);
+}
+
+.wiki-toolbar__style strong {
+  font-weight: var(--t-font-weight-medium);
+}
+
+.wiki-toolbar__rule {
+  align-self: stretch;
+  inline-size: var(--t-size-hairline);
+  margin-inline: var(--t-space-xs);
+  background: var(--t-border-default);
+}
+
+.wiki-slash {
+  inline-size: 340px;
+  max-block-size: 420px;
+  padding: var(--t-space-xs);
+  overflow-y: auto;
+}
+
+.wiki-slash__group,
+.wiki-pick__group {
+  padding: var(--t-space-sm) var(--t-space-md) var(--t-space-xs);
+  font-size: var(--t-text-meta-size);
+  font-weight: var(--t-font-weight-medium);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--t-fg-muted);
+}
+
+.wiki-slash__item {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: var(--t-space-md);
+  align-items: center;
+  padding: var(--t-space-sm) var(--t-space-md);
+  border-radius: var(--t-radius-control);
+  cursor: pointer;
+}
+
+.wiki-slash__item[aria-selected="true"],
+.wiki-pick__item[aria-selected="true"] {
+  background: var(--t-bg-selected);
+}
+
+.wiki-slash__icon {
+  display: inline-grid;
+  place-items: center;
+  inline-size: var(--t-space-2xl);
+  block-size: var(--t-space-2xl);
+  border-radius: var(--t-radius-control);
+  color: var(--t-fg-muted);
+  background: var(--t-bg-sunken);
+}
+
+.wiki-slash__badge {
+  font-family: var(--t-font-mono);
+  font-size: var(--t-text-meta-size);
+  color: var(--t-fg-muted);
+}
+
+/* The reference picker. */
+.wiki-pick {
+  display: flex;
+  flex-direction: column;
+  gap: var(--t-space-xs);
+  inline-size: 460px;
+  max-block-size: 440px;
+  padding: var(--t-space-sm);
+}
+
+.wiki-pick--popover {
+  position: fixed;
+  z-index: var(--t-layer-dropdown);
+}
+
+.wiki-pick--inline {
+  max-block-size: 360px;
+}
+
+.wiki-pick__list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--t-space-2xs);
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+
+.wiki-pick__group {
+  font-family: var(--t-font-mono);
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+.wiki-pick__empty {
+  padding: var(--t-space-lg) var(--t-space-md);
+  color: var(--t-fg-muted);
+}
+
+.wiki-pick__item {
+  display: grid;
+  grid-template-columns: var(--t-space-lg) minmax(0, 1fr) auto;
+  gap: var(--t-space-md);
+  align-items: start;
+  padding: var(--t-space-sm) var(--t-space-md);
+  border-radius: var(--t-radius-control);
+  cursor: pointer;
+}
+
+.wiki-pick__icon {
+  display: flex;
+  justify-content: center;
+  padding-block-start: var(--t-space-2xs);
+  color: var(--t-fg-muted);
+}
+
+.wiki-pick__item[data-kind="scenario"] .wiki-pick__icon > svg {
+  color: var(--t-intent-ok-text);
+}
+
+.wiki-pick__main {
+  display: grid;
+  min-inline-size: 0;
+}
+
+.wiki-pick__title {
+  display: flex;
+  gap: var(--t-space-sm);
+  align-items: baseline;
+  font-weight: var(--t-font-weight-medium);
+}
+
+.wiki-pick__eyebrow {
+  overflow: hidden;
+  font-family: var(--t-font-mono);
+  font-size: var(--t-text-meta-size);
+  font-weight: var(--t-font-weight-regular);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--t-fg-muted);
+}
+
+.wiki-pick__sub {
+  overflow: hidden;
+  font-size: var(--t-text-meta-size);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--t-fg-muted);
+}
+
+.wiki-pick__meta {
+  padding-block-start: var(--t-space-2xs);
+  font-family: var(--t-font-mono);
+  font-size: var(--t-text-meta-size);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  color: var(--t-fg-muted);
+}
+
+/* The commands view. */
+.wiki-cmd {
+  position: fixed;
+  z-index: var(--t-layer-dropdown);
+  inline-size: 640px;
+  max-inline-size: 96vw;
+  padding: var(--t-space-md) var(--t-space-lg);
+  outline: none;
+}
+
+.wiki-cmd__table {
+  inline-size: 100%;
+  border-collapse: collapse;
+}
+
+.wiki-cmd__table th,
+.wiki-cmd__table td {
+  padding: var(--t-space-sm) var(--t-space-md) var(--t-space-sm) 0;
+  border-block-end: var(--t-size-hairline) solid var(--t-border-default);
+  text-align: start;
+  vertical-align: middle;
+}
+
+.wiki-cmd__table thead th {
+  font-size: var(--t-text-meta-size);
+  font-weight: var(--t-font-weight-medium);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--t-fg-muted);
+}
+
+.wiki-cmd__table tbody th {
+  font-weight: var(--t-font-weight-regular);
+  white-space: nowrap;
+}
+
+.wiki-cmd__table tbody th > svg {
+  margin-inline-end: var(--t-space-sm);
+  vertical-align: -0.15em;
+  color: var(--t-fg-muted);
+}
+
+.wiki-cmd__table tbody tr:last-child > * {
+  border-block-end: 0;
+}
+
+.wiki-cmd__triggers {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: var(--t-space-sm);
+}
+
+.wiki-keys {
+  display: inline-flex;
+  gap: var(--t-space-2xs);
+}
+
+.wiki-cmd__sample[data-kind="h2"] {
+  font-size: var(--t-text-heading-size);
+}
+
+.wiki-cmd__foot {
+  display: flex;
+  gap: var(--t-space-sm);
+  align-items: center;
+  margin: var(--t-space-md) 0 0;
+  font-size: var(--t-text-meta-size);
+  color: var(--t-fg-muted);
+}
+
+/* A phone: menus become sheets above the docked toolbar, across the full width. */
+.wiki-slash[data-sheet],
+.wiki-pick[data-sheet],
+.wiki-cmd[data-sheet] {
+  position: fixed;
+  inset-inline: 0;
+  inset-block-end: var(--wiki-sheet-bottom, 0px);
+  z-index: var(--t-layer-dropdown);
+  inline-size: auto;
+  max-block-size: 50vh;
+  border-radius: var(--t-radius-sheet) var(--t-radius-sheet) 0 0;
+}
+
+.wiki-cmd[data-sheet] {
+  inset-block: auto var(--wiki-sheet-bottom, 0px);
+  overflow-y: auto;
+}
+
+/* A list ends with the gap a paragraph has: after its last item, or after the
+   last item nested under it. Numbers after bullets (or the reverse) are a list of
+   their own, as the reader draws them. */
+.wiki-editor
+  .bn-block-outer:has(> .bn-block > [data-content-type="bulletListItem"]):not(
+    :has(+ .bn-block-outer > .bn-block > [data-content-type="bulletListItem"])
+  ):not(:has(> .bn-block > .bn-block-group))
+  > .bn-block
+  > .bn-block-content,
+.wiki-editor
+  .bn-block-outer:has(> .bn-block > [data-content-type="numberedListItem"]):not(
+    :has(+ .bn-block-outer > .bn-block > [data-content-type="numberedListItem"])
+  ):not(:has(> .bn-block > .bn-block-group))
+  > .bn-block
+  > .bn-block-content {
+  padding-block-end: var(--wiki-ed-gap);
+}
+
+/* An item's nested list follows its text without a gap, as in the reader. */
+.wiki-editor
+  .bn-block-outer:has(> .bn-block > .bn-block-group)
+  > .bn-block
+  > .bn-block-content[data-content-type$="ListItem"] {
+  padding-block-end: 0;
+}
+
+/* A nested list stands one marker further in, as the reader's does. */
+.wiki-editor .bn-block-group .bn-block-group {
+  margin-inline-start: var(--wiki-ed-list-indent);
+}
+
+.wiki-editor .bn-block-group .bn-block-group .bn-block-outer::before {
+  display: none;
+}
+
+.wiki-pick__more {
+  padding: var(--t-space-sm) var(--t-space-md);
+  border-block-start: var(--t-size-hairline) solid var(--t-border-default);
+  font-size: var(--t-text-meta-size);
+  color: var(--t-fg-muted);
+}
+
+.wiki-ed-embed__yaml {
+  margin: 0;
+  padding: var(--t-space-sm) var(--t-space-md);
+  overflow-x: auto;
+  color: var(--t-fg-secondary);
+  font-family: var(--t-font-mono);
+  font-size: var(--t-text-meta-size);
+  line-height: var(--t-text-meta-line);
+  white-space: pre;
+}

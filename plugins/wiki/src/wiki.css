@@ -949,6 +949,22 @@
 .wiki-embed__lrow {
   cursor: pointer;
 }
+/* A scenario's id above what proves it; a test's path breaks anywhere rather
+   than widen the page. */
+.wiki-embed__lrow > span:nth-child(2) {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.wiki-embed__sid {
+  font-size: var(--t-text-meta-size);
+}
+.wiki-embed__ev {
+  color: var(--t-fg-muted);
+  font-size: var(--t-text-meta-size);
+  line-height: var(--t-text-meta-line);
+  overflow-wrap: anywhere;
+}
 .wiki-embed__track {
   display: block;
   height: 6px;

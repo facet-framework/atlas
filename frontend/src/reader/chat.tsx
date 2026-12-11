@@ -9,7 +9,7 @@ import { switchWorkspace, useWorkspaceControls } from "./global-workspaces";
 /** Ask Atlas: companion conversations, drawn as a pill, dock or full screen. */
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { askAgent, type AgentState, type AgentStream } from "@/model";
+import { askAgent, deleteAgentSession, type AgentState, type AgentStream } from "@/model";
 import { useSurfaceText as useText, type FacetText } from "@/screens/text";
 import { plugins } from "@/screens";
 import type { DerivedModel } from "@/derive";
@@ -22,9 +22,17 @@ import { tx } from "@/i18n";
 import type { RegisteredCommand } from "@/plugin/commands";
 import { ASK_MODE_ID, withDefaults, type RegisteredMode } from "@/plugin/chat-modes";
 import {
+  fileConversation,
   forStorage,
+  highestFolderId,
   highestId,
+  MAX_FOLDER_NAME,
+  MAX_FOLDERS,
+  NEW_FOLDER,
   restoreConversations,
+  restoreFolders,
+  withKnownFolders,
+  type ConversationFolder,
   afterRun,
   endTurn,
   newConversation,
@@ -77,6 +85,35 @@ export function readSessions(
   }
 }
 
+/** Restore the reader's session folders. */
+export function readFolders(
+  store: Pick<Storage, "getItem"> | null = storage(),
+  scope = workspaceID(),
+): ConversationFolder[] {
+  try {
+    const raw = JSON.parse(store?.getItem(chatStorageKey(scope)) || "{}");
+    return restoreFolders(raw.folders);
+  } catch {
+    return [];
+  }
+}
+
+/** Write the folders into the reader's stored state, leaving every other field alone. */
+export function writeFolders(
+  folders: ConversationFolder[],
+  store: Pick<Storage, "getItem" | "setItem"> | null = storage(),
+  scope = workspaceID(),
+): boolean {
+  if (!store) return false;
+  try {
+    const raw = JSON.parse(store.getItem(chatStorageKey(scope)) || "{}") as Record<string, unknown>;
+    store.setItem(chatStorageKey(scope), JSON.stringify({ ...raw, folders }));
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 /** Remove the stored conversations from the reader's stored state, every other field
  * stays. `false` when the browser refuses or the state is not an object. */
 
@@ -100,16 +137,20 @@ export function forgetAllSessions(store = storage()): boolean {
   }
 }
 
+/** Removes `fields` from the stored state under `key`, every other field stays.
+ * A refused write forgets only what it failed to write: a failed conversation
+ * write must not take the folders with it, nothing would write them back. */
 function forgetStoredSessions(
   key: string,
   store: Pick<Storage, "getItem" | "setItem"> | null,
+  fields: readonly ("conversations" | "folders")[] = ["conversations", "folders"],
 ): boolean {
   if (!store) return false;
   try {
     const raw: unknown = JSON.parse(store.getItem(key) || "{}");
     if (!raw || typeof raw !== "object" || Array.isArray(raw)) return false;
-    const { conversations: _gone, ...rest } = raw as Record<string, unknown>;
-    void _gone;
+    const rest = { ...(raw as Record<string, unknown>) };
+    for (const field of fields) delete rest[field];
     store.setItem(key, JSON.stringify(rest));
     return true;
   } catch {
@@ -229,6 +270,36 @@ export function sessionName(name: string, t: T): string {
   return name === NEW_CONVERSATION ? t("ui.reader.chat-new-conversation") : name;
 }
 
+// @facet: assistance/conversations/conversation-folders
+// @facet-role: primary
+/** A folder's name; the stored placeholder for an unnamed one is worded in the active language. */
+export function folderName(name: string, t: T): string {
+  return name === NEW_FOLDER ? t("ui.reader.chat-new-folder") : name;
+}
+
+/** The folders and sessions the session list shows for a search. A session
+ * matches by its own name or by the name of its folder; a folder shows when its
+ * name or one of its sessions matches. */
+export function searchSessions(
+  sessions: readonly Conversation[],
+  folders: readonly ConversationFolder[],
+  query: string,
+  t: T,
+): { sessions: Conversation[]; folders: ConversationFolder[] } {
+  const q = query.trim().toLowerCase();
+  if (!q) return { sessions: [...sessions], folders: [...folders] };
+  const hit = (name: string) => name.toLowerCase().includes(q);
+  const named = new Set(folders.filter((f) => hit(folderName(f.name, t))).map((f) => f.id));
+  const found = sessions.filter(
+    (s) => hit(sessionName(s.name, t)) || (s.folder !== undefined && named.has(s.folder)),
+  );
+  const holding = new Set(found.map((s) => s.folder));
+  return {
+    sessions: found,
+    folders: folders.filter((f) => named.has(f.id) || holding.has(f.id)),
+  };
+}
+
 export function sessionVM(s: Conversation, t: T): plugins.ChatSessionVM {
   // A conversation stores no time, and its continuation is unknown until the host was asked:
   // both stay absent, and the session line leaves them out instead of guessing.
@@ -238,6 +309,7 @@ export function sessionVM(s: Conversation, t: T): plugins.ChatSessionVM {
     rounds: s.turns.length,
     mode: "Ask",
     pinned: s.pinned === true,
+    ...(s.folder !== undefined ? { folder: String(s.folder) } : {}),
     continuation: continuationOf(s),
     running: s.busy,
     unread: s.unread === true,
@@ -379,16 +451,20 @@ export function useChat({
   const scope = workspaceScope === undefined ? workspaceID() : workspaceScope;
   const initialSessions = (id: string | null) =>
     readPreferences().keepChat ? readSessions(storage(), id) : [newConversation(1)];
-  const [sessionState, setSessionsState] = useState(() => ({
-    scope,
-    sessions: initialSessions(scope),
-  }));
+  const initialFolders = (id: string | null) =>
+    readPreferences().keepChat ? readFolders(storage(), id) : [];
+  const initialState = (id: string | null) => {
+    const folders = initialFolders(id);
+    return { scope: id, folders, sessions: withKnownFolders(initialSessions(id), folders) };
+  };
+  const [sessionState, setSessionsState] = useState(() => initialState(scope));
   const sessions = sessionState.sessions;
+  const folders = sessionState.folders;
   const [currentId, setCurrentId] = useState(() => sessions[sessions.length - 1].id);
   if (sessionState.scope !== scope) {
-    const next = initialSessions(scope);
-    setSessionsState({ scope, sessions: next });
-    setCurrentId(next[next.length - 1].id);
+    const next = initialState(scope);
+    setSessionsState(next);
+    setCurrentId(next.sessions[next.sessions.length - 1].id);
   }
   const [size, setSize] = useState<ChatSize>("pill");
   const [draft, setDraft] = useState("");
@@ -433,9 +509,37 @@ export function useChat({
         const next = fn(previous.sessions);
         if (readPreferences().keepChat) {
           stored.current = writeSessions(next, storage(), scope);
-          if (!stored.current) forgetStoredSessions(chatStorageKey(scope), storage());
+          if (!stored.current)
+            forgetStoredSessions(chatStorageKey(scope), storage(), ["conversations"]);
         } else stored.current = true;
-        return { scope, sessions: next };
+        return { ...previous, sessions: next };
+      });
+    },
+    [scope],
+  );
+
+  // Folders and the conversations filed in them change together: a deleted
+  // folder hands its conversations back to the history in the same write.
+  const setFolders = useCallback(
+    (
+      fn: (prev: ConversationFolder[]) => ConversationFolder[],
+      refile?: (prev: Conversation[]) => Conversation[],
+    ) => {
+      setSessionsState((previous) => {
+        if (previous.scope !== scope) return previous;
+        const folders = fn(previous.folders);
+        const sessions = refile ? refile(previous.sessions) : previous.sessions;
+        if (readPreferences().keepChat) {
+          const wroteFolders = writeFolders(folders, storage(), scope);
+          const wroteSessions = refile ? writeSessions(sessions, storage(), scope) : true;
+          stored.current = wroteFolders && wroteSessions;
+          const failed = [
+            ...(wroteFolders ? [] : (["folders"] as const)),
+            ...(wroteSessions ? [] : (["conversations"] as const)),
+          ];
+          if (failed.length) forgetStoredSessions(chatStorageKey(scope), storage(), failed);
+        } else stored.current = true;
+        return { ...previous, folders, sessions };
       });
     },
     [scope],
@@ -443,7 +547,7 @@ export function useChat({
 
   useEffect(() => {
     setStoreFailed(!stored.current);
-  }, [sessions]);
+  }, [sessions, folders]);
 
   // The conversation on screen: none while the chat is the pill. An answer
   // finishing anywhere else is unread until the reader looks at it.
@@ -697,15 +801,37 @@ export function useChat({
     ],
   );
 
+  // @facet: assistance/conversations/folder-for-new-conversations
+  // @facet-role: primary
+  // A new conversation lands in the folder the reader chose for new ones, and
+  // that folder opens so the reader sees where it went.
   const newSession = useCallback(() => {
     const id = highestId(sessions) + 1;
-    setSessions((prev) => [...prev, newConversation(id)]);
+    const target = folders.find((f) => f.active)?.id;
+    if (target === undefined) setSessions((prev) => [...prev, newConversation(id)]);
+    else
+      setFolders(
+        (prev) =>
+          prev.map((f) => {
+            if (f.id !== target || !f.collapsed) return f;
+            const { collapsed: _open, ...rest } = f;
+            void _open;
+            return rest;
+          }),
+        (prev) => [...prev, fileConversation(newConversation(id), target)],
+      );
     setCurrentId(id);
-  }, [sessions, setSessions]);
+  }, [sessions, folders, setSessions, setFolders]);
 
+  // Whether the host kept the session files of the last deleted conversation.
+  const [sessionFilesKept, setSessionFilesKept] = useState(false);
   const remove = useCallback(
     (id: number) => {
       stop(id);
+      const session = sessions.find((s) => s.id === id)?.agent;
+      setSessionFilesKept(false);
+      if (session && agent?.deleteSessions === true)
+        void deleteAgentSession(session).then((gone) => setSessionFilesKept(!gone));
       setSessions((prev) => {
         const rest = prev.filter((s) => s.id !== id);
         const next = rest.length ? rest : [newConversation(highestId(prev) + 1)];
@@ -713,7 +839,7 @@ export function useChat({
         return next;
       });
     },
-    [currentId, setSessions, stop],
+    [agent, currentId, sessions, setSessions, stop],
   );
 
   const rename = useCallback(
@@ -732,12 +858,120 @@ export function useChat({
     [setSessions],
   );
 
+  /** A new folder, optionally with one conversation filed in it at once.
+   * Returns its id, or `null` when the folder limit is reached. */
+  // The last folder id handed out, so two folders made before a render never
+  // share one.
+  const issuedFolder = useRef(0);
+  const createFolder = useCallback(
+    (name: string, file?: number): number | null => {
+      if (folders.length >= MAX_FOLDERS) return null;
+      const id = Math.max(highestFolderId(folders), issuedFolder.current) + 1;
+      issuedFolder.current = id;
+      const clean = name.trim().slice(0, MAX_FOLDER_NAME) || NEW_FOLDER;
+      setFolders(
+        (prev) => [...prev, { id, name: clean }],
+        file === undefined
+          ? undefined
+          : (prev) => prev.map((s) => (s.id === file ? fileConversation(s, id) : s)),
+      );
+      return id;
+    },
+    [folders, setFolders],
+  );
+
+  const renameFolder = useCallback(
+    (id: number, name: string) =>
+      setFolders((prev) =>
+        prev.map((f) =>
+          f.id === id ? { ...f, name: name.trim().slice(0, MAX_FOLDER_NAME) || NEW_FOLDER } : f,
+        ),
+      ),
+    [setFolders],
+  );
+
+  /** Deletes the folder, never its conversations: they go back to the history. */
+  const removeFolder = useCallback(
+    (id: number) =>
+      setFolders(
+        (prev) => prev.filter((f) => f.id !== id),
+        (prev) => prev.map((s) => (s.folder === id ? fileConversation(s, null) : s)),
+      ),
+    [setFolders],
+  );
+
+  /** Makes the folder the one new conversations land in, or stops it being that. */
+  const toggleActiveFolder = useCallback(
+    (id: number) =>
+      setFolders((prev) => {
+        const on = !prev.find((f) => f.id === id)?.active;
+        return prev.map((f) => {
+          const { active: _was, ...rest } = f;
+          void _was;
+          return on && f.id === id ? { ...rest, active: true } : rest;
+        });
+      }),
+    [setFolders],
+  );
+
+  const toggleFolder = useCallback(
+    (id: number, collapsed?: boolean) =>
+      setFolders((prev) =>
+        prev.map((f) => {
+          if (f.id !== id) return f;
+          const shut = collapsed ?? !f.collapsed;
+          if (shut) return { ...f, collapsed: true };
+          const { collapsed: _open, ...rest } = f;
+          void _open;
+          return rest;
+        }),
+      ),
+    [setFolders],
+  );
+
+  /** Files a conversation in a folder, or takes it back into the history with `null`.
+   * The folder opens, so the conversation is seen where it landed. */
+  const moveToFolder = useCallback(
+    (id: number, folder: number | null) =>
+      setFolders(
+        (prev) =>
+          folder === null
+            ? prev
+            : prev.map((f) => {
+                if (f.id !== folder || !f.collapsed) return f;
+                const { collapsed: _open, ...rest } = f;
+                void _open;
+                return rest;
+              }),
+        (prev) =>
+          prev.map((s) =>
+            s.id === id && (folder === null || folders.some((f) => f.id === folder))
+              ? fileConversation(s, folder)
+              : s,
+          ),
+      ),
+    [folders, setFolders],
+  );
+
   const current = sessions.find((s) => s.id === currentId) ?? sessions[0];
   return {
+    /** The workspace the conversations belong to. */
+    scope,
     sessions,
+    folders,
+    /** Whether another folder may be made. */
+    canAddFolder: folders.length < MAX_FOLDERS,
+    createFolder,
+    renameFolder,
+    removeFolder,
+    toggleFolder,
+    toggleActiveFolder,
+    moveToFolder,
     current,
     /** The browser refused the last write of the conversations. */
     storeFailed,
+    /** The host kept the session files of the last deleted conversation. */
+    sessionFilesKept,
     size,
     setSize,
     draft,
@@ -1108,6 +1342,18 @@ export function ChatSurface({
   const [query, setQuery] = useState("");
   const [renaming, setRenaming] = useState<{ id: string; value: string } | null>(null);
   const [menuFor, setMenuFor] = useState<string | null>(null);
+  const [folderRenaming, setFolderRenaming] = useState<{ id: string; value: string } | null>(null);
+  const [folderMenuFor, setFolderMenuFor] = useState<string | null>(null);
+  // A rename or menu open while the workspace changes belongs to the old one:
+  // its ids would name a different folder or conversation in the new one.
+  const [shownScope, setShownScope] = useState(chat.scope);
+  if (shownScope !== chat.scope) {
+    setShownScope(chat.scope);
+    setRenaming(null);
+    setMenuFor(null);
+    setFolderRenaming(null);
+    setFolderMenuFor(null);
+  }
   const [modelsOpen, setModelsOpen] = useState(false);
   const [slashActive, setSlashActive] = useState(0);
   // The text at which Esc closed the command list; typing on opens it again.
@@ -1125,13 +1371,14 @@ export function ChatSurface({
   // outside closes the model menu. The menus give the focus back to their button
   // themselves (facet-ui useMenuKeyboard).
 
-  const anyMenu = modelsOpen || menuFor !== null || sessionsOpen;
+  const anyMenu = modelsOpen || menuFor !== null || folderMenuFor !== null || sessionsOpen;
   useEffect(() => {
     if (!anyMenu) return;
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== "Escape") return;
       setModelsOpen(false);
       setMenuFor(null);
+      setFolderMenuFor(null);
       setSessionsOpen(false);
     };
     const onDown = (e: PointerEvent) => {
@@ -1252,10 +1499,14 @@ export function ChatSurface({
     follow: followAnswer,
     notice: chat.storeFailed
       ? t("ui.reader.chat-conversations-not-stored-browser-storage-refused")
-      : null,
+      : chat.sessionFilesKept
+        ? t("ui.reader.chat-conversation-deleted-its-session-files-host")
+        : null,
     onClose: () => chat.setSize("pill"),
     onNew: () => {
       setSessionsOpen(false);
+      // A running search could hide the new conversation, wherever it lands.
+      setQuery("");
       chat.newSession();
     },
     onSuggestion: (q: string) => chat.ask(q),
@@ -1284,14 +1535,64 @@ export function ChatSurface({
       />
     );
 
-  const q = query.trim().toLowerCase();
+  const shown = searchSessions(chat.sessions, chat.folders, query, t);
+  const renameNewFolder = (id: number | null) => {
+    if (id === null) return;
+    setFolderRenaming({ id: String(id), value: t("ui.reader.chat-new-folder") });
+  };
   return (
     <plugins.ChatFull
       {...common}
-      sessions={chat.sessions
-        .filter((s) => !q || sessionName(s.name, t).toLowerCase().includes(q))
-        .map((x) => sessionVM(x, t))
-        .reverse()}
+      sessions={shown.sessions.map((x) => sessionVM(x, t)).reverse()}
+      folders={shown.folders.map((f) => ({
+        id: String(f.id),
+        name: folderName(f.name, t),
+        ...(f.collapsed ? { collapsed: true } : {}),
+        ...(f.active ? { active: true } : {}),
+      }))}
+      folderRenaming={folderRenaming}
+      canAddFolder={chat.canAddFolder}
+      folderMenuFor={folderMenuFor}
+      onNewFolder={(sessionId) => {
+        setMenuFor(null);
+        renameNewFolder(
+          chat.createFolder(NEW_FOLDER, sessionId === undefined ? undefined : Number(sessionId)),
+        );
+      }}
+      onFolderToggle={(id) => chat.toggleFolder(Number(id))}
+      onFolderMenu={setFolderMenuFor}
+      onFolderActive={(id) => {
+        setFolderMenuFor(null);
+        chat.toggleActiveFolder(Number(id));
+      }}
+      onFolderRename={(id) => {
+        setFolderMenuFor(null);
+        setFolderRenaming({
+          id,
+          value: folderName(chat.folders.find((f) => String(f.id) === id)?.name ?? "", t),
+        });
+      }}
+      onFolderRenameValue={(value) => setFolderRenaming((r) => (r ? { ...r, value } : r))}
+      onFolderRenameSave={() => {
+        if (folderRenaming) {
+          const value = folderRenaming.value.trim();
+          // The untouched default stays the placeholder, so it follows a language change.
+          chat.renameFolder(
+            Number(folderRenaming.id),
+            value === t("ui.reader.chat-new-folder") ? NEW_FOLDER : value,
+          );
+        }
+        setFolderRenaming(null);
+      }}
+      onFolderRenameCancel={() => setFolderRenaming(null)}
+      onFolderDelete={(id) => {
+        setFolderMenuFor(null);
+        chat.removeFolder(Number(id));
+      }}
+      onMove={(sessionId, folderId) => {
+        setMenuFor(null);
+        chat.moveToFolder(Number(sessionId), folderId === null ? null : Number(folderId));
+      }}
       currentId={String(current.id)}
       query={query}
       renaming={renaming}

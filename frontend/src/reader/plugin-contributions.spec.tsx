@@ -312,6 +312,79 @@ describe("a plugin's conversation mode", () => {
   });
 });
 
+describe("a plugin's ask", () => {
+  it("opens the chat about the plugin's page with its chip label and the quoted passage", async () => {
+    let atlasApi: AtlasApi | null = null;
+    install((atlas) => {
+      atlasApi = atlas;
+      atlas.areas.register("probe", () => atlas.ui.h("h1", null, "Probe area"));
+    });
+    await mount("/p/probe");
+    await screen.findByRole("heading", { name: "Probe area" });
+    let answer = false;
+    act(() => {
+      answer = atlasApi!.chat.ask({ label: "Search ranking", quote: "Typo tolerance\nis open" });
+    });
+    expect(answer).toBe(true);
+    const field = screen.getByRole("textbox", {
+      name: tt("ui.screens-plugins.chat-question-atlas"),
+    });
+    expect((field as HTMLTextAreaElement).value).toBe("> Typo tolerance\n> is open\n\n");
+    expect(screen.getAllByText("Search ranking").length).toBeGreaterThan(0);
+  });
+
+  it("is refused for a plugin while another plugin's page is open", async () => {
+    const apis: Record<string, AtlasApi> = {};
+    const entryOf =
+      (id: string): PluginEntry =>
+      (atlas) => {
+        apis[id] = atlas;
+        atlas.areas.register(id, () => atlas.ui.h("h1", null, `${id} area`));
+      };
+    const listings = ["probe", "other"].map((id) => ({
+      ...listing,
+      id,
+      name: id,
+      entry: `/plugins/${id}/plugin.js`,
+    }));
+    jest.mocked(fetchInstalledPlugins).mockResolvedValue(listings);
+    jest.mocked(fetchPluginCapabilities).mockResolvedValue({ probe: "cap", other: "cap" });
+    jest.mocked(resolveInstalledPlugins).mockImplementation(async (items) => ({
+      loaded: items.map((l) => ({ id: l.id, entry: entryOf(l.id) })),
+      states: items.map((l) => ({ status: "loaded" as const, listing: l })),
+    }));
+    await mount("/p/other");
+    await screen.findByRole("heading", { name: "other area" });
+    let answer = true;
+    act(() => {
+      answer = apis.probe.chat.ask({ label: "Search ranking", quote: "Typo tolerance" });
+    });
+    expect(answer).toBe(false);
+    expect(screen.queryByText("Search ranking")).toBeNull();
+    act(() => {
+      answer = apis.other.chat.ask({ label: "Other page" });
+    });
+    expect(answer).toBe(true);
+  });
+
+  it("is refused while another page is open", async () => {
+    let atlasApi: AtlasApi | null = null;
+    install((atlas) => {
+      atlasApi = atlas;
+      atlas.areas.register("probe", () => atlas.ui.h("h1", null, "Probe area"));
+    });
+    await mount("/");
+    let answer = true;
+    act(() => {
+      answer = atlasApi!.chat.ask({ label: "Search ranking" });
+    });
+    expect(answer).toBe(false);
+    expect(
+      screen.queryByRole("textbox", { name: tt("ui.screens-plugins.chat-question-atlas") }),
+    ).toBeNull();
+  });
+});
+
 describe("a plugin's role", () => {
   const coreNames = frame.OVERVIEW_ROLE_KEYS.map((k) => tt(`shell.role.${k}.name` as never));
   const openMenu = async (current: string) =>

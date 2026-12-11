@@ -170,6 +170,9 @@ const SAME_IN_BOTH: ReadonlyMap<string, string> = new Map<string, string>([
   ["Workspace", "Atlas product term"],
   ["Workspaces", "Atlas product term"],
   ["Test", "same word"],
+  ["Video", "same word"],
+  ["Text", "same word"],
+  ["Markdown", "a format name"],
   ["FACET Inspect", "a product name"],
   ...["Build", "Ref", "Repository"].map((v): [string, string] => [
     v,

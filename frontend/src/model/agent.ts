@@ -50,6 +50,9 @@ export type AgentState = {
   navigationModels?: { id: string; label: string }[];
   models: { id: string; label: string; note?: string }[];
   model: string;
+  /** Deleting a conversation also deletes its session files on the host
+   * (`atlas.companion.delete_sessions`). */
+  deleteSessions?: boolean;
 };
 
 export type AgentHandlers = {
@@ -227,6 +230,35 @@ function decodeWith<T>(data: string, t: FacetText["t"]): T | Error {
     return JSON.parse(data) as T;
   } catch (error) {
     return new Error(t("core.agent.unreadable", { message: (error as Error).message }));
+  }
+}
+
+/** The path under which the host deletes one session's files. */
+export const AGENT_SESSION_PATH = "/api/companion/session";
+
+/**
+ * Asks the host to delete the files of one agent session. True when nothing
+ * of it is left on the host: deleted, or already gone. False when the host
+ * refused or could not be reached; the conversation is removed either way.
+ */
+// @facet: assistance/conversations/session-file-deletion
+// @facet-role: primary
+export async function deleteAgentSession(
+  session: string,
+  fetcher?: typeof fetch,
+): Promise<boolean> {
+  const send = fetcher ?? (typeof fetch === "function" ? fetch : null);
+  if (!send) return false;
+  try {
+    const response = await send(
+      workspaceAddress(`${AGENT_SESSION_PATH}/${encodeURIComponent(session)}`),
+      { method: "DELETE", headers: { accept: "application/json" } },
+    );
+    if (response.ok) return true;
+    const body = (await response.json().catch(() => null)) as { result?: unknown } | null;
+    return body?.result === "not-found";
+  } catch {
+    return false;
   }
 }
 

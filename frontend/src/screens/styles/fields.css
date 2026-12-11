@@ -1,0 +1,96 @@
+/** Field variants built to move into facet-ui (see screens/fields). Only public
+ * roles: once facet-ui ships them, this file goes. */
+
+/** Search field, floating label ---------------------------------------------------- */
+
+.t-search--floating {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: var(--t-space-sm);
+  padding: 0 var(--t-space-md);
+  min-height: var(--t-space-3xl);
+  border-radius: var(--t-radius-control);
+  background: var(--t-bg-sunken);
+  box-shadow: inset 0 0 0 var(--t-size-hairline) var(--t-border-strong);
+  color: var(--t-fg-muted);
+  cursor: text;
+  transition: color var(--t-motion-duration-hit) var(--t-motion-ease-out);
+}
+.t-search--floating:focus-within {
+  color: var(--t-intent-signal-text);
+}
+.t-search--floating .t-search__float {
+  position: relative;
+  flex: 1;
+  align-self: stretch;
+  display: flex;
+  align-items: flex-end;
+  min-width: 0;
+  padding-block-end: var(--t-space-xs);
+}
+/* At rest the label stands where the text goes, at the size of the text. */
+.t-search--floating .t-search__label {
+  position: absolute;
+  inset-inline-start: 0;
+  top: 50%;
+  max-width: 100%;
+  overflow: hidden;
+  font-size: var(--t-text-base-size);
+  line-height: var(--t-text-base-line);
+  color: var(--t-fg-muted);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  transform: translateY(-50%);
+  transform-origin: 0 0;
+  pointer-events: none;
+  transition:
+    top var(--t-motion-duration-enter) var(--t-motion-ease-spring),
+    transform var(--t-motion-duration-enter) var(--t-motion-ease-spring),
+    color var(--t-motion-duration-hit) var(--t-motion-ease-out);
+}
+/* With the caret or a value it rises into a caption: meta size over base, 12/14. */
+.t-search--floating:focus-within .t-search__label,
+.t-search--floating[data-filled] .t-search__label {
+  top: var(--t-space-xs);
+  transform: translateY(0) scale(0.857);
+}
+.t-search--floating:focus-within .t-search__label {
+  color: var(--t-intent-signal-text);
+}
+.t-search--floating input {
+  flex: 1;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  outline: 0;
+  background: none;
+  color: var(--t-fg-default);
+  font: inherit;
+  font-size: var(--t-text-base-size);
+  line-height: var(--t-text-base-line);
+}
+/* The ring is the field's (`.t-search:focus-within`), not a second one on the input. */
+.t-search--floating input:focus-visible {
+  outline: none;
+}
+/* The placeholder appears only once the label has made room for it. */
+.t-search--floating input::placeholder {
+  color: transparent;
+  transition: color var(--t-motion-duration-hit) var(--t-motion-ease-out);
+}
+.t-search--floating:focus-within input::placeholder {
+  color: var(--t-fg-muted);
+  transition-delay: var(--t-motion-duration-hit);
+}
+.t-search--floating:has(input:disabled) {
+  color: var(--t-fg-faint);
+  cursor: default;
+}
+@media (prefers-reduced-motion: reduce) {
+  .t-search--floating,
+  .t-search--floating .t-search__label,
+  .t-search--floating input::placeholder {
+    transition: none;
+  }
+}

@@ -346,6 +346,12 @@ func (c *Companion) Ask(ctx context.Context, question, session string, emit func
 		}
 	}
 
+	// A deletion of this session's files waits for the turn to end
+	// (companion_sessions.go); a new session is marked once its id is known.
+	var endTracking func()
+	emit, endTracking = trackSessions(session, emit)
+	defer endTracking()
+
 	// Checked before the run rather than after a failed one: being told what is
 	// wrong, and what to type, is worth more than a question that thinks for
 	// twenty seconds and then reports an error that reads like a broken tool.

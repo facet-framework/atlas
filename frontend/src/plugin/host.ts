@@ -12,7 +12,7 @@ import { CORE_ROLE_IDS } from "../roles";
 import ProseDefault from "../term/Prose";
 import { DevTag } from "../ui";
 import { AreaRegistry } from "./areas";
-import { ChatModeRegistry, CORE_MODE_IDS } from "./chat-modes";
+import { ChatAskChannel, ChatModeRegistry, CORE_MODE_IDS } from "./chat-modes";
 import { TileRegistry } from "./tiles";
 import { RoleRegistry } from "./roles";
 import { SettingsRegistry } from "./pages";
@@ -131,6 +131,9 @@ export class PluginHost {
    * "its mode is absent from the picker" have to be the same fact. */
 
   readonly chatModes = new ChatModeRegistry(this.contributionsChanged);
+  /** Where a plugin's `atlas.chat.ask` arrives; the reader's shell listens. */
+
+  readonly chatAsk = new ChatAskChannel();
   /** The themes plugins contributed, and the ones refused. Beside the other
    * registries for the same reason `settings` and `tiles` are: "the plugin is
    * off" and "its theme is absent from the choice" have to be the same fact. */
@@ -316,6 +319,9 @@ export class PluginHost {
         // Same shape again: the one reserved id ("normal") is handed in from
         // chat-modes.ts, not known by the registry itself.
         mode: (modeId, mode) => this.chatModes.register(id, CORE_MODE_IDS, modeId, mode),
+        // The id is bound here, so the shell can tell which plugin asks and
+        // attach the chip only while that plugin's page is open.
+        ask: (ask) => this.chatAsk.ask(id, ask),
       },
       bus: {
         on: (event, fn) => this.bus.on(id, event, fn),
@@ -347,3 +353,4 @@ const pluginUI: PluginUI = {
   short,
   STATE_LABEL,
 };
+export type { ChatAsk } from "./chat-modes";

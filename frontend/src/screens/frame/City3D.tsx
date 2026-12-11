@@ -135,6 +135,8 @@ export type City3DProps = {
   onOpenCapability?: (domain: string, capability: string) => void;
   /** `hover`: only the place under the pointer and the chosen one are named. */
   names?: "always" | "hover";
+  /** Lighten the windows, and towers' storeys, whose scenario carries media. */
+  media?: boolean;
   /** Where capabilities are named: below their block, as the plan names
    * them, or on a pin over their roof. Areas are always named below their plate. */
   labels?: "tag" | "pin";
@@ -377,6 +379,7 @@ export function City3D(props: City3DProps) {
           level === "near" && h && h.place.kind === "floor" ? (h.place.storey ?? -1) : -1,
         storey: chosen.storey,
         countLens: w.lens !== "tests",
+        media: !!live.current.props.media,
         wiring: belowStreet,
         eye: eyeOf(c),
       },
@@ -681,7 +684,7 @@ export function City3D(props: City3DProps) {
 
   useEffect(() => {
     request();
-  }, [shown, selected, hover, wiring, request]);
+  }, [shown, selected, hover, wiring, props.media, request]);
 
   // Size and theme.
   useEffect(() => {

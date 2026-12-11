@@ -3,7 +3,8 @@ id: customization/documents/wiki-plugin
 lifecycle: active
 intent:
   summary: |
-    The bundled wiki plugin presents repository pages, supports page authoring,
+    The bundled wiki plugin presents repository pages in two layouts the reader
+    chooses, Book and Panes, edits them in place through the host's write tools,
     and connects mapped content to Confluence.
 contract:
   scenarios:
@@ -23,6 +24,60 @@ contract:
         Given a reader edits a wiki page
         When the edit is saved
         Then the plugin sends the write through the host tool boundary
+        And only the page's body travels, with the digest of the page as it was read, on a branch of its own
+        And a page that changed meanwhile is reported as changed, a refusal with the host's reason, and a wiki without Git as saved without a commit
+    - id: reader-chooses-a-layout
+      statement: |
+        Given the wiki is open on a page
+        When the reader picks Book or Panes in the Layout menu or on the wiki's settings page
+        Then the same page is shown in the chosen layout
+        And the choice is kept for the next visit and followed by every open wiki
+    - id: page-state-is-shown-as-written
+      statement: |
+        Given a wiki page with or without a status in its front matter
+        When the reader opens it
+        Then a draft, maintained, reviewed or outdated page shows that state, legacy German values included
+        And any other value is shown as written, and a page without one shows no state
+        And a page without a review date or an owner shows none
+    - id: references-resolve-or-say-why
+      statement: |
+        Given a page that links records, scenarios, glossary terms and other pages with atlas: links
+        When the reader opens it
+        Then each reference opens what it names
+        And a reference that resolves to nothing stays visible with the reason
+        And the pages linking to the page are listed beside it
+    - id: atlas-links-survive-the-editor
+      statement: |
+        Given a page with atlas: references, callouts and atlas embeds
+        When the reader edits it in place and saves
+        Then every reference is written back as an atlas: link, legacy German kinds in their English form where the block was changed
+        And every embed keeps its YAML exactly as it was
+    - id: a-save-changes-only-what-was-edited
+      statement: |
+        Given a page opened in the editor
+        When nothing was changed
+        Then Save is unavailable and says why
+        When one word was changed and the page is saved
+        Then the commit changes that one line and every other block is written back byte for byte
+        And the page keeps its line endings, and a hard-wrapped paragraph keeps its wraps
+        And markdown the editor cannot carry (images, raw HTML, footnotes, aligned tables) stays as written and is edited in the Markdown view
+        And a save that would drop a reference, an image or an embed the reader did not delete is refused before anything is written
+    - id: editing-keeps-the-page-in-place
+      statement: |
+        Given a page open in the Book or in Panes
+        When the reader switches to Edit
+        Then every paragraph, heading, list, callout, table and code block keeps its place and its type size
+    - id: ask-hands-the-page-to-the-chat
+      statement: |
+        Given a wiki page is open
+        When the reader chooses Ask, or Ask about this on a selected passage
+        Then Atlas's chat opens with the page attached and the passage quoted
+    - id: search-finds-a-page
+      statement: |
+        Given the wiki is open
+        When the reader presses Command K or slash, or the search button, and types
+        Then pages whose title matches come first, then path and tags, summary and body
+        And Enter opens the page under the cursor
     - id: confluence-content-is-mapped-safely
       statement: |
         Given Confluence content is imported into the wiki
@@ -35,6 +90,74 @@ verification:
       proves: [the-plugin-is-available]
     - id: frontend/src/reader/wiki-crumbs.spec.tsx::names the first crumb of a wiki page Wiki, never a translation key
       proves: [wiki-pages-are-addressable]
+    - id: plugins/wiki/src/themes/save.spec.ts::sends the body and the digest of what was read, never the front matter
+      proves: [page-authoring-uses-the-host-boundary]
+    - id: plugins/wiki/src/themes/save.spec.ts::tells a page changed meanwhile apart from any other refusal
+      proves: [page-authoring-uses-the-host-boundary]
+    - id: plugins/wiki/src/themes/save.spec.ts::ends after the write when the wiki has no Git, and says so
+      proves: [page-authoring-uses-the-host-boundary]
+    - id: plugins/wiki/src/themes/save.spec.ts::creates a page with its header fields through the same flow
+      proves: [page-authoring-uses-the-host-boundary]
+    - id: plugins/wiki/src/themes/model.spec.ts::keeps the choice under one key and reads it back
+      proves: [reader-chooses-a-layout]
+    - id: plugins/wiki/src/themes/model.spec.ts::tells every open wiki when the layout changes, the settings page included
+      proves: [reader-chooses-a-layout]
+    - id: plugins/wiki/src/themes/model.spec.ts::follows a choice made in another tab
+      proves: [reader-chooses-a-layout]
+    - id: frontend/src/reader/wiki-themes.spec.tsx::opens in the Book and keeps the page when the reader switches to Panes
+      proves: [reader-chooses-a-layout]
+    - id: frontend/src/reader/wiki-view.spec.ts::reads the four states, the legacy German values included
+      proves: [page-state-is-shown-as-written]
+    - id: frontend/src/reader/wiki-view.spec.ts::shows an unknown value as written and never calls a page current
+      proves: [page-state-is-shown-as-written]
+    - id: frontend/src/reader/wiki-view.spec.ts::leaves a date and an author absent when the page names none
+      proves: [page-state-is-shown-as-written]
+    - id: frontend/src/reader/wiki-view.spec.ts::resolves records, scenarios and pages against the project
+      proves: [references-resolve-or-say-why]
+    - id: frontend/src/reader/wiki-view.spec.ts::keeps a dead link with the reason it is dead and counts it
+      proves: [references-resolve-or-say-why]
+    - id: frontend/src/reader/wiki-view.spec.ts::links both ways and names the pages that mention a record
+      proves: [references-resolve-or-say-why]
+    - id: plugins/wiki/src/themes/editor/convert.blocknote.spec.ts::writes the page back in the atlas grammar
+      proves: [atlas-links-survive-the-editor]
+    - id: plugins/wiki/src/themes/editor/convert.blocknote.spec.ts::reads legacy German kinds and selectors and keeps an embed verbatim
+      proves: [atlas-links-survive-the-editor]
+    - id: plugins/wiki/src/themes/editor/convert.blocknote.spec.ts::keeps a link to a page that does not exist as a link to that page
+      proves: [atlas-links-survive-the-editor]
+    - id: plugins/wiki/src/themes/editor/convert.blocknote.spec.ts::of one word changes one line
+      proves: [a-save-changes-only-what-was-edited]
+    - id: plugins/wiki/src/themes/editor/convert.blocknote.spec.ts::of a new block adds it without touching the rest
+      proves: [a-save-changes-only-what-was-edited]
+    - id: plugins/wiki/src/themes/editor/convert.blocknote.spec.ts::keeps the raw blocks around it as they were
+      proves: [a-save-changes-only-what-was-edited]
+    - id: plugins/wiki/src/themes/editor/convert.blocknote.spec.ts::names what a lossy serialisation would drop
+      proves: [a-save-changes-only-what-was-edited]
+    - id: plugins/wiki/src/themes/editor/convert.blocknote.spec.ts::restore only a carried atlas href
+      proves: [atlas-links-survive-the-editor]
+    - id: plugins/wiki/src/themes/editor/convert.blocknote.spec.ts::escape quotes and backslashes in a carried title
+      proves: [atlas-links-survive-the-editor]
+    - id: plugins/wiki/src/themes/editor/convert.blocknote.spec.ts::of one word on a CRLF page changes one line and keeps CRLF
+      proves: [a-save-changes-only-what-was-edited]
+    - id: plugins/wiki/src/themes/editor/convert.blocknote.spec.ts::inside one line of a hard-wrapped paragraph rewrites only that line
+      proves: [a-save-changes-only-what-was-edited]
+    - id: plugins/wiki/src/themes/EditBar.spec.tsx::Save is unavailable and says why while nothing was changed
+      proves: [a-save-changes-only-what-was-edited]
+    - id: plugins/wiki/src/themes/editor/in-place.blocknote.spec.ts::draws the blocks the reader draws, in order and of the same kind
+      proves: [editing-keeps-the-page-in-place]
+    - id: plugins/wiki/src/themes/editor/in-place.blocknote.spec.ts::draws each kind of block with the reader's type and spacing tokens
+      proves: [editing-keeps-the-page-in-place]
+    - id: plugins/wiki/src/wiki/markdown.spec.ts::reads numbered items after bullets as a list of their own
+      proves: [editing-keeps-the-page-in-place]
+    - id: plugins/wiki/src/themes/markdown.spec.ts::reads the legacy German kinds and writes the English ones
+      proves: [atlas-links-survive-the-editor]
+    - id: plugins/wiki/src/themes/markdown.spec.ts::writes an embed back with its YAML verbatim, legacy keys included
+      proves: [atlas-links-survive-the-editor]
+    - id: frontend/src/reader/wiki-themes.spec.tsx::asks Atlas's chat about the page that is open
+      proves: [ask-hands-the-page-to-the-chat]
+    - id: frontend/src/reader/wiki-themes.spec.tsx::finds a page by its title from the keyboard
+      proves: [search-finds-a-page]
+    - id: frontend/src/reader/wiki-view.spec.ts::ranks a title word before a body mention, and needs every word
+      proves: [search-finds-a-page]
     - id: plugins/wiki/sidecar/confluence/adapter_test.go::TestAPageTitleCannotEscapeTheWiki
       proves: [confluence-content-is-mapped-safely]
     - id: plugins/wiki/sidecar/confluence/adapter_test.go::TestTheHardMarkupSurvivesTheConversion
@@ -42,7 +165,7 @@ verification:
 knowledge:
   discoverability:
     question: Where does the reader enter this feature?
-    answer: Open Wiki from the bundled plugin surfaces or choose a wiki page from contributed search and catalogue entries.
+    answer: Open Wiki from the bundled plugin surfaces or choose a wiki page from contributed search and catalogue entries; the Layout menu in the wiki's bar and the wiki's settings page switch between Book and Panes.
   success_signal:
     question: How does the reader know it worked?
     answer: The requested page is visible with its wiki navigation, or the Confluence operation reports its result.

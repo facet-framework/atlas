@@ -2,7 +2,11 @@
 
 import { PluginHost } from "./host";
 import {
+  CHAT_ASK_LABEL_MAX,
+  CHAT_ASK_QUOTE_MAX,
+  ChatAskChannel,
   ChatModeRegistry,
+  quotedDraft,
   CORE_MODE_IDS,
   CORE_MODE_ID,
   withDefaults,
@@ -138,5 +142,31 @@ describe("What is sent to the agent", () => {
     expect(withDefaults("Where is it counted?", chosen)).toBe(
       "Answer as Product-Partner.\n\nWhere is it counted?",
     );
+  });
+});
+
+describe("the ask channel", () => {
+  it("passes a trimmed ask to the shell and refuses without one", () => {
+    const channel = new ChatAskChannel();
+    expect(channel.ask("wiki", { label: "Page" })).toBe(false);
+    const seen: unknown[] = [];
+    const stop = channel.listen((plugin, ask) => {
+      seen.push([plugin, ask]);
+      return true;
+    });
+    expect(channel.ask("wiki", { label: "  A   page ", quote: "  " })).toBe(true);
+    expect(channel.ask("wiki", { label: " " })).toBe(false);
+    expect(channel.ask("wiki", { label: "x".repeat(200), quote: "q".repeat(5000) })).toBe(true);
+    expect(seen[0]).toEqual(["wiki", { label: "A page" }]);
+    const long = seen[1] as [string, { label: string; quote: string }];
+    expect(long[1].label).toHaveLength(CHAT_ASK_LABEL_MAX);
+    expect(long[1].quote).toHaveLength(CHAT_ASK_QUOTE_MAX);
+    stop();
+    expect(channel.ask("wiki", { label: "Page" })).toBe(false);
+  });
+
+  it("quotes a passage ahead of the draft", () => {
+    expect(quotedDraft("a\nb", "")).toBe("> a\n> b\n\n");
+    expect(quotedDraft("a", "why?")).toBe("> a\n\nwhy?");
   });
 });

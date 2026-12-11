@@ -27,15 +27,37 @@ const toLinear = (v: number) => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055
 const toGamma = (v: number) => (v <= 0.0031308 ? v * 12.92 : 1.055 * v ** (1 / 2.4) - 0.055);
 const clamp01 = (v: number) => Math.max(0, Math.min(1, v));
 
+type Matrix = readonly [Rgb, Rgb, Rgb];
+const times = (m: Matrix, v: Rgb): Rgb =>
+  m.map(([x, y, z]) => x * v[0] + y * v[1] + z * v[2]) as unknown as Rgb;
+
+// The OKLab steps (Bjorn Ottosson): linear sRGB to cone responses, their cube
+// roots to Lab, and both ways back. The fragment shader uses the same numbers.
+const RGB_TO_LMS: Matrix = [
+  [0.4122214708, 0.5363325363, 0.0514459929],
+  [0.2119034982, 0.6806995451, 0.1073969566],
+  [0.0883024619, 0.2817188376, 0.6299787005],
+];
+const LMS_TO_LAB: Matrix = [
+  [0.2104542553, 0.793617785, -0.0040720468],
+  [1.9779984951, -2.428592205, 0.4505937099],
+  [0.0259040371, 0.7827717662, -0.808675766],
+];
+const LAB_TO_LMS: Matrix = [
+  [1, 0.3963377774, 0.2158037573],
+  [1, -0.1055613458, -0.0638541728],
+  [1, -0.0894841775, -1.291485548],
+];
+const LMS_TO_RGB: Matrix = [
+  [4.0767416621, -3.3077115913, 0.2309699292],
+  [-1.2684380046, 2.6097574011, -0.3413193965],
+  [-0.0041960863, -0.7034186147, 1.707614701],
+];
+
 /** An sRGB colour (0..1 channels) in OKLCH: lightness 0..1, chroma, hue in degrees. */
 export function oklchOf(rgb: Rgb): Oklch {
-  const [r, g, b] = rgb.map(toLinear);
-  const l = Math.cbrt(0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b);
-  const m = Math.cbrt(0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b);
-  const s = Math.cbrt(0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b);
-  const L = 0.2104542553 * l + 0.793617785 * m - 0.0040720468 * s;
-  const A = 1.9779984951 * l - 2.428592205 * m + 0.4505937099 * s;
-  const B = 0.0259040371 * l + 0.7827717662 * m - 0.808675766 * s;
+  const lms = times(RGB_TO_LMS, rgb.map(toLinear) as unknown as Rgb).map(Math.cbrt);
+  const [L, A, B] = times(LMS_TO_LAB, lms as unknown as Rgb);
   const C = Math.hypot(A, B);
   const H = C < 1e-7 ? 0 : ((Math.atan2(B, A) * 180) / Math.PI + 360) % 360;
   return [L, C, H];
@@ -46,13 +68,83 @@ export function oklchOf(rgb: Rgb): Oklch {
 export function rgbOf([L, C, H]: Oklch): Rgb {
   const a = C * Math.cos((H * Math.PI) / 180);
   const b = C * Math.sin((H * Math.PI) / 180);
-  const l = (L + 0.3963377774 * a + 0.2158037573 * b) ** 3;
-  const m = (L - 0.1055613458 * a - 0.0638541728 * b) ** 3;
-  const s = (L - 0.0894841775 * a - 1.291485548 * b) ** 3;
-  const r = 4.0767416621 * l - 3.3077115913 * m + 0.2309699292 * s;
-  const g = -1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * s;
-  const bl = -0.0041960863 * l - 0.7034186147 * m + 1.707614701 * s;
-  return [r, g, bl].map((v) => clamp01(toGamma(clamp01(v)))) as Rgb;
+  const lms = times(LAB_TO_LMS, [L, a, b]).map((v) => v ** 3);
+  return times(LMS_TO_RGB, lms as unknown as Rgb).map((v) =>
+    clamp01(toGamma(clamp01(v))),
+  ) as unknown as Rgb;
+}
+
+/** How much lighter a window whose scenario carries media is: its OKLCH
+ * lightness is multiplied by this, its hue stays. */
+export const MEDIA_LIGHTER = 1.3;
+/** Halvings of the chroma search that keeps a lightened colour on screen. */
+const FIT_STEPS = 12;
+/** How far past 0..1 a linear channel may sit and still count as on screen. */
+const FIT_SLACK = 0.001;
+
+const labToLinear = (lab: Rgb): Rgb =>
+  times(LMS_TO_RGB, times(LAB_TO_LMS, lab).map((v) => v ** 3) as unknown as Rgb);
+const onScreen = (lin: Rgb) => lin.every((v) => v >= -FIT_SLACK && v <= 1 + FIT_SLACK);
+
+// @facet: registry/coverage/product-city
+// @facet-role: related
+/** A window's colour when its scenario carries media: `MEDIA_LIGHTER` times
+ * as light in OKLCH, at most white, in the same hue. A colour that light would
+ * leave the screen's range at its chroma, so its chroma is lowered just enough
+ * to stay on it, as CSS maps a colour into the screen's gamut; the lightness
+ * is what the reader is meant to see. */
+export function mediaLight(rgb: Rgb): Rgb {
+  const lms = times(RGB_TO_LMS, rgb.map(toLinear) as unknown as Rgb).map(Math.cbrt);
+  const [l, a, b] = times(LMS_TO_LAB, lms as unknown as Rgb);
+  const L = Math.min(1, l * MEDIA_LIGHTER);
+  const at = (k: number) => labToLinear([L, a * k, b * k]);
+  let k = 1;
+  if (!onScreen(at(1))) {
+    let [lo, hi] = [0, 1];
+    for (let i = 0; i < FIT_STEPS; i++) {
+      const mid = (lo + hi) / 2;
+      if (onScreen(at(mid))) lo = mid;
+      else hi = mid;
+    }
+    k = lo;
+  }
+  return at(k).map((v) => clamp01(toGamma(clamp01(v)))) as unknown as Rgb;
+}
+
+const glsl = (n: number) => (Number.isInteger(n) ? `${n}.0` : String(n));
+// GLSL fills a mat3 column by column: given a matrix's rows, `v * m` is the
+// row-major product the TypeScript above computes.
+const glslRows = (m: Matrix) => `mat3(${m.flat().map(glsl).join(", ")})`;
+
+/** `mediaLight` for the fragment shader, written from the same matrices,
+ * factor and search. */
+export function mediaLightGlsl(): string {
+  return `vec3 labToLinear(vec3 lab) {
+  vec3 lms = lab * ${glslRows(LAB_TO_LMS)};
+  return (lms * lms * lms) * ${glslRows(LMS_TO_RGB)};
+}
+bool onScreen(vec3 lin) {
+  return all(greaterThanEqual(lin, vec3(-${glsl(FIT_SLACK)}))) &&
+    all(lessThanEqual(lin, vec3(${glsl(1 + FIT_SLACK)})));
+}
+vec3 mediaLight(vec3 c) {
+  vec3 lin = mix(c / 12.92, pow((max(c, 0.0) + 0.055) / 1.055, vec3(2.4)), step(0.04045, c));
+  vec3 lab = pow(max(lin * ${glslRows(RGB_TO_LMS)}, 0.0), vec3(1.0 / 3.0)) * ${glslRows(LMS_TO_LAB)};
+  lab.x = min(1.0, lab.x * ${glsl(MEDIA_LIGHTER)});
+  float k = 1.0;
+  if (!onScreen(labToLinear(lab))) {
+    float lo = 0.0;
+    float hi = 1.0;
+    for (int i = 0; i < ${FIT_STEPS}; i++) {
+      float mid = (lo + hi) / 2.0;
+      if (onScreen(labToLinear(vec3(lab.x, lab.yz * mid)))) lo = mid;
+      else hi = mid;
+    }
+    k = lo;
+  }
+  lin = clamp(labToLinear(vec3(lab.x, lab.yz * k)), 0.0, 1.0);
+  return mix(lin * 12.92, 1.055 * pow(lin, vec3(1.0 / 2.4)) - 0.055, step(0.0031308, lin));
+}`;
 }
 
 /** The city's version of a theme colour: the colour itself in the light

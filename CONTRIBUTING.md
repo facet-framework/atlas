@@ -9,7 +9,7 @@ Keep pull requests focused. Explain the behavior or responsibility being changed
 and run the checks CI runs (`.github/workflows/ci.yml`) that your change
 touches, including:
 
-Use the Node version in `.nvmrc`, pnpm 10.33.0 and the Go 1.26.8 toolchain
+Use the Node version in `.nvmrc`, pnpm 10.33.0 and the Go 1.27.5 toolchain
 declared in `go.mod`.
 
 ```sh
@@ -40,7 +40,7 @@ Run `sh scripts/check-release.sh` to validate workflows and release tooling. Aft
 embedding the browser, set `version=$(node -p "require('./frontend/package.json').version")`
 and run `sh scripts/release-package.sh "$version" linux_amd64 dist/release` from a clean commit, then
 `sh scripts/release-smoke.sh dist/release linux_amd64`. Packaging requires
-Go 1.26.8. The release workflow verifies the approved release pull request and
+Go 1.27.5. The release workflow verifies the approved release pull request and
 successful CI on its squash commit. It builds the browser once and runs
 packaging and smoke checks on six native platforms. Publication requires
 approval in the `release` environment. A manual dispatch builds and checks the

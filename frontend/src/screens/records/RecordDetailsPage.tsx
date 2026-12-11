@@ -49,7 +49,14 @@ import {
   type ScenarioReview,
   type SourceFilter,
 } from "./ScenarioSource";
-import { RecordMediaViewer, RecordMediaContent, type MediaReference } from "./RecordMedia";
+import { RecordMediaViewer, type MediaReference } from "./RecordMedia";
+import {
+  MediaFilmstrip,
+  MediaMark,
+  MediaStageLayout,
+  MediaThumb,
+  type MediaItem,
+} from "./RecordMediaLayouts";
 import { CodeZoom, SourceEditor, type SourceFile } from "./SourceEditor";
 import {
   BusinessRuleList,
@@ -239,6 +246,8 @@ export type RecordDetailsPageProps = {
   /** Scenarios of the element an inspection overlay opened this record from:
    * marked, and the first one scrolled into view. */
   inspected?: readonly string[];
+  /** The scenario the address names (`/record/<id>/-/<scenario>`): scrolled into view and marked. */
+  scenario?: string;
   /** The readership selection; only drawn when a promise carries a readership. */
   audienceFilter?: RecordAudienceFilter;
   onAudienceFilter?: (f: RecordAudienceFilter) => void;
@@ -452,6 +461,7 @@ export function ScenarioCard({
   onOpenRule,
   inspected,
   reveal,
+  addressed,
   mediaSelected,
   onMedia,
 }: {
@@ -462,112 +472,118 @@ export function ScenarioCard({
   onOpenRule?: (id: string) => void;
   /** The scenario of an inspected element. */
   inspected?: boolean;
-  /** Scroll this card into view once it is drawn. */
-  reveal?: boolean;
+  /** Scroll this card into view once it is drawn; a new number scrolls again. */
+  reveal?: boolean | number;
+  /** The scenario the address names: it is marked as chosen. */
+  addressed?: boolean;
+  /** The scenario's recording is the one the stage shows. */
   mediaSelected?: boolean;
+  /** Open the scenario's recording full screen. */
   onMedia?: () => void;
 }) {
   const { t } = useText();
+  const media = s.media;
   const outline = !!s.examples?.length;
   const mark = review?.marks[s.id];
   const confirmedText = useConfirmedText();
   const ref = useRef<HTMLElement>(null);
   useEffect(() => {
-    if (reveal)
-      ref.current?.scrollIntoView?.({
-        block: "center",
-        behavior: reducedMotion() ? "auto" : "smooth",
-      });
+    if (!reveal) return;
+    ref.current?.scrollIntoView?.({
+      block: "center",
+      behavior: reducedMotion() ? "auto" : "smooth",
+    });
+    // Rows that pin under the top bars while the page scrolls shift the cards
+    // up by their height; once the scroll has settled, the card is centred
+    // again if it moved, so the stage beside it follows this scenario.
+    const settle = window.setTimeout(() => {
+      const box = ref.current?.getBoundingClientRect();
+      if (!box) return;
+      const off = (box.top + box.bottom) / 2 - window.innerHeight / 2;
+      if (Math.abs(off) > box.height / 2)
+        ref.current?.scrollIntoView?.({ block: "center", behavior: "auto" });
+    }, 700);
+    return () => window.clearTimeout(settle);
   }, [reveal]);
   return (
     <article
       ref={ref}
-      className={cx("t-b-scn", inspected && "t-selected")}
+      className={cx(
+        "t-b-scn",
+        inspected && "t-selected",
+        addressed && "t-b-scn--addressed",
+        media && mediaSelected && "t-b-scn--media-active",
+      )}
       aria-label={s.label ?? s.id}
       data-testid={`scenario-${s.id}`}
+      data-media-scenario={media ? s.id : undefined}
     >
       <header className="t-b-scn__head">
         {s.label ? (
           // A declared label names the scenario; its id stays beside it as the address.
           <span className="t-b-scn__name">
-            {onMedia ? (
-              <button
-                type="button"
-                className="t-b-scn__label t-record-media__scenario"
-                aria-pressed={mediaSelected}
-                aria-label={t("ui.screens-records.recorddetailspage-show-media-scenario", {
-                  scenario: s.label,
-                })}
-                onClick={onMedia}
-              >
-                {s.label}
-              </button>
-            ) : (
-              <span className="t-b-scn__label">{s.label}</span>
-            )}
+            <span className="t-b-scn__label">{s.label}</span>
             <span className="t-mono t-b-scn__id" data-testid="scenario-id">
               {s.id}
             </span>
           </span>
-        ) : onMedia ? (
-          <button
-            type="button"
-            className="t-mono t-b-scn__id t-record-media__scenario"
-            aria-pressed={mediaSelected}
-            aria-label={t("ui.screens-records.recorddetailspage-show-media-scenario", {
-              scenario: s.id,
-            })}
-            onClick={onMedia}
-          >
-            {s.id}
-          </button>
         ) : (
           <span className="t-mono t-b-scn__id">{s.id}</span>
         )}
-        <span className="t-spacer" />
-        {inspected ? (
-          <span className="t-b-scn__inspected" data-testid="scenario-inspected">
-            <Icon name="cursor" size={12} />
-            {t("ui.screens-records.recorddetailspage-inspected-element")}
-          </span>
-        ) : null}
-        {outline ? (
-          <Badge plain tone="plan">
-            {t("ui.screens-records.recorddetailspage-outline")}
-          </Badge>
-        ) : null}
-        {s.audience ? (
-          <Badge plain tone="neutral">
-            <span data-testid="scenario-audience">{t(AUDIENCE_NAME[s.audience])}</span>
-          </Badge>
-        ) : null}
-        {s.proven ? (
-          <Badge tone="ok">{t("ui.screens-records.recorddetailspage-test-named")}</Badge>
-        ) : s.unbacked ? (
-          <Badge tone="warn">{t("ui.screens-records.recorddetailspage-unbacked")}</Badge>
-        ) : (
-          <Badge tone="warn">{t("ui.screens-records.recorddetailspage-open")}</Badge>
-        )}
-        {!mark && s.confirmed ? (
-          <span
-            className="t-b-source"
-            data-kind="confirmed"
-            role="img"
-            aria-label={confirmedText.scenario}
-            title={confirmedText.scenario}
-            data-testid={`confirmed-${s.id}`}
-          >
-            <Icon name="check" size={12} />
-          </span>
-        ) : null}
-        {mark ? (
-          <SourceGlyph
-            scenario={s.id}
-            mark={mark}
-            busy={review?.busy}
-            onPress={review?.onMark ? () => review.onMark?.(s.id) : undefined}
-          />
-        ) : null}
+        <div className="t-b-scn__marks">
+          {media ? (
+            <MediaMark
+              kind={media.kind}
+              label={t("ui.screens-records.recorddetailspage-open-media-scenario", {
+                scenario: s.id,
+              })}
+              onClick={onMedia}
+            />
+          ) : null}
+          {inspected ? (
+            <span className="t-b-scn__inspected" data-testid="scenario-inspected">
+              <Icon name="cursor" size={12} />
+              {t("ui.screens-records.recorddetailspage-inspected-element")}
+            </span>
+          ) : null}
+          {outline ? (
+            <Badge plain tone="plan">
+              {t("ui.screens-records.recorddetailspage-outline")}
+            </Badge>
+          ) : null}
+          {s.audience ? (
+            <Badge plain tone="neutral">
+              <span data-testid="scenario-audience">{t(AUDIENCE_NAME[s.audience])}</span>
+            </Badge>
+          ) : null}
+          {s.proven ? (
+            <Badge tone="ok">{t("ui.screens-records.recorddetailspage-test-named")}</Badge>
+          ) : s.unbacked ? (
+            <Badge tone="warn">{t("ui.screens-records.recorddetailspage-unbacked")}</Badge>
+          ) : (
+            <Badge tone="warn">{t("ui.screens-records.recorddetailspage-open")}</Badge>
+          )}
+          {!mark && s.confirmed ? (
+            <span
+              className="t-b-source"
+              data-kind="confirmed"
+              role="img"
+              aria-label={confirmedText.scenario}
+              title={confirmedText.scenario}
+              data-testid={`confirmed-${s.id}`}
+            >
+              <Icon name="check" size={12} />
+            </span>
+          ) : null}
+          {mark ? (
+            <SourceGlyph
+              scenario={s.id}
+              mark={mark}
+              busy={review?.busy}
+              onPress={review?.onMark ? () => review.onMark?.(s.id) : undefined}
+            />
+          ) : null}
+        </div>
       </header>
       {!mark && s.source === "code-review" ? (
         <Badge plain tone="neutral">
@@ -813,15 +829,64 @@ function Record({ p, r, text }: { p: RecordDetailsPageProps; r: RecordDetails; t
   const [selectedMedia, setSelectedMedia] = useState<{ record: string; scenario: string | null }>();
   const [viewerRecord, setViewerRecord] = useState<string | null>(null);
   const mediaScenarios = r.scenarios.flatMap((scenario) =>
-    scenario.media ? [{ id: scenario.id, media: scenario.media, steps: scenario.steps }] : [],
+    scenario.media
+      ? [
+          {
+            id: scenario.id,
+            label: scenario.label,
+            media: scenario.media,
+            steps: scenario.steps,
+            examples: scenario.examples,
+          },
+        ]
+      : [],
   );
-  const chooseMedia = (scenario: string | null) => setSelectedMedia({ record: r.id, scenario });
+  const chooseMedia = (scenario: string | null) =>
+    setSelectedMedia((prev) =>
+      prev?.record === r.id && prev.scenario === scenario ? prev : { record: r.id, scenario },
+    );
+  const mediaItems: MediaItem[] = [
+    ...(r.media
+      ? [
+          {
+            scenario: null,
+            label: t("ui.screens-records.recorddetailspage-record-media"),
+            media: r.media,
+          },
+        ]
+      : []),
+    ...mediaScenarios.map((s) => ({
+      scenario: s.id,
+      label: s.label ?? s.id,
+      media: s.media,
+      steps: s.steps,
+    })),
+  ];
+  const openViewer = (scenario: string | null) => {
+    chooseMedia(scenario);
+    setViewerRecord(r.id);
+  };
+  const [stripOpen, setStripOpen] = useState(false);
+  // The scenario the viewer last sent the reader to; `n` scrolls again on a repeat.
+  const [revealed, setRevealed] = useState<{ id: string; n: number } | null>(null);
+  // A scenario the address names shows its recording on the stage, once per address.
+  const [seenScenario, setSeenScenario] = useState<string | undefined>(undefined);
+  if (p.scenario !== seenScenario) {
+    setSeenScenario(p.scenario);
+    // A new address wins over the scenario the viewer sent the reader to before.
+    setRevealed(null);
+    if (p.scenario && mediaScenarios.some((x) => x.id === p.scenario)) chooseMedia(p.scenario);
+  }
+  const [stageOpen, setStageOpen] = useState(true);
   const selectedScenario =
     selectedMedia?.record === r.id
       ? mediaScenarios.find((scenario) => scenario.id === selectedMedia.scenario)
       : undefined;
   const mediaScenario = selectedScenario ?? (r.media ? undefined : mediaScenarios[0]);
   const media = mediaScenario?.media ?? r.media;
+  // Beside the scenarios a stage follows the one being read; it needs the width
+  // of a desktop page, and the reader can fold it away.
+  const staged = mediaItems.length > 0 && !mobile;
   const items = rail(r, text);
   const collapsed = (k: RecordSectionKey) => mobile && !!p.collapsed?.includes(k);
   const sec = (k: RecordSectionKey) => ({
@@ -1186,33 +1251,84 @@ function Record({ p, r, text }: { p: RecordDetailsPageProps; r: RecordDetails; t
   );
 
   const head = (
-    <header className={cx("t-b-record__head t-stagger", media && "t-b-record__head--media")}>
+    <header
+      className={cx(
+        "t-b-record__head t-stagger",
+        media && "t-b-record__head--media t-b-record__head--stage t-b-record__head--drawer",
+      )}
+    >
       {media ? (
         <>
           <div className="t-b-record__heading">{headerText}</div>
-          <button
-            type="button"
-            className="t-record-media__preview"
-            onClick={() => setViewerRecord(r.id)}
-            aria-label={t("ui.screens-records.recorddetailspage-open-media-preview")}
-          >
-            <RecordMediaContent key={media.src} media={media} />
-          </button>
-          {viewerRecord === r.id ? (
-            <RecordMediaViewer
-              media={media}
-              cover={r.media}
-              summary={r.summary}
-              scenarios={mediaScenarios}
-              active={mediaScenario?.id}
-              onSelect={chooseMedia}
-              onClose={() => setViewerRecord(null)}
-            />
+          <div className="t-media-hero">
+            <button
+              type="button"
+              className="t-record-media__preview t-record-media__preview--stage"
+              onClick={() => setViewerRecord(r.id)}
+              aria-label={t("ui.screens-records.recorddetailspage-open-media-preview")}
+            >
+              <MediaThumb media={media} label="" size="stage" />
+            </button>
+            {mediaItems.length > 1 ? (
+              <button
+                type="button"
+                className="t-media-hero__toggle"
+                aria-expanded={stripOpen}
+                aria-controls={`media-drawer-${r.id}`}
+                onClick={() => setStripOpen(!stripOpen)}
+              >
+                <Icon name="grid" size={12} />
+                {t("ui.screens-records.recorddetailspage-n-media", {
+                  n: mediaItems.length,
+                })}
+                <span className="t-media-hero__chevron" aria-hidden="true">
+                  <Icon name="chevronDown" size={12} />
+                </span>
+              </button>
+            ) : null}
+          </div>
+          {mediaItems.length > 1 ? (
+            // Folded, the drawer has no height; it slides open under the head.
+            <div
+              id={`media-drawer-${r.id}`}
+              className="t-media-drawer"
+              data-open={stripOpen ? "true" : "false"}
+              inert={!stripOpen}
+            >
+              <div className="t-media-drawer__inner">
+                <MediaFilmstrip
+                  items={mediaItems}
+                  active={mediaScenario?.id ?? null}
+                  scenarioTotal={r.scenarioCount}
+                  onSelect={chooseMedia}
+                />
+              </div>
+            </div>
           ) : null}
         </>
       ) : (
         headerText
       )}
+      {viewerRecord === r.id && media ? (
+        <RecordMediaViewer
+          media={media}
+          cover={r.media}
+          recordId={r.id}
+          recordLabel={r.label}
+          render={prose}
+          summary={r.summary}
+          scenarios={mediaScenarios}
+          active={mediaScenario?.id}
+          onSelect={chooseMedia}
+          onClose={() => setViewerRecord(null)}
+          onOpenScenario={(id) => {
+            // The record is this page: close the viewer and bring the scenario into view.
+            setViewerRecord(null);
+            chooseMedia(id);
+            setRevealed((prev) => ({ id, n: (prev?.n ?? 0) + 1 }));
+          }}
+        />
+      ) : null}
     </header>
   );
 
@@ -1381,6 +1497,17 @@ function Record({ p, r, text }: { p: RecordDetailsPageProps; r: RecordDetails; t
       actions={
         r.scenarios.length ? (
           <>
+            {staged ? (
+              <Button
+                size="small"
+                variant="quiet"
+                icon="eye"
+                pressed={stageOpen}
+                onClick={() => setStageOpen(!stageOpen)}
+              >
+                {t("ui.screens-records.recorddetailspage-media")}
+              </Button>
+            ) : null}
             <Segment
               label={t("ui.screens-records.recorddetailspage-filter-promises")}
               value={filter}
@@ -1469,22 +1596,48 @@ function Record({ p, r, text }: { p: RecordDetailsPageProps; r: RecordDetails; t
             : t("ui.screens-records.recorddetailspage-no-promise-selection")}
         </p>
       ) : (
-        <div className="t-b-scns t-stagger">
-          {scenarios.map((s) => (
-            <ScenarioCard
-              key={s.id}
-              s={s}
-              review={review}
-              onOpenTest={p.onOpenTest}
-              render={prose}
-              onOpenRule={openBusinessRule}
-              inspected={p.inspected?.includes(s.id)}
-              reveal={s.id === scenarios.find((x) => p.inspected?.includes(x.id))?.id}
-              mediaSelected={mediaScenario?.id === s.id}
-              onMedia={s.media ? () => chooseMedia(s.id) : undefined}
-            />
-          ))}
-        </div>
+        (() => {
+          // Beside a stage, or where one can be shown again, scenarios read in one column.
+          const single = mediaItems.length > 0;
+          const cards = (
+            <div className={cx("t-b-scns t-stagger", single && "t-b-scns--single")}>
+              {scenarios.map((s) => (
+                <ScenarioCard
+                  key={s.id}
+                  s={s}
+                  review={review}
+                  onOpenTest={p.onOpenTest}
+                  render={prose}
+                  onOpenRule={openBusinessRule}
+                  inspected={p.inspected?.includes(s.id)}
+                  addressed={s.id === (revealed?.id ?? p.scenario)}
+                  reveal={
+                    revealed?.id === s.id
+                      ? revealed.n
+                      : !revealed && p.scenario
+                        ? s.id === p.scenario
+                        : s.id === scenarios.find((x) => p.inspected?.includes(x.id))?.id
+                  }
+                  mediaSelected={mediaScenario?.id === s.id}
+                  onMedia={s.media ? () => openViewer(s.id) : undefined}
+                />
+              ))}
+            </div>
+          );
+          return staged && stageOpen ? (
+            <MediaStageLayout
+              items={mediaItems}
+              active={mediaScenario?.id ?? null}
+              onActive={chooseMedia}
+              onFull={() => setViewerRecord(r.id)}
+              onHide={() => setStageOpen(false)}
+            >
+              {cards}
+            </MediaStageLayout>
+          ) : (
+            cards
+          );
+        })()
       )}
       {r.scenarios.length < r.scenarioCount ? (
         <div className="t-b-more">

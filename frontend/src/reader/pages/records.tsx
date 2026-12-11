@@ -260,6 +260,11 @@ export function RecordPlace({
       collapsed={s.collapsed}
       scenarioFilter={s.scenarioFilter}
       inspected={inspected}
+      scenario={
+        addressed && !section && record?.scenarios.some((x) => x.id === addressed)
+          ? addressed
+          : undefined
+      }
       audienceFilter={s.audienceFilter ?? "all"}
       onAudienceFilter={(audienceFilter) => set({ audienceFilter })}
       now={new Date().toISOString().slice(0, 7)}

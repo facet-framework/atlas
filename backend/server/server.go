@@ -57,6 +57,10 @@ type Server struct {
 	// Companion answers questions about the repository. Nil builds one over the
 	// registry root, which is what the command does; a test supplies its own.
 	Companion *Companion
+	// DeleteCompanionSessions is atlas.companion.delete_sessions: deleting a
+	// conversation in the reader also deletes the Claude Code session files
+	// the companion wrote for it. Off unless the project turns it on.
+	DeleteCompanionSessions bool
 
 	PluginsDir   string
 	PluginTools  map[string]map[string]func(json.RawMessage) (any, error)
@@ -156,6 +160,7 @@ func (s *Server) Handler() http.Handler {
 		mux.HandleFunc("DELETE "+ReviewSourcePath, s.reviewSource)
 		mux.HandleFunc("POST "+ReviewSessionPath, s.reviewSession)
 		mux.HandleFunc("DELETE "+ReviewSessionPath, s.reviewSession)
+		mux.HandleFunc("DELETE "+CompanionSessionPath, s.deleteCompanionSessionFiles)
 		mux.HandleFunc("/api/record-media", s.recordMedia)
 		mux.HandleFunc(MCPToolsPath, s.mcpTools)
 		mux.HandleFunc(TestReportPath, s.testReport)
@@ -349,6 +354,9 @@ func (s *Server) companionState(w http.ResponseWriter, r *http.Request) {
 		// Isolation is the flag the spawn passes to leave the project's
 		// session configuration out, and what that leaves out.
 		Isolation CompanionIsolation `json:"isolation"`
+		// DeleteSessions says that deleting a conversation also deletes its
+		// session files on this host (atlas.companion.delete_sessions).
+		DeleteSessions bool `json:"deleteSessions,omitempty"`
 	}{
 		Auth:             auth,
 		Navigation:       auth.Available || luna,
@@ -361,6 +369,7 @@ func (s *Server) companionState(w http.ResponseWriter, r *http.Request) {
 		AllowedTools:     strings.Split(s.companion().tools(), ","),
 		FixedTools:       fixedTools(),
 		Isolation:        companionIsolation(),
+		DeleteSessions:   s.DeleteCompanionSessions && !s.global,
 	})
 }
 

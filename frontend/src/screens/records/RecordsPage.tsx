@@ -28,6 +28,7 @@ import {
   type RecordKind,
   type RecordRow,
 } from "./model";
+import { MediaCountBadge } from "./RecordMediaLayouts";
 import { LifecycleBadge, ProofBar, cx } from "./parts";
 import { DependencyNetwork, type NetworkGraph } from "./DependencyNetwork";
 import { RecordsLens, type LensState, type LensTab } from "./RecordsLens";
@@ -264,6 +265,7 @@ function RowTrail({ r }: { r: RecordRow }) {
           <Icon name="bulb" size={12} /> {r.knowledgeOpen}
         </span>
       ) : null}
+      <MediaCountBadge count={r.mediaKinds} />
       <span className="t-meta t-hide-mobile" title={t("ui.screens-records.recordspage-anchors")}>
         <Icon name="anchor" size={12} /> {r.anchors}
       </span>
@@ -359,6 +361,14 @@ const columnsOf = ({ t, number }: FacetText): Column<RecordRow>[] => [
     render: (r) => (
       <ProofBar proven={r.proven} total={r.scenarios} confirmed={r.confirmed} aligned />
     ),
+  },
+  {
+    key: "media",
+    label: t("ui.screens-records.recordspage-media"),
+    sortable: true,
+    numeric: true,
+    render: (r) =>
+      r.media ? <MediaCountBadge count={r.mediaKinds} /> : <span className="t-muted">—</span>,
   },
   {
     key: "anchors",
@@ -677,7 +687,8 @@ export function RecordsPage(p: RecordsPageProps) {
   const text = useText();
   const { t, plural } = text;
   const views = viewsOf(t);
-  const columns = columnsOf(text);
+  // The media column stands only where some record on the page carries media.
+  const columns = columnsOf(text).filter((c) => c.key !== "media" || p.rows.some((r) => r.media));
   const filtered = p.query.trim().length > 0 || (p.filters?.length ?? 0) > 0;
   const paged = p.view === "list" || p.view === "table";
   const body =

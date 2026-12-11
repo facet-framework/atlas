@@ -72,7 +72,33 @@ export type Conversation = {
   /** What is known about the continuation at the host. */
 
   continuation?: Continuation;
+  /** The id of the folder the reader filed it in. Absent for a conversation in
+   * the history. Kept through a reload, and kept when the cap drops conversations,
+   * like a pinned one: filing it says the reader wants it back. */
+
+  folder?: number;
 };
+
+/** A folder in the reader's session list. One level: a folder holds
+ * conversations, never another folder. */
+
+export type ConversationFolder = {
+  id: number;
+  name: string;
+  /** Folded shut by the reader. Kept through a reload. */
+  collapsed?: boolean;
+  /** New conversations land in this folder. At most one folder carries it. */
+  active?: boolean;
+};
+
+/** The name a folder carries until the reader names it. */
+
+export const NEW_FOLDER = "New folder";
+
+/** How many folders are remembered. */
+export const MAX_FOLDERS = 24;
+/** How many characters of a folder's name are remembered. */
+export const MAX_FOLDER_NAME = 80;
 
 /** The name a conversation carries as long as nobody has asked anything. */
 
@@ -84,7 +110,9 @@ export const INTERRUPTED = "interrupted · not finished";
 
 /** The limits beyond which storage matters more than completeness. */
 
-export const MAX_CONVERSATIONS = 8;
+/** How many conversations are remembered. Every workspace keeps its own set, and
+ * all of them share the browser's storage quota of a few MB per origin. */
+export const MAX_CONVERSATIONS = 16;
 /** How many turns per conversation are remembered — the most recent. */
 export const MAX_TURNS = 16;
 /** How many characters of an answer are remembered. */
@@ -190,6 +218,9 @@ function asConversation(v: unknown, fallbackId: number): Conversation | null {
     agent,
     unread: g.unread === true,
     ...(g.pinned === true ? { pinned: true } : {}),
+    ...(typeof g.folder === "number" && Number.isInteger(g.folder) && g.folder > 0
+      ? { folder: g.folder }
+      : {}),
     // From storage — and thus a conversation about whose continuation nothing
     // was asked at the host.
 
@@ -232,7 +263,7 @@ export function forStorage(conversations: readonly Conversation[]): Conversation
   let drop = Math.max(0, conversations.length - MAX_CONVERSATIONS);
   const cappedValue = conversations
     .filter((g) => {
-      if (drop > 0 && !g.pinned) {
+      if (drop > 0 && !g.pinned && g.folder === undefined) {
         drop -= 1;
         return false;
       }
@@ -252,4 +283,65 @@ export function endTurn(t: ConversationTurn, now = Date.now()): ConversationTurn
   if (t.ms !== undefined || t.startedAt === undefined) return t;
   const { startedAt, ...rest } = t;
   return { ...rest, ms: Math.max(0, now - startedAt) };
+}
+
+// @facet: assistance/conversations/conversation-folders
+// @facet-role: primary
+/** Remembered folders, validated. A folder without a usable id or name is
+ * dropped; two folders with the same id keep the first. */
+
+export function restoreFolders(value: unknown): ConversationFolder[] {
+  if (!Array.isArray(value)) return [];
+  const out: ConversationFolder[] = [];
+  const seen = new Set<number>();
+  let active = false;
+  for (const raw of value) {
+    if (!raw || typeof raw !== "object") continue;
+    const f = raw as Record<string, unknown>;
+    if (typeof f.id !== "number" || !Number.isInteger(f.id) || f.id < 1 || seen.has(f.id)) continue;
+    const name = typeof f.name === "string" ? f.name.trim().slice(0, MAX_FOLDER_NAME) : "";
+    seen.add(f.id);
+    out.push({
+      id: f.id,
+      name: name || NEW_FOLDER,
+      ...(f.collapsed === true ? { collapsed: true } : {}),
+      ...(f.active === true && !active ? { active: true } : {}),
+    });
+    if (f.active === true) active = true;
+    if (out.length >= MAX_FOLDERS) break;
+  }
+  return out;
+}
+
+/** The conversations with every reference to a folder that does not exist
+ * taken out: they return to the history instead of vanishing from the list. */
+
+export function withKnownFolders(
+  conversations: readonly Conversation[],
+  folders: readonly ConversationFolder[],
+): Conversation[] {
+  const known = new Set(folders.map((f) => f.id));
+  return conversations.map((g) => {
+    if (g.folder === undefined || known.has(g.folder)) return g;
+    const { folder: _gone, ...rest } = g;
+    void _gone;
+    return rest;
+  });
+}
+
+/** A conversation filed in `folder`, or taken back into the history with `null`. */
+
+export function fileConversation(g: Conversation, folder: number | null): Conversation {
+  if (folder === null) {
+    const { folder: _gone, ...rest } = g;
+    void _gone;
+    return rest;
+  }
+  return { ...g, folder };
+}
+
+/** The highest folder id assigned. */
+
+export function highestFolderId(folders: readonly ConversationFolder[]): number {
+  return folders.reduce((max, f) => (f.id > max ? f.id : max), 0);
 }

@@ -1,0 +1,87 @@
+schema_version: "0.1"
+id: registry/catalogue/media-browser
+lifecycle: active
+intent:
+  summary: Browse every image and video the records and their scenarios declare, search them by id and label, and scroll through them full screen.
+contract:
+  scenarios:
+    - id: open-media-kind
+      statement: |
+        Given a registry whose features declare media
+        When the reader opens Media from the Contents hub or its address
+        Then Atlas shows the Media page with the number of recordings on its tile
+        And the reader can pin Media to the menu
+    - id: name-each-medium
+      statement: |
+        Given a record and its scenarios declare media
+        When the reader looks at the gallery
+        Then a scenario's recording is named by the scenario's label, else its id
+        And the record's own recording is named by the record's label, else its id
+        And each recording shows its record and scenario address, which opens the record
+    - id: search-media
+      statement: |
+        Given the Media page lists recordings
+        When the reader types into the search
+        Then every view keeps only recordings whose record id, record label, scenario id or scenario label contains the text, ignoring case
+        And a search without a hit says so and offers to clear it
+    - id: media-tree
+      statement: |
+        Given the reader chooses the tree view
+        When the reader expands a domain, a capability and a record
+        Then the tree shows only branches that hold a matching recording
+        And choosing a leaf shows that recording beside the tree
+    - id: open-one-medium
+      statement: |
+        Given the gallery shows a recording
+        When the reader opens it
+        Then it opens full size with its scenario beside it and the record's other recordings along the bottom
+    - id: scroll-media-full-screen
+      statement: |
+        Given the Media page lists recordings
+        When the reader opens the full-screen view
+        Then the recordings stand one per screen and scroll from one to the next
+        And the arrow keys, Page Up and Page Down step between them
+        And Escape closes the view
+    - id: open-scenario-from-medium
+      statement: |
+        Given a medium of a scenario on the media page
+        When the reader presses its name or its address, in the gallery, the full-screen scroll view or the viewer
+        Then the record's page opens at the scenario, scrolled into view and marked
+        And a medium of the record itself opens the record's page
+    - id: no-media
+      statement: |
+        Given no record declares media
+        When the reader opens Media
+        Then the page says that no record declares media and offers no search
+lineage:
+  owner:
+    team: atlas
+  created_at: "2026-12-10"
+verification:
+  unit_tests:
+    - id: "frontend/src/reader/media-page.spec.tsx::steps through the scroll view with its buttons and closes on the browser's cancel"
+      proves: [scroll-media-full-screen]
+    - id: "frontend/src/reader/media-page.spec.tsx::leaves the viewer closed on return after it opened a record"
+      proves: [open-scenario-from-medium]
+    - id: "frontend/src/reader/media-page.spec.tsx::opens the record at the scenario from the scroll view's name"
+      proves: [open-scenario-from-medium]
+    - id: "frontend/src/reader/media-page.spec.tsx::is a content kind: its hub tile, its address and its menu pin lead to it"
+      proves: [open-media-kind]
+    - id: "frontend/src/reader/media-page.spec.tsx::lists each record's own recording first, then its scenarios', with ids and labels"
+      proves: [name-each-medium]
+    - id: "frontend/src/reader/media-page.spec.tsx::names each recording by its scenario's or record's label or id and links its record"
+      proves: [name-each-medium]
+    - id: "frontend/src/reader/media-page.spec.tsx::filters by record and scenario ids and labels, ignoring case"
+      proves: [search-media]
+    - id: "frontend/src/reader/media-page.spec.tsx::filters every view by the search and says when nothing matches"
+      proves: [search-media]
+    - id: "frontend/src/reader/media-page.spec.tsx::builds a tree of domains, capabilities, records and scenarios with only branches that hold a recording"
+      proves: [media-tree]
+    - id: "frontend/src/reader/media-page.spec.tsx::opens and closes tree branches and shows the chosen recording beside the tree"
+      proves: [media-tree]
+    - id: "frontend/src/reader/media-page.spec.tsx::opens one recording full size with its record's others beside it"
+      proves: [open-one-medium]
+    - id: "frontend/src/reader/media-page.spec.tsx::scrolls through every recording full screen, steps with the keys and closes on Escape"
+      proves: [scroll-media-full-screen]
+    - id: "frontend/src/reader/media-page.spec.tsx::shows an empty state when no record declares media"
+      proves: [no-media]

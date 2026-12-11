@@ -69,7 +69,7 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
-          go-version: "1.26.8"
+          go-version: "1.27.5"
           cache: false
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
@@ -109,7 +109,7 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
-          go-version: "1.26.8"
+          go-version: "1.27.5"
           cache: false
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
@@ -145,7 +145,7 @@ jobs:
           path: dist/platforms
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
-          go-version: "1.26.8"
+          go-version: "1.27.5"
           cache: false
       - run: sh scripts/release-collect.sh dist/platforms dist/release
       - name: Sign and verify with an ephemeral key
@@ -189,7 +189,7 @@ jobs:
       - run: cd dist/release && sha256sum --check --strict checksums.txt
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
-          go-version: "1.26.8"
+          go-version: "1.27.5"
           cache: false
       - name: Sign and verify the release manifest
         env:

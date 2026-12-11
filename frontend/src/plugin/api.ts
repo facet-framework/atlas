@@ -11,7 +11,7 @@ import type { Facts, Header, Reading } from "../contents/parts";
 import type ProseDefault from "../term/Prose";
 import type { DevTag } from "../ui";
 import type { AreaEscape, AreaPlaceOf, AreaRenderer } from "./areas";
-import type { ChatMode } from "./chat-modes";
+import type { ChatAsk, ChatMode } from "./chat-modes";
 import type { TileDef } from "./tiles";
 import type { PluginRole } from "./roles";
 import type { SettingsPage } from "./pages";
@@ -102,6 +102,12 @@ export type AtlasApi = {
     /** Contribute a conversation mode to the chat, under this plugin's name. */
 
     mode(id: string, mode: ChatMode): (() => void) | null;
+    /** Open the reader's chat about the place this plugin shows: a chip with
+     * `label` and, when given, a marked passage quoted in the composer. Write
+     * only: the plugin learns whether the chat opened and nothing of the
+     * conversation. False when the plugin's page is not the one open. */
+
+    ask(ask: ChatAsk): boolean;
   };
 
   readonly data: PluginData;

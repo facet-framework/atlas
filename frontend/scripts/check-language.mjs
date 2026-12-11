@@ -2364,6 +2364,12 @@ export function licenseIdentifier(hit, source = "") {
   if (hit.file.endsWith("pnpm-lock.yaml") && hit.text === String.fromCodePoint(102, 101, 115, 116))
     return true;
   const line = source.split("\n")[hit.line - 1] ?? "";
+  // A type package's name in the lockfile, such as the syntax tree types of unified.
+  if (
+    hit.file.endsWith("pnpm-lock.yaml") &&
+    line.slice(Math.max(0, hit.column - 8), hit.column - 1) === "@types/"
+  )
+    return true;
   return (
     hit.text === String.fromCodePoint(77, 73, 84) &&
     (["NOTICE", "THIRD_PARTY.json"].includes(hit.file) ||

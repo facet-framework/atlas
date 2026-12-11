@@ -764,6 +764,9 @@
   grid-template-columns: repeat(auto-fill, minmax(420px, 1fr));
   gap: var(--t-space-md);
 }
+.t-b-scns--single {
+  grid-template-columns: minmax(0, 1fr);
+}
 .t-b-record--mobile .t-b-scns {
   grid-template-columns: minmax(0, 1fr);
 }
@@ -795,10 +798,19 @@
   font-weight: 500;
   white-space: nowrap;
 }
+/** The scenario's name over the whole width of the card, its marks in a row
+ * beneath it. */
 .t-b-scn__head {
   display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: var(--t-space-xs);
+}
+.t-b-scn__marks {
+  display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: var(--t-space-sm);
+  gap: var(--t-space-xs) var(--t-space-sm);
 }
 .t-b-scn__id {
   font-size: var(--t-text-meta-size);
@@ -840,9 +852,6 @@
   flex-wrap: wrap;
   align-items: center;
   gap: var(--t-space-sm) var(--t-space-lg);
-}
-.t-b-scn__label {
-  inline-size: min(100%, 14rem);
 }
 .t-b-test {
   display: flex;
@@ -2033,95 +2042,243 @@ button.t-b-dot:focus-visible {
   pointer-events: none;
 }
 
-.t-record-media__scenario {
-  border: 0;
-  border-bottom: 1px solid currentColor;
-  padding: 0;
-  color: inherit;
-  background: transparent;
-  cursor: pointer;
-}
-
-.t-record-media__scenario[aria-pressed="true"] {
-  font-weight: 500;
-  border-bottom-width: 2px;
-}
-
-.t-record-media__viewer {
+/* The full-screen viewer: the recording on a sunken stage, the scenario in
+ * full beside it, every recording of the record along the bottom. */
+.t-media-viewer {
   box-sizing: border-box;
-  width: min(94vw, 100rem);
-  height: 90dvh;
+  width: min(96vw, 112rem);
+  height: 92dvh;
   max-width: none;
+  max-height: none;
   padding: 0;
   overflow: hidden;
-  border: 1px solid var(--t-border-strong);
-  border-radius: var(--t-radius-control);
+  border: 0;
+  border-radius: var(--t-radius-sheet);
   color: var(--t-fg-default);
-  background: var(--t-bg-surface);
+  background: var(--t-bg-float);
+  box-shadow: var(--t-shadow-overlay);
 }
 
-.t-record-media__viewer[open] {
+.t-media-viewer[open] {
   display: flex;
   flex-direction: column;
 }
 
-.t-record-media__viewer::backdrop {
+.t-media-viewer::backdrop {
   background: var(--t-overlay-scrim);
 }
 
-.t-record-media__toolbar {
+.t-media-viewer__bar {
   display: flex;
-  flex-wrap: wrap;
+  align-items: center;
   gap: var(--t-space-sm);
-  padding: var(--t-space-md);
-  border-bottom: 1px solid var(--t-border-default);
+  padding: var(--t-space-md) var(--t-space-lg);
 }
 
-.t-record-media__body {
+.t-media-viewer__kind {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: var(--t-space-2xl);
+  height: var(--t-space-2xl);
+  border-radius: var(--t-radius-pill);
+  color: var(--t-intent-signal-text);
+  background: var(--t-intent-signal-wash);
+}
+
+.t-media-viewer__at {
+  white-space: nowrap;
+}
+
+.t-media-viewer__title {
   display: flex;
-  flex: 1;
-  min-height: 0;
+  flex-direction: column;
+  min-width: 0;
 }
 
-.t-record-media__context {
-  flex: 0 0 clamp(10rem, 24%, 18rem);
-  padding: var(--t-space-md);
-  overflow: auto;
-  overflow-wrap: anywhere;
-  border-inline-end: 1px solid var(--t-border-default);
+.t-media-viewer__title > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
-.t-record-media__context h2,
-.t-record-media__context h3 {
-  font-size: 1rem;
-}
-
-.t-record-media__stage {
+.t-media-viewer__body {
   display: grid;
   flex: 1;
-  min-width: 0;
+  grid-template-rows: minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr) minmax(20rem, 30rem);
+  gap: var(--t-space-lg);
   min-height: 0;
-  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
-  place-items: center;
-  padding: var(--t-space-md);
+  padding: 0 var(--t-space-lg);
 }
 
-.t-record-media__stage img,
-.t-record-media__stage video {
+.t-media-viewer__body[data-context="closed"] {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+/* One track the size of the stage: the media's 100 % are the stage's, so
+ * `contain` fits it whole however short the window is. */
+.t-media-viewer__stage {
+  display: grid;
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+  place-items: center;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  border-radius: var(--t-radius-panel);
+  background: var(--t-bg-sunken);
+}
+
+.t-media-viewer__stage img,
+.t-media-viewer__stage video {
+  display: block;
   width: 100%;
   height: 100%;
+  min-height: 0;
   object-fit: contain;
 }
 
-@media (max-width: 36rem) {
-  .t-record-media__body {
-    flex-direction: column-reverse;
+.t-media-viewer__context {
+  display: flex;
+  flex-direction: column;
+  gap: var(--t-space-xl);
+  min-height: 0;
+  padding: var(--t-space-lg) var(--t-space-xl);
+  overflow-y: auto;
+  overflow-wrap: anywhere;
+  border-radius: var(--t-radius-panel);
+  background: var(--t-bg-surface);
+}
+
+.t-media-viewer__scenario {
+  display: flex;
+  flex-direction: column;
+  gap: var(--t-space-md);
+}
+
+.t-media-viewer__scenario h2 {
+  margin: 0;
+  font-size: var(--t-text-heading-size);
+  font-weight: var(--t-font-weight-medium);
+  line-height: var(--t-text-heading-line);
+}
+
+.t-media-viewer__scenario .t-b-steps {
+  font-size: var(--t-text-body-size);
+  line-height: var(--t-text-body-line);
+}
+
+.t-media-viewer__intent {
+  display: flex;
+  flex-direction: column;
+  gap: var(--t-space-xs);
+  padding-block-start: var(--t-space-lg);
+  border-block-start: var(--t-size-hairline) solid var(--t-border-default);
+}
+
+.t-media-viewer__context h3 {
+  margin: 0;
+}
+
+.t-media-viewer__intent p {
+  margin: 0;
+  color: var(--t-fg-secondary);
+}
+
+.t-media-viewer__rail {
+  display: flex;
+  flex: none;
+  gap: var(--t-space-sm);
+  margin: 0;
+  padding: var(--t-space-md) var(--t-space-lg) var(--t-space-lg);
+  overflow-x: auto;
+  list-style: none;
+}
+
+.t-media-viewer__pick {
+  display: flex;
+  flex-direction: column;
+  gap: var(--t-space-xs);
+  width: 9rem;
+  padding: var(--t-space-xs);
+  border: 0;
+  border-radius: var(--t-radius-control);
+  color: var(--t-fg-muted);
+  background: transparent;
+  text-align: start;
+  cursor: pointer;
+}
+
+.t-media-viewer__pick:hover {
+  color: var(--t-fg-default);
+  background: var(--t-bg-hover);
+}
+
+.t-media-viewer__pick[aria-pressed="true"] {
+  color: var(--t-fg-default);
+  background: var(--t-bg-raised);
+  box-shadow: var(--t-shadow-raised);
+}
+
+.t-media-viewer__still {
+  position: relative;
+  display: block;
+  overflow: hidden;
+  border-radius: var(--t-radius-control);
+  background: var(--t-bg-sunken);
+  aspect-ratio: 16 / 10;
+}
+
+.t-media-viewer__still img,
+.t-media-viewer__still video {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: top left;
+}
+
+.t-media-viewer__play {
+  position: absolute;
+  inset-block-end: var(--t-space-xs);
+  inset-inline-start: var(--t-space-xs);
+  display: grid;
+  place-items: center;
+  width: var(--t-space-xl);
+  height: var(--t-space-xl);
+  border-radius: var(--t-radius-pill);
+  color: var(--t-fg-default);
+  background: var(--t-bg-float);
+}
+
+.t-media-viewer__name {
+  overflow: hidden;
+  font-size: var(--t-text-meta-size);
+  line-height: var(--t-text-meta-line);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+@media (max-width: 48rem) {
+  .t-media-viewer {
+    width: 100vw;
+    height: 100dvh;
+    border-radius: 0;
   }
 
-  .t-record-media__context {
-    flex-basis: 30%;
-    border-inline-end: 0;
-    border-top: 1px solid var(--t-border-default);
+  .t-media-viewer__body {
+    grid-template-rows: minmax(0, 1fr) minmax(0, 1fr);
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--t-space-md);
+    padding: 0 var(--t-space-md);
+  }
+
+  .t-media-viewer__body[data-context="closed"] {
+    grid-template-rows: minmax(0, 1fr);
+  }
+
+  .t-media-viewer__context {
+    padding: var(--t-space-lg);
   }
 }
 
@@ -2264,4 +2421,582 @@ button.t-b-source[aria-disabled="true"] {
 .t-b-proof--aligned .t-b-proof__count {
   min-inline-size: 7ch;
   text-align: end;
+}
+
+/* Record media layouts: a still with a play mark, the filmstrip, the storyboard
+ * and the stage beside the scenarios. */
+.t-media-thumb {
+  position: relative;
+  display: block;
+  overflow: hidden;
+  padding: 0;
+  border: 0;
+  border-radius: var(--t-radius-control);
+  background: var(--t-bg-sunken);
+  aspect-ratio: 16 / 10;
+}
+
+button.t-media-thumb {
+  cursor: zoom-in;
+}
+
+.t-media-thumb img,
+.t-media-thumb video {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: top left;
+}
+
+.t-media-thumb__play {
+  position: absolute;
+  inset-block-start: 50%;
+  inset-inline-start: 50%;
+  display: grid;
+  place-items: center;
+  width: var(--t-space-2xl);
+  height: var(--t-space-2xl);
+  border-radius: var(--t-radius-pill);
+  color: var(--t-fg-default);
+  background: var(--t-bg-float);
+  box-shadow: var(--t-shadow-raised);
+  translate: -50% -50%;
+}
+
+.t-media-thumb--stage .t-media-thumb__play {
+  width: var(--t-space-3xl);
+  height: var(--t-space-3xl);
+}
+
+.t-media-thumb--strip {
+  width: 100%;
+}
+
+.t-media-thumb[aria-pressed="true"] {
+  outline: var(--t-size-rule) solid var(--t-intent-signal);
+  outline-offset: var(--t-space-2xs);
+}
+
+.t-media-count {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--t-space-sm);
+  padding: var(--t-space-2xs) var(--t-space-sm);
+  border-radius: var(--t-radius-pill);
+  color: var(--t-intent-signal-text);
+  background: var(--t-intent-signal-wash);
+  font-size: var(--t-text-meta-size);
+  line-height: var(--t-text-meta-line);
+}
+
+.t-media-count__part {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--t-space-xs);
+}
+
+/* The head's 16:9 stage and the strip of every recording under it. */
+.t-b-record__head--stage {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  row-gap: var(--t-space-lg);
+}
+
+.t-record-media__preview--stage {
+  min-height: 0;
+  border: 0;
+  background: transparent;
+}
+
+.t-record-media__preview--stage .t-media-thumb {
+  width: 100%;
+  aspect-ratio: 16 / 9;
+}
+
+.t-media-strip {
+  display: flex;
+  grid-column: 1 / -1;
+  align-items: center;
+  gap: var(--t-space-lg);
+  padding-block-start: var(--t-space-lg);
+  border-block-start: var(--t-size-hairline) solid var(--t-border-default);
+}
+
+.t-media-strip__items {
+  display: flex;
+  flex: 1 1 auto;
+  min-width: 0;
+  gap: var(--t-space-md);
+  margin: 0;
+  padding: 0;
+  overflow-x: auto;
+  list-style: none;
+}
+
+.t-media-strip__item {
+  display: flex;
+  flex-direction: column;
+  gap: var(--t-space-xs);
+  width: 9rem;
+  padding: var(--t-space-xs);
+  border: 0;
+  border-radius: var(--t-radius-control);
+  color: var(--t-fg-secondary);
+  background: transparent;
+  text-align: start;
+  cursor: pointer;
+}
+
+.t-media-strip__item:hover {
+  background: var(--t-bg-hover);
+}
+
+.t-media-strip__item[aria-pressed="true"] {
+  color: var(--t-fg-default);
+  background: var(--t-bg-raised);
+  box-shadow: var(--t-shadow-raised);
+}
+
+.t-media-strip__label {
+  overflow: hidden;
+  font-size: var(--t-text-meta-size);
+  line-height: var(--t-text-meta-line);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.t-media-strip__count {
+  margin-inline-start: auto;
+  white-space: nowrap;
+}
+
+/* The scenarios beside a stage that follows the one being read. */
+.t-media-stage-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr);
+  align-items: start;
+  gap: var(--t-space-xl);
+}
+
+/* Sticks below the top bars and the pinned head rows, like the section rail,
+ * and never grows past the space left under them. */
+.t-media-stage {
+  position: sticky;
+  top: calc(var(--atlas-records-cover) + 16px);
+  max-height: calc(100vh - var(--atlas-records-cover) - 32px);
+  display: flex;
+  flex-direction: column;
+  gap: var(--t-space-md);
+  padding: var(--t-space-md);
+  border-radius: var(--t-radius-panel);
+  background: var(--t-bg-surface);
+  box-shadow: var(--t-shadow-float);
+}
+
+.t-media-stage__head {
+  display: flex;
+  align-items: center;
+  gap: var(--t-space-sm);
+  color: var(--t-intent-signal-text);
+}
+
+.t-media-stage__title {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--t-fg-default);
+  font-family: var(--t-font-mono);
+  font-size: var(--t-text-base-size);
+  font-weight: var(--t-font-weight-medium);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.t-media-stage__screen {
+  flex: 0 1 auto;
+  min-height: 0;
+  display: grid;
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+  place-items: center;
+  overflow: hidden;
+  border-radius: var(--t-radius-control);
+  background: var(--t-bg-sunken);
+  aspect-ratio: 16 / 10;
+}
+
+.t-media-stage__screen img,
+.t-media-stage__screen video {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+.t-media-stage__foot {
+  display: flex;
+  align-items: center;
+  gap: var(--t-space-sm);
+}
+
+.t-media-stage__thumbs {
+  display: flex;
+  flex: 1;
+  gap: var(--t-space-sm);
+  margin: 0;
+  padding: var(--t-space-2xs);
+  overflow-x: auto;
+  list-style: none;
+}
+
+.t-media-stage__thumbs li {
+  flex: 0 0 5rem;
+}
+
+.t-media-stage__full {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: var(--t-space-2xl);
+  height: var(--t-space-2xl);
+  padding: 0;
+  border: var(--t-size-hairline) solid var(--t-border-strong);
+  border-radius: var(--t-radius-control);
+  color: var(--t-fg-default);
+  background: var(--t-bg-raised);
+  cursor: pointer;
+}
+
+.t-media-stage__full:hover {
+  background: var(--t-bg-hover);
+}
+
+/* The scenario the address names, and the one whose recording the stage shows:
+ * a chosen row, tinted with the signal bar on its start edge. */
+.t-b-scn--addressed,
+.t-b-scn--media-active {
+  background: var(--t-bg-selected);
+  box-shadow: inset var(--t-size-rule) 0 0 var(--t-intent-signal);
+}
+
+.t-record-media__preview--stage .t-media-thumb img,
+.t-record-media__preview--stage .t-media-thumb video {
+  max-height: none;
+}
+
+.t-b-record--mobile .t-media-strip {
+  flex-wrap: wrap;
+}
+
+.t-b-record--mobile .t-media-strip__item {
+  width: 7rem;
+}
+
+/* Combined: a button over the stage opens a drawer with the strip under the
+ * head. Folded, the drawer has no height. */
+.t-b-record__head--drawer {
+  row-gap: 0;
+}
+
+.t-media-hero {
+  position: relative;
+  min-width: 0;
+}
+
+/* On a phone the preview stands under the heading; the head has no row gap, so
+ * the preview keeps its distance itself. */
+.t-b-record--mobile .t-media-hero {
+  margin-block-start: var(--t-space-lg);
+}
+
+.t-media-hero__toggle {
+  position: absolute;
+  inset-block-end: var(--t-space-md);
+  inset-inline-end: var(--t-space-md);
+  z-index: var(--t-layer-raised);
+  display: inline-flex;
+  align-items: center;
+  gap: var(--t-space-sm);
+  padding: var(--t-space-xs) var(--t-space-md);
+  border: 0;
+  border-radius: var(--t-radius-pill);
+  color: var(--t-fg-default);
+  background-color: var(--t-bg-float);
+  box-shadow: var(--t-shadow-raised);
+  font-size: var(--t-text-meta-size);
+  line-height: var(--t-text-meta-line);
+  cursor: pointer;
+  transition:
+    box-shadow var(--t-motion-duration-hit) var(--t-motion-ease-out),
+    translate var(--t-motion-duration-hit) var(--t-motion-ease-out);
+}
+
+/* Hover lays the hover wash over the opaque fill, so the stage never shows through. */
+.t-media-hero__toggle:hover {
+  background-image: linear-gradient(var(--t-bg-hover), var(--t-bg-hover));
+  box-shadow: var(--t-shadow-float);
+}
+
+.t-media-hero__toggle[aria-expanded="true"] {
+  color: var(--t-intent-signal-text);
+}
+
+.t-media-hero__chevron {
+  display: inline-flex;
+  transition: rotate var(--t-motion-duration-move) var(--t-motion-ease-spring);
+}
+
+.t-media-hero__toggle[aria-expanded="true"] .t-media-hero__chevron {
+  rotate: 180deg;
+}
+
+.t-media-drawer {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-rows: 0fr;
+  opacity: 0;
+  transition:
+    grid-template-rows var(--t-motion-duration-move) var(--t-motion-ease-out),
+    opacity var(--t-motion-duration-enter) var(--t-motion-ease-out);
+}
+
+.t-media-drawer[data-open="true"] {
+  grid-template-rows: 1fr;
+  opacity: 1;
+}
+
+.t-media-drawer__inner {
+  min-height: 0;
+  overflow: hidden;
+}
+
+.t-media-drawer__inner .t-media-strip {
+  margin-block-start: var(--t-space-lg);
+  translate: 0 calc(-1 * var(--t-space-lg));
+  transition: translate var(--t-motion-duration-move) var(--t-motion-ease-spring);
+}
+
+.t-media-drawer[data-open="true"] .t-media-strip {
+  translate: 0 0;
+}
+
+/* Motion: every media change fades in, selection and hover answer at once. */
+@keyframes atlas-media-in {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes atlas-media-rise {
+  from {
+    opacity: 0;
+    scale: 0.98;
+  }
+}
+
+.t-media-stage__screen > img,
+.t-media-stage__screen > video,
+.t-media-viewer__stage > img,
+.t-media-viewer__stage > video,
+.t-record-media__preview--stage .t-media-thumb > img,
+.t-record-media__preview--stage .t-media-thumb > video {
+  animation: atlas-media-in var(--t-motion-duration-enter) var(--t-motion-ease-out);
+}
+
+.t-media-stage__title,
+.t-media-viewer__scenario {
+  animation: atlas-media-in var(--t-motion-duration-enter) var(--t-motion-ease-out);
+}
+
+.t-media-stage {
+  animation: atlas-media-rise var(--t-motion-duration-enter) var(--t-motion-ease-out);
+}
+
+.t-media-viewer[open] {
+  animation: atlas-media-rise var(--t-motion-duration-enter) var(--t-motion-ease-spring);
+}
+
+.t-media-viewer[open]::backdrop {
+  animation: atlas-media-in var(--t-motion-duration-enter) var(--t-motion-ease-out);
+}
+
+.t-media-viewer__body {
+  transition: grid-template-columns var(--t-motion-duration-move) var(--t-motion-ease-out);
+}
+
+.t-b-scn {
+  transition:
+    background-color var(--t-motion-duration-enter) var(--t-motion-ease-out),
+    box-shadow var(--t-motion-duration-enter) var(--t-motion-ease-out);
+}
+
+.t-media-strip__item,
+.t-media-viewer__pick,
+.t-media-stage__full,
+.t-media-thumb {
+  transition:
+    background-color var(--t-motion-duration-hit) var(--t-motion-ease-out),
+    box-shadow var(--t-motion-duration-hit) var(--t-motion-ease-out),
+    color var(--t-motion-duration-hit) var(--t-motion-ease-out),
+    outline-color var(--t-motion-duration-hit) var(--t-motion-ease-out);
+}
+
+.t-media-thumb img,
+.t-media-thumb video,
+.t-media-viewer__still img,
+.t-media-viewer__still video {
+  transition: scale var(--t-motion-duration-move) var(--t-motion-ease-out);
+}
+
+button.t-media-thumb:hover img,
+button.t-media-thumb:hover video,
+.t-media-strip__item:hover img,
+.t-media-viewer__pick:hover img {
+  scale: 1.04;
+}
+
+.t-media-thumb__play {
+  transition: scale var(--t-motion-duration-hit) var(--t-motion-ease-spring);
+}
+
+button.t-media-thumb:hover .t-media-thumb__play,
+.t-record-media__preview:hover .t-media-thumb__play {
+  scale: 1.12;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .t-media-drawer,
+  .t-media-drawer__inner .t-media-strip,
+  .t-media-hero__chevron,
+  .t-media-hero__toggle,
+  .t-media-viewer__body,
+  .t-b-scn,
+  .t-media-strip__item,
+  .t-media-viewer__pick,
+  .t-media-stage__full,
+  .t-media-thumb,
+  .t-media-thumb img,
+  .t-media-thumb video,
+  .t-media-viewer__still img,
+  .t-media-viewer__still video,
+  .t-media-thumb__play {
+    transition: none;
+  }
+
+  .t-media-stage,
+  .t-media-stage__title,
+  .t-media-viewer__scenario,
+  .t-media-viewer[open],
+  .t-media-viewer[open]::backdrop,
+  .t-media-stage__screen > img,
+  .t-media-stage__screen > video,
+  .t-media-viewer__stage > img,
+  .t-media-viewer__stage > video,
+  .t-record-media__preview--stage .t-media-thumb > img,
+  .t-record-media__preview--stage .t-media-thumb > video {
+    animation: none;
+  }
+}
+
+.t-media-mark {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--t-space-xs);
+  padding: var(--t-space-2xs) var(--t-space-sm);
+  border: 0;
+  border-radius: var(--t-radius-pill);
+  color: var(--t-intent-signal-text);
+  background-color: var(--t-intent-signal-wash);
+  font-size: var(--t-text-meta-size);
+  font-weight: var(--t-font-weight-medium);
+  line-height: var(--t-text-meta-line);
+  cursor: zoom-in;
+  transition: box-shadow var(--t-motion-duration-hit) var(--t-motion-ease-out);
+}
+
+.t-media-mark:hover {
+  background-image: linear-gradient(var(--t-bg-hover), var(--t-bg-hover));
+  box-shadow: var(--t-shadow-raised);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .t-media-mark {
+    transition: none;
+  }
+}
+
+/* A record's recordings as a card of their own, under the product selection. */
+.t-media-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--t-space-md);
+  padding: var(--t-space-lg);
+  animation: atlas-media-rise var(--t-motion-duration-enter) var(--t-motion-ease-out);
+}
+
+.t-media-card__head {
+  display: flex;
+  align-items: center;
+}
+
+.t-media-card__screen {
+  display: grid;
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+  place-items: center;
+  overflow: hidden;
+  border-radius: var(--t-radius-control);
+  background: var(--t-bg-sunken);
+  aspect-ratio: 16 / 10;
+}
+
+.t-media-card__screen img,
+.t-media-card__screen video {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  animation: atlas-media-in var(--t-motion-duration-enter) var(--t-motion-ease-out);
+}
+
+.t-media-card__title {
+  display: flex;
+  align-items: center;
+  gap: var(--t-space-sm);
+  overflow: hidden;
+  color: var(--t-fg-secondary);
+  font-size: var(--t-text-meta-size);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  animation: atlas-media-in var(--t-motion-duration-enter) var(--t-motion-ease-out);
+}
+
+.t-media-card__thumbs {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--t-space-sm);
+  margin: 0;
+  padding: var(--t-space-2xs);
+  list-style: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .t-media-card,
+  .t-media-card__screen img,
+  .t-media-card__screen video,
+  .t-media-card__title {
+    animation: none;
+  }
+}
+
+/* A name in the viewer that leads to its record. */
+.t-media-viewer__link {
+  padding: 0;
+  border: 0;
+  color: inherit;
+  background: none;
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+
+.t-media-viewer__link:hover {
+  color: var(--t-intent-signal-text);
+  text-decoration: underline;
 }

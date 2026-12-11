@@ -450,8 +450,35 @@ contract:
         And in the city's full screen the switch is not shown
         And on a narrower screen the page is as wide as the screen and the
         switch is hidden
+    - id: selection-shows-record-media
+      statement: |
+        Given a feature that declares images or videos on the record or its scenarios
+        When the reader chooses it on the product page
+        Then a media card under the record's card shows one of its media large and playable
+        And the others as stills the reader can switch to
+        And a button opens the full-screen viewer
+        And a record without media has no media card
+    - id: lighten-media-windows
+      statement: |
+        Given the reader turned on "Mark windows with media" in the settings
+        And a record's scenarios declare images or videos
+        When the city shows the record's storey
+        Then the windows of those scenarios are 30 % lighter in OKLCH, at most white, in the same hue
+        And their chroma falls only as far as the screen needs to show that lightness
+        And in Towers mode the storeys of those scenarios are lighter in the same way
+        And with the setting off, which it is at first, every window keeps its colour
 verification:
   unit_tests:
+    - id: "frontend/src/screens/frame/frame.spec.tsx::opens the selection's recording full screen and leads from there to its record"
+      proves: [selection-shows-record-media]
+    - id: frontend/src/screens/frame/city3d.spec.tsx::packs a storey's media windows by state beside its drift, for the lighter windows
+      proves: [lighten-media-windows]
+    - id: frontend/src/screens/frame/cityColour.spec.ts::lightens a window with media by 30 % in OKLCH and writes the same steps for the shader
+      proves: [lighten-media-windows]
+    - id: frontend/src/reader/preferences.spec.tsx::reads each unknown or malformed field as its default
+      proves: [lighten-media-windows]
+    - id: frontend/src/screens/frame/frame.spec.tsx::puts a chosen record's recordings in a card under its selection
+      proves: [selection-shows-record-media]
     - id: frontend/src/reader/record-labels.spec.tsx::names a labelled record's tower by its label and the others by their last id segment
       proves: [names-use-declared-labels]
     - id: frontend/src/reader/record-labels.spec.tsx::names an unlabelled record by its id where the city spoke its id
