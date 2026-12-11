@@ -22,6 +22,7 @@ import {
   type Rgb,
   type Vec3,
 } from "./scene3d";
+import { mediaLightGlsl } from "./cityColour";
 import { streetOpacityGlsl, streetPass } from "./wiring3d";
 
 const glFloat = (n: number) => (Number.isInteger(n) ? `${n}.0` : String(n));
@@ -33,8 +34,9 @@ attribute vec2 aUv;
 attribute vec4 aPlace;
 attribute vec4 aLook;
 attribute vec3 aTint;
-// The face's size in world units, and whether its record has drift: one
-// attribute, so the city stays within the eight that WebGL 1 promises.
+// The face's size in world units, and in z its record's drift and media
+// (\`driftAndMedia\`): one attribute, so the city stays within the eight that
+// WebGL 1 promises.
 attribute vec3 aSize;
 attribute vec3 aWhole;
 uniform mat4 uMatrix;
@@ -49,12 +51,21 @@ varying vec3 vTint;
 varying float vFlat;
 varying vec2 vSize;
 varying float vDrift;
+// How many windows of each state carry media, drawn first in their group;
+// three floats, so they pack beside the vec3 varyings.
+varying float vMediaProven;
+varying float vMediaUnbacked;
+varying float vMediaOpen;
 varying vec3 vWhole;
 void main() {
   vFlat = uFlat;
   vWhole = aWhole;
   vSize = aSize.xy;
-  vDrift = aSize.z;
+  float media = floor(aSize.z / 2.0 + 0.25);
+  vDrift = aSize.z - 2.0 * media;
+  vMediaProven = mod(media, 64.0);
+  vMediaUnbacked = mod(floor(media / 64.0 + 0.001), 64.0);
+  vMediaOpen = floor(media / 4096.0 + 0.0001);
   vPos = aPos;
   vTint = aTint;
   vNormal = aNormal;
@@ -83,6 +94,11 @@ varying float vFlat;
 // The face's size in world units, and whether its record has drift.
 varying vec2 vSize;
 varying float vDrift;
+varying float vMediaProven;
+varying float vMediaUnbacked;
+varying float vMediaOpen;
+// Whether windows whose scenario carries media are lighter (\`mediaLight\`).
+uniform float uMedia;
 // The one colour of the building as a whole.
 varying vec3 vWhole;
 // How much of the storeys' detail shows: 1 each storey grey, with seams,
@@ -138,6 +154,8 @@ bool chosenStorey() {
 bool lifecycleMarks() { return uCountLens < 0.5; }
 bool inChosenBuilding() { return uTowers < 0.5 && same(vPlace.x, uBuilding); }
 
+${mediaLightGlsl()}
+
 // A storey's windows on one of its sides, one per scenario, sharing the side
 // from margin to margin (see WINDOW and windowRow). In test coverage they are
 // coloured by their states: proven, unbacked, then open; in a count lens
@@ -156,6 +174,16 @@ vec3 storeyWindows(vec3 colour) {
   bool proven = index < vLook.z - 0.5;
   bool unbacked = !proven && index < vLook.z + vLook.w - 0.5;
   vec3 glass = lens ? vTint : (proven ? uOk : (unbacked ? uRest : uWarn));
+  // A scenario with media: its window lighter in the same colour.
+  // Within each state the windows with media come first.
+  bool media = lens
+    ? index < vMediaProven - 0.5
+    : proven
+      ? index < vMediaProven - 0.5
+      : unbacked
+        ? index - vLook.z < vMediaUnbacked - 0.5
+        : index - vLook.z - vLook.w < vMediaOpen - 0.5;
+  if (media && uMedia > 0.5) glass = mediaLight(glass);
   return mix(colour, glass, inside * uDetail);
 }
 // A storey's own facade under the detail: grey, its windows carrying the
@@ -313,6 +341,9 @@ void main() {
     // hides what its windows say.
     if (side && vPlace.w > 0.5) colour *= mix(1.0, mix(0.9, 1.0, step(0.04, vUv.y)), uDetail);
     if (side) colour = storeyWindows(colour);
+    // A tower's storey is a scenario: with media, the storey is lighter.
+    if (side && uTowers > 0.5 && uMedia > 0.5 && vLook.y < 0.5 && vMediaProven > 0.5)
+      colour = mix(colour, mediaLight(colour), uDetail);
     colour = mix(colour, driftDot(colour, n), uDetail);
   }
   // The plan has no fog and no ground: the page shows through where the
@@ -401,6 +432,8 @@ export type Frame = {
   hoverStorey?: number;
   /** Whether a count lens colours the storeys. */
   countLens?: boolean;
+  /** Windows, and towers' storeys, whose scenario carries media are lighter. */
+  media?: boolean;
   /** The wiring under the street: drawn, with the street over it see-through
    * where the eye looks at it from below. */
   wiring: boolean;
@@ -487,6 +520,7 @@ export function createRenderer(canvas: HTMLCanvasElement): Renderer | null {
     storey: uniform("uStorey"),
     hoverStorey: uniform("uHoverStorey"),
     countLens: uniform("uCountLens"),
+    media: uniform("uMedia"),
     eye: uniform("uEye"),
     pass: uniform("uPass"),
     flat: uniform("uFlat"),
@@ -566,6 +600,7 @@ export function createRenderer(canvas: HTMLCanvasElement): Renderer | null {
       g.uniform1f(at.storey, frame.storey ?? -1);
       g.uniform1f(at.hoverStorey, frame.hoverStorey ?? -1);
       g.uniform1f(at.countLens, frame.countLens ? 1 : 0);
+      g.uniform1f(at.media, frame.media ? 1 : 0);
       g.uniform3fv(at.eye, frame.eye);
       g.uniform3fv(at.right, frame.right);
       g.uniform1f(at.px, frame.px);

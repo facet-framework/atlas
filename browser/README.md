@@ -8,7 +8,7 @@ per-instance public OAuth application with PKCE; see [GITLAB.md](GITLAB.md).
 
 ## Build and run
 
-Use the Node version from the repository's `.nvmrc`, pnpm 10.33.0 and Go 1.26.8.
+Use the Node version from the repository's `.nvmrc`, pnpm 10.33.0 and Go 1.27.5.
 From the repository root:
 
 ```sh

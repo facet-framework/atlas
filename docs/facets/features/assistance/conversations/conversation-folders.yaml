@@ -1,0 +1,126 @@
+schema_version: '0.1'
+id: assistance/conversations/conversation-folders
+lifecycle: active
+intent:
+  summary: Sort Ask Atlas conversations into folders the reader names, folds and searches.
+contract:
+  scenarios:
+    - id: file-conversation-in-folder
+      statement: |
+        Given a conversation in the history and a folder the reader made
+        When the reader moves the conversation into the folder from its menu
+        Then the folder lists it with its count and it is still there after a reload
+    - id: new-folder-from-conversation
+      statement: |
+        Given a conversation
+        When the reader picks New folder in its menu and names the folder
+        Then the conversation is filed in the new folder at once
+    - id: fold-folder
+      statement: |
+        Given an open folder
+        When the reader folds it shut
+        Then its conversations are hidden and out of reach until it opens, also after a reload
+    - id: delete-folder-keeps-conversations
+      statement: |
+        Given a folder that holds conversations
+        When the reader deletes the folder
+        Then its conversations return to the history instead of being deleted
+    - id: take-conversation-out-of-folder
+      statement: |
+        Given a conversation filed in a folder
+        When the reader picks Out of the folder in its menu
+        Then the conversation returns to the history
+    - id: search-by-folder-name
+      statement: |
+        Given conversations in a folder and others in the history
+        When the reader searches for the folder's name
+        Then the folder's conversations are listed and the others are not
+    - id: drag-conversation-to-folder
+      statement: |
+        Given a conversation in the session list
+        When the reader drags it onto a folder, or out of a folder onto the history
+        Then it moves there, and a drop that carries no conversation changes nothing
+    - id: filed-conversations-survive-cap
+      statement: |
+        Given more stored conversations than the cap allows
+        When the conversations are written to storage
+        Then conversations in the history are dropped before filed ones
+    - id: pinned-conversation-in-folder
+      statement: |
+        Given a pinned conversation
+        When the reader files it in a folder
+        Then it is listed in that folder and no longer under Pinned
+    - id: folder-store-refused
+      statement: |
+        Given the browser refuses to store a folder or a conversation change
+        When the reader makes that change
+        Then the conversation view says so, and the folders stored before survive a reload
+    - id: folder-limit
+      statement: |
+        Given the reader has made as many folders as Atlas keeps
+        When the reader looks for a way to make another
+        Then the folder button is disabled and session menus offer no new folder
+    - id: motion-only-on-arrival
+      statement: |
+        Given the session list is on screen
+        When the reader moves a conversation
+        Then only that conversation settles into place with motion, and rows drawn at the first paint stay still
+lineage:
+  owner:
+    team: atlas
+  created_at: '2026-12-10'
+verification:
+  unit_tests:
+    - id: frontend/src/reader/chat-folders.spec.tsx::files a conversation in a new folder and finds
+        both again after a reload
+      proves:
+        - file-conversation-in-folder
+    - id: frontend/src/reader/chat-folders.spec.tsx::files a conversation in a folder made from its
+        own menu
+      proves:
+        - new-folder-from-conversation
+    - id: frontend/src/reader/chat-folders.spec.tsx::folds a folder shut, keeps it out of reach while
+        shut, and remembers it
+      proves:
+        - fold-folder
+    - id: frontend/src/reader/chat-folders.spec.tsx::hands a deleted folder's conversations back to
+        the history instead of deleting them
+      proves:
+        - delete-folder-keeps-conversations
+    - id: frontend/src/reader/chat-folders.spec.tsx::takes a conversation out of its folder
+      proves:
+        - take-conversation-out-of-folder
+    - id: frontend/src/reader/chat-folders.spec.tsx::finds a conversation by the name of its folder
+      proves:
+        - search-by-folder-name
+    - id: frontend/src/reader/chat-folders.spec.tsx::moves a conversation dragged onto a folder, and
+        back onto the history
+      proves:
+        - drag-conversation-to-folder
+    - id: frontend/src/reader/chat-folders.spec.tsx::ignores a drop that carries no session
+      proves:
+        - drag-conversation-to-folder
+    - id: frontend/src/ask/folders.spec.ts::drops conversations in the history before filed ones at
+        the cap
+      proves:
+        - filed-conversations-survive-cap
+    - id: frontend/src/reader/chat-folders.spec.tsx::shows a pinned conversation in the folder it is
+        filed in, not under Pinned
+      proves:
+        - pinned-conversation-in-folder
+    - id: frontend/src/reader/chat-folders.spec.tsx::says so when the browser refuses to store a
+        folder change
+      proves:
+        - folder-store-refused
+    - id: frontend/src/reader/chat-folders.spec.tsx::offers no new folder once the folder limit is
+        reached
+      proves:
+        - folder-limit
+    - id: frontend/src/reader/chat-folders.spec.tsx::moves only what arrives, rows on screen at the
+        first paint stay still
+      proves:
+        - motion-only-on-arrival
+    - id: frontend/src/reader/chat-folders.spec.tsx::keeps the folders when a conversation write is
+        refused and a later one succeeds
+      proves:
+        - folder-store-refused

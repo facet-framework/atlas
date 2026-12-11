@@ -16,6 +16,7 @@ import "@/screens/styles/frame.css";
 import "@/screens/styles/records.css";
 import "@/screens/styles/contents.css";
 import "@/screens/styles/plugins.css";
+import "@/screens/styles/fields.css";
 
 const mount = document.getElementById("atlas");
 

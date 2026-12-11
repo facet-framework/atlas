@@ -2,7 +2,7 @@ module github.com/facet-framework/atlas
 
 go 1.26.0
 
-toolchain go1.26.8
+toolchain go1.27.5
 
 require (
 	github.com/facet-framework/core v0.1.0-rc.8

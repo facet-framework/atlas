@@ -30,7 +30,7 @@ jobs:
           package-manager-cache: false
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
-          go-version: "1.26.8"
+          go-version: "1.27.5"
           cache: false
       - name: Install pnpm
         run: npm install --global pnpm@10.33.0
@@ -60,7 +60,7 @@ jobs:
       - name: Synchronize reader assets
         run: |
           mkdir -p backend/server/assets
-          cp frontend/dist/index.html frontend/dist/atlas.js frontend/dist/atlas.css frontend/dist/theme-init.js backend/server/assets/
+          cp frontend/dist/index.html frontend/dist/*.js frontend/dist/*.css backend/server/assets/
       - name: Build, vet and test Go modules
         run: sh scripts/check-go.sh
       - name: Check release tooling and workflows

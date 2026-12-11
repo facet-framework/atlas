@@ -781,6 +781,118 @@ describe("ProductPage", () => {
     expect(rows[0]).toHaveTextContent("1 record ·");
   });
 
+  it("puts a chosen record's recordings in a card under its selection", async () => {
+    const chosen = FEATURES.find((f) => DOMAINS.some((d) => d.id === f.domain))!;
+    const items = [
+      { scenario: null, label: chosen.slug, media: { src: "own.png", kind: "image" as const } },
+      {
+        scenario: "first",
+        label: "first",
+        media: { src: "first.webm", kind: "video" as const },
+        steps: [],
+      },
+    ];
+    const mediaOf = (id: string) => (id === chosen.id ? items : []);
+    const { rerender } = render(
+      <ProductPage
+        domains={DOMAINS}
+        features={FEATURES}
+        view="treemap"
+        selected={chosen.id}
+        mediaOf={mediaOf}
+      />,
+    );
+    const card = within(screen.getByTestId("selection-media"));
+    expect(card.getAllByRole("img")[0]).toHaveAttribute("src", "own.png");
+    // A still switches the card to that recording, playable in place.
+    await userEvent.click(card.getByRole("button", { name: /first/ }));
+    expect(card.getAllByLabelText("Record video")[0]).toHaveAttribute("controls");
+    // A record without recordings has no media card.
+    const other = FEATURES.find((f) => f.id !== chosen.id && f.domain === chosen.domain)!;
+    rerender(
+      <ProductPage
+        domains={DOMAINS}
+        features={FEATURES}
+        view="treemap"
+        selected={other.id}
+        mediaOf={mediaOf}
+      />,
+    );
+    expect(screen.queryByTestId("selection-media")).toBeNull();
+  });
+
+  it("opens the selection's recording full screen and leads from there to its record", async () => {
+    // jsdom does not implement modal dialogs.
+    const proto = HTMLDialogElement.prototype;
+    const dialogMethods = Object.getOwnPropertyDescriptors(proto);
+    Object.defineProperties(proto, {
+      showModal: {
+        configurable: true,
+        value(this: HTMLDialogElement) {
+          this.setAttribute("open", "");
+        },
+      },
+      close: {
+        configurable: true,
+        value(this: HTMLDialogElement) {
+          this.removeAttribute("open");
+        },
+      },
+    });
+    try {
+      const chosen = FEATURES.find((f) => DOMAINS.some((d) => d.id === f.domain))!;
+      const items = [
+        {
+          scenario: "first",
+          label: "First",
+          media: { src: "first.png", kind: "image" as const },
+          steps: [],
+        },
+      ];
+      const onOpenRecord = jest.fn();
+      const onOpenScenario = jest.fn();
+      const { unmount } = render(
+        <ProductPage
+          domains={DOMAINS}
+          features={FEATURES}
+          view="treemap"
+          selected={chosen.id}
+          mediaOf={(id) => (id === chosen.id ? items : [])}
+          onOpenRecord={onOpenRecord}
+          onOpenScenario={onOpenScenario}
+        />,
+      );
+      const card = within(screen.getByTestId("selection-media"));
+      const open = async () => {
+        await userEvent.click(card.getByRole("button", { name: "Full screen" }));
+        return within(screen.getByRole("dialog", { name: "Media preview" }));
+      };
+      // The scenario's label names it; a click leads to the scenario in its record.
+      let dialog = await open();
+      await userEvent.click(
+        within(dialog.getByRole("heading", { name: /First/ })).getByRole("button"),
+      );
+      expect(onOpenScenario).toHaveBeenCalledWith(chosen.id, "first");
+      // The record's name in the bar leads to the record.
+      const bar = screen
+        .getByRole("dialog", { name: "Media preview" })
+        .querySelector(".t-media-viewer__title") as HTMLElement;
+      await userEvent.click(within(bar).getByRole("button"));
+      expect(onOpenRecord).toHaveBeenCalledWith(chosen.id);
+      await userEvent.click(dialog.getByRole("button", { name: "Close media" }));
+      expect(screen.queryByRole("dialog", { name: "Media preview" })).toBeNull();
+      dialog = await open();
+      expect(dialog.getByRole("img")).toHaveAttribute("src", "first.png");
+      unmount();
+    } finally {
+      for (const key of ["showModal", "close"] as const) {
+        const original = dialogMethods[key];
+        if (original) Object.defineProperty(proto, key, original);
+        else Reflect.deleteProperty(proto, key);
+      }
+    }
+  });
+
   it("opens a district from the strip", async () => {
     const onOpenDomain = jest.fn();
     render(

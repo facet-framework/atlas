@@ -1,7 +1,9 @@
-import { useLayoutEffect, useRef, useState, type KeyboardEvent } from "react";
-import { Button } from "@facet-tools/ui";
+import { useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import { Icon, IconButton } from "@facet-tools/ui";
+import { cx } from "./parts";
 import { useText } from "../text";
-import { STEP_LABEL, type GwtStep } from "./model";
+import type { GwtStep } from "./model";
+import { ScenarioSteps, type RecordExamples } from "./RecordExtras";
 
 export type MediaReference = { src: string; kind: "image" | "video" };
 
@@ -39,26 +41,49 @@ export function RecordMediaContent({
   );
 }
 
-type MediaScenario = { id: string; media: MediaReference; steps: GwtStep[] };
+type MediaScenario = {
+  id: string;
+  /** The scenario's declared label; without one its id names it. */
+  label?: string;
+  media: MediaReference;
+  steps: GwtStep[];
+  examples?: RecordExamples[] | null;
+};
 
+/** The full-screen viewer: the recording large, the scenario it belongs to
+ * beside it in full, every recording of the record along the bottom. */
 // @facet: registry/records/record-reading
 // @facet-role: related
 export function RecordMediaViewer({
   media,
   cover,
+  recordId,
+  recordLabel,
   summary,
   scenarios,
   active,
+  render,
   onSelect,
   onClose,
+  onOpenScenario,
+  onOpenRecord,
 }: {
   media: MediaReference;
   cover?: MediaReference;
+  /** The record's id, named in the bar. */
+  recordId?: string;
+  /** The record's declared label, named in its id's place. */
+  recordLabel?: string;
   summary: string;
   scenarios: MediaScenario[];
   active?: string;
+  render?: (text: string) => ReactNode;
   onSelect: (id: string | null) => void;
   onClose: () => void;
+  /** Opens the record at the scenario: its name becomes a link. */
+  onOpenScenario?: (id: string) => void;
+  /** Opens the record: its name in the bar becomes a link. */
+  onOpenRecord?: () => void;
 }) {
   const { t } = useText();
   const dialog = useRef<HTMLDialogElement>(null);
@@ -73,9 +98,20 @@ export function RecordMediaViewer({
     };
   }, []);
 
-  const index = scenarios.findIndex(({ id }) => id === active);
-  const previous = scenarios[index < 0 ? scenarios.length - 1 : index - 1];
-  const next = scenarios[index + 1];
+  // Every recording in reading order: the record's own first, then the scenarios'.
+  const items: { id: string | null; name: string; media: MediaReference }[] = [
+    ...(cover
+      ? [{ id: null, name: t("ui.screens-records.recordmedia-record-media"), media: cover }]
+      : []),
+    ...scenarios.map(({ id, label, media: m }) => ({ id, name: label ?? id, media: m })),
+  ];
+  const at = Math.max(
+    0,
+    items.findIndex(({ id }) => id === (active ?? null)),
+  );
+  const previous = items[at - 1];
+  const next = items[at + 1];
+  const scenario = scenarios.find(({ id }) => id === active);
   const onKeyDown = (event: KeyboardEvent<HTMLDialogElement>) => {
     if (event.target instanceof HTMLVideoElement) return;
     const target =
@@ -89,7 +125,7 @@ export function RecordMediaViewer({
   return (
     <dialog
       ref={dialog}
-      className="t-record-media__viewer"
+      className="t-media-viewer"
       aria-label={t("ui.screens-records.recordmedia-media-preview")}
       onKeyDown={onKeyDown}
       onCancel={(event) => {
@@ -97,51 +133,138 @@ export function RecordMediaViewer({
         onClose();
       }}
     >
-      <div className="t-record-media__toolbar">
-        <Button pressed={expanded} onClick={() => setExpanded(!expanded)}>
-          {expanded
-            ? t("ui.screens-records.recordmedia-hide-context")
-            : t("ui.screens-records.recordmedia-show-context")}
-        </Button>
-        {cover && active ? (
-          <Button onClick={() => onSelect(null)}>
-            {t("ui.screens-records.recordmedia-record-media")}
-          </Button>
-        ) : null}
+      <header className="t-media-viewer__bar">
+        <span className="t-media-viewer__kind">
+          <Icon name={media.kind === "video" ? "play" : "eye"} size={14} />
+        </span>
+        <span className="t-media-viewer__title">
+          <span className={scenario?.label ? undefined : "t-mono"}>
+            {scenario
+              ? (scenario.label ?? scenario.id)
+              : t("ui.screens-records.recordmedia-record-media")}
+          </span>
+          {recordId ? (
+            onOpenRecord ? (
+              <button
+                type="button"
+                className={cx("t-media-viewer__link t-meta", !recordLabel && "t-mono")}
+                onClick={onOpenRecord}
+              >
+                {recordLabel ?? recordId}
+              </button>
+            ) : (
+              <span className={cx("t-meta", !recordLabel && "t-mono")}>
+                {recordLabel ?? recordId}
+              </span>
+            )
+          ) : null}
+        </span>
         <span className="t-spacer" />
-        {scenarios.length > 0 ? (
+        {items.length > 1 ? (
           <>
-            <Button disabled={!previous} onClick={() => previous && onSelect(previous.id)}>
-              {t("ui.screens-records.recordmedia-previous-scenario")}
-            </Button>
-            <Button disabled={!next} onClick={() => next && onSelect(next.id)}>
-              {t("ui.screens-records.recordmedia-next-scenario")}
-            </Button>
+            <span className="t-meta t-num t-media-viewer__at" aria-live="polite">
+              {at + 1} / {items.length}
+            </span>
+            <IconButton
+              icon="back"
+              size="small"
+              label={t("ui.screens-records.recordmedia-previous-scenario")}
+              disabled={!previous}
+              onClick={() => previous && onSelect(previous.id)}
+            />
+            <IconButton
+              icon="forward"
+              size="small"
+              label={t("ui.screens-records.recordmedia-next-scenario")}
+              disabled={!next}
+              onClick={() => next && onSelect(next.id)}
+            />
           </>
         ) : null}
-        <Button onClick={onClose}>{t("ui.screens-records.recordmedia-close-media")}</Button>
-      </div>
-      <div className="t-record-media__body">
-        {expanded ? (
-          <aside className="t-record-media__context">
-            <h2>{t("ui.screens-records.recordmedia-intent")}</h2>
-            <p>{summary}</p>
-            {active ? (
-              <section aria-live="polite">
-                <h3>{active}</h3>
-                {scenarios[index]?.steps.map(({ kw, text }, i) => (
-                  <p key={i}>
-                    <strong>{t(STEP_LABEL[kw])}</strong> {text}
-                  </p>
-                ))}
-              </section>
-            ) : null}
-          </aside>
-        ) : null}
-        <div className="t-record-media__stage">
+        <IconButton
+          icon="list"
+          size="small"
+          pressed={expanded}
+          label={
+            expanded
+              ? t("ui.screens-records.recordmedia-hide-context")
+              : t("ui.screens-records.recordmedia-show-context")
+          }
+          onClick={() => setExpanded(!expanded)}
+        />
+        <IconButton
+          icon="close"
+          size="small"
+          label={t("ui.screens-records.recordmedia-close-media")}
+          onClick={onClose}
+        />
+      </header>
+      <div className="t-media-viewer__body" data-context={expanded ? "open" : "closed"}>
+        <div className="t-media-viewer__stage">
           <RecordMediaContent key={media.src} media={media} controls />
         </div>
+        {expanded ? (
+          <aside className="t-media-viewer__context" aria-live="polite">
+            {scenario ? (
+              <section key={scenario.id} className="t-media-viewer__scenario">
+                <h3 className="t-label">{t("ui.screens-records.recordmedia-scenario")}</h3>
+                <h2 className={scenario.label ? undefined : "t-mono"}>
+                  {onOpenScenario ? (
+                    <button
+                      type="button"
+                      className="t-media-viewer__link"
+                      title={t("ui.screens-records.recordmedia-open-scenario-its-record")}
+                      onClick={() => onOpenScenario(scenario.id)}
+                    >
+                      {scenario.label ?? scenario.id}
+                    </button>
+                  ) : (
+                    (scenario.label ?? scenario.id)
+                  )}
+                </h2>
+                {scenario.label ? <span className="t-mono t-meta">{scenario.id}</span> : null}
+                <ScenarioSteps
+                  id={scenario.id}
+                  steps={scenario.steps}
+                  examples={scenario.examples}
+                  render={render}
+                />
+              </section>
+            ) : null}
+            <section className="t-media-viewer__intent">
+              <h3 className="t-label">{t("ui.screens-records.recordmedia-intent")}</h3>
+              <p>{summary}</p>
+            </section>
+          </aside>
+        ) : null}
       </div>
+      {items.length > 1 ? (
+        <ul className="t-media-viewer__rail">
+          {items.map((item, i) => (
+            <li key={item.id ?? ""}>
+              <button
+                type="button"
+                className="t-media-viewer__pick"
+                aria-pressed={i === at}
+                aria-label={item.name}
+                onClick={() => onSelect(item.id)}
+              >
+                <span className="t-media-viewer__still" aria-hidden="true">
+                  <RecordMediaContent key={item.media.src} media={item.media} />
+                  {item.media.kind === "video" ? (
+                    <span className="t-media-viewer__play" aria-hidden="true">
+                      <Icon name="play" size={10} />
+                    </span>
+                  ) : null}
+                </span>
+                <span className={cx("t-media-viewer__name", item.name === item.id && "t-mono")}>
+                  {item.name}
+                </span>
+              </button>
+            </li>
+          ))}
+        </ul>
+      ) : null}
     </dialog>
   );
 }

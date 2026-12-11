@@ -627,6 +627,17 @@ export function SettingsPlace({
                 />
               }
             />
+            <contents.SettingRow
+              label={ctx.t("ui.reader-pages.settings-mark-windows-media")}
+              desc={ctx.t("ui.reader-pages.settings-windows-scenarios-image-video-lighter")}
+              control={
+                <Switch
+                  label={ctx.t("ui.reader-pages.settings-mark-windows-media")}
+                  checked={prefs.cityMedia}
+                  onCheckedChange={(on) => prefer({ cityMedia: on })}
+                />
+              }
+            />
           </SettingsGroup>
         </>
       );

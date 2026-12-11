@@ -2,7 +2,7 @@ schema_version: '0.1'
 id: registry/records/record-reading
 lifecycle: active
 intent:
-  summary: Read a record, its scenarios, and the media they declare.
+  summary: Read a record, its scenarios, and the images and videos they declare beside them.
 contract:
   scenarios:
     - id: record-reading
@@ -25,14 +25,35 @@ contract:
         Given a feature record with a default image
         And some scenarios declare an image or a video
         When a reader opens the record
-        Then the header shows the default image
-        When the reader selects a scenario with media
-        Then the header shows the scenario media
-        When the reader opens the media preview
-        Then Atlas shows the intent and selected scenario alongside the media
+        Then the header shows the default image as a preview
+        And each scenario with media carries a mark naming its kind
+        When the reader presses a scenario's mark
+        Then Atlas opens the scenario's media full screen
+        And shows the intent and the scenario's steps beside it
         And the reader can collapse the context
-        And the arrow keys navigate between scenarios with media
+        And the arrow keys navigate between the record's media
         And a selected video has playback controls
+        And the scenario and the record are named by their labels where they declare one, their ids beside them
+        When the reader presses the scenario's name in the viewer
+        Then the viewer closes and the scenario is scrolled into view and marked
+        When the reader closes the viewer
+        Then the header's preview shows the media chosen last
+    - id: media-drawer-and-stage
+      statement: |
+        Given a feature record with media on the record and on several scenarios
+        When a reader opens the record on a desktop screen
+        Then the header names how many media the record has, with every one folded away
+        When the reader unfolds them
+        Then every media of the record appears under the header, the record's own first
+        And the scenarios stand in one column beside a stage that shows the media of the scenario being read
+        When the reader hides the stage
+        Then the scenarios take the whole width
+        And the media toggle beside the scenario filters brings the stage back
+    - id: open-record-at-scenario
+      statement: |
+        Given an address that names a record and one of its scenarios, /record/<id>/-/<scenario>
+        When the reader opens it
+        Then the record's page scrolls the scenario into view and marks it
     - id: read-record-extensions
       statement: |
         Given a record whose knowledge, scenario media and defects live in extension files
@@ -67,6 +88,14 @@ contract:
         And a record or scenario without a label shows its id
 verification:
   unit_tests:
+    - id: "frontend/src/reader/record-page.spec.tsx::chooses a recording from the drawer, the stage and the viewer's controls"
+      proves: [media-drawer-and-stage, view-record-media]
+    - id: frontend/src/reader/record-page.spec.tsx::keeps the stage following the scenario in view after a filter brings cards back
+      proves: [media-drawer-and-stage]
+    - id: frontend/src/reader/record-page.spec.tsx::follows a later scenario address after the viewer sent the reader to another one
+      proves: [open-record-at-scenario]
+    - id: frontend/src/reader/record-page.spec.tsx::opens a record at the scenario its address names and marks it
+      proves: [open-record-at-scenario]
     - id: frontend/src/reader/record-labels.spec.tsx::carries a record's and a scenario's declared label beside their ids
       proves: [show-declared-labels]
     - id: frontend/src/reader/record-labels.spec.tsx::heads a labelled record with its label and keeps the id and its copy action
@@ -84,7 +113,7 @@ verification:
     - id: frontend/src/reader/chat.spec.tsx::opens only a destination in the submitted navigation catalogue
       proves: [show-yaml-source-path]
     - id: frontend/src/reader/record-page.spec.tsx::previews record images and browses scenarios with images and videos
-      proves: [view-record-media]
+      proves: [view-record-media, media-drawer-and-stage]
     - id: frontend/src/reader/record-page.spec.tsx::opens the features and policies that rely on an assumption
       proves: [assumption-users]
     - id: frontend/src/model/record-extensions.spec.ts::merges knowledge, scenario media and defects into the same document

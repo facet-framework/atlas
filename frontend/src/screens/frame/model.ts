@@ -38,6 +38,9 @@ export type FeatureView = {
   /** The ids of the same scenarios, in the same order: a tower's storeys,
    * bottom to top. */
   scenarioIds?: string[];
+  /** Per scenario, in the order of `scenarioIds`: it declares an image or a
+   * video. Absent when no scenario does. */
+  scenarioMedia?: boolean[];
   /** Per scenario, in the order of `scenarioIds`: the owner confirmed it. */
   confirmed?: boolean[];
   /** The owner confirmed every scenario without a deviation. */

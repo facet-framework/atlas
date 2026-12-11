@@ -8,6 +8,7 @@ import { records, type contents } from "@/screens";
 import { categoryOf, openKnowledge, short, type DerivedModel } from "@/derive";
 import { RECORD_SLOTS, lifecycleOf, listedRecords, splitTest, testBand } from "./derive-reader";
 import type { T } from "./text";
+import { recordMedia, scenarioMedia } from "./record-extras";
 import { ratioPercent } from "../share";
 
 type UiT = FacetText["t"];
@@ -716,6 +717,7 @@ export function contentFacts(model: AtlasModel, derived: DerivedModel) {
     cyclic: model.cyclic.length,
     unread: model.corpusErrors.length,
     decisions: model.decisionTargets.length,
+    media: mediaEntries(model).length,
   };
 }
 
@@ -746,6 +748,99 @@ export function decisionTargets(model: AtlasModel): contents.DecisionTarget[] {
     count: d.count,
     recordIds: [...d.recordIds],
   }));
+}
+
+/** Media ----------------------------------------------------------------------------------- */
+
+/** Every recording the features declare, in registry order: each record's own
+ * first, then its scenarios' in contract order. */
+
+// @facet: registry/catalogue/media-browser
+// @facet-role: primary
+export function mediaEntries(model: AtlasModel): contents.MediaEntry[] {
+  return model.features.flatMap((rec) => {
+    const base = {
+      recordId: rec.id,
+      recordLabel: rec.declaredLabel,
+      domain: rec.domain,
+      capability: rec.capability,
+    };
+    const own = recordMedia(rec, rec.doc.media);
+    return [
+      ...(own ? [{ ...base, key: rec.id, scenarioId: null, scenarioLabel: null, media: own }] : []),
+      ...rec.scenarios.flatMap((s) => {
+        const media = recordMedia(rec, scenarioMedia(rec, s.id));
+        return media
+          ? [
+              {
+                ...base,
+                key: `${rec.id}#${s.id}`,
+                scenarioId: s.id,
+                scenarioLabel: s.label ?? null,
+                media,
+              },
+            ]
+          : [];
+      }),
+    ];
+  });
+}
+
+/** The recordings whose record id or label, or scenario id or label, contains
+ * `query`, ignoring case; all of them for an empty query. */
+export function filterMedia(
+  entries: readonly contents.MediaEntry[],
+  query: string,
+): contents.MediaEntry[] {
+  const q = query.trim().toLowerCase();
+  if (!q) return [...entries];
+  return entries.filter((e) =>
+    [e.recordId, e.recordLabel, e.scenarioId, e.scenarioLabel].some(
+      (x) => x != null && x.toLowerCase().includes(q),
+    ),
+  );
+}
+
+/** The recordings as a tree: domain, capability, record, scenario. Only
+ * branches that hold a recording stand in it. */
+export function mediaTree(entries: readonly contents.MediaEntry[]): contents.MediaTreeDomain[] {
+  const domains = new Map<string, contents.MediaTreeDomain>();
+  const caps = new Map<string, contents.MediaTreeCapability>();
+  const recs = new Map<string, contents.MediaTreeRecord>();
+  for (const e of entries) {
+    let d = domains.get(e.domain);
+    if (!d) domains.set(e.domain, (d = { id: e.domain, capabilities: [], count: 0 }));
+    const capId = `${e.domain}/${e.capability}`;
+    let c = caps.get(capId);
+    if (!c) {
+      caps.set(capId, (c = { id: capId, name: e.capability, records: [], count: 0 }));
+      d.capabilities.push(c);
+    }
+    let r = recs.get(e.recordId);
+    if (!r) {
+      recs.set(
+        e.recordId,
+        (r = { id: e.recordId, label: e.recordLabel, own: null, scenarios: [] }),
+      );
+      c.records.push(r);
+    }
+    if (e.scenarioId === null) r.own = e;
+    else r.scenarios.push(e);
+    d.count += 1;
+    c.count += 1;
+  }
+  return [...domains.values()];
+}
+
+/** Every node of the tree that opens: domains, capabilities and records with scenario recordings. */
+export function mediaTreeKeys(tree: readonly contents.MediaTreeDomain[]): string[] {
+  return tree.flatMap((d) => [
+    d.id,
+    ...d.capabilities.flatMap((c) => [
+      c.id,
+      ...c.records.filter((r) => r.scenarios.length).map((r) => r.id),
+    ]),
+  ]);
 }
 
 /** One view of a hub tile: `id` is the page view it opens, `key` the facet-ui key of its name. */
@@ -995,6 +1090,19 @@ export function contentKinds(f: Facts, t: T, tt: UiT): contents.ContentKind[] {
       count: f.decisions,
       unit: tt("ui.reader.derive-contents-documents"),
       views: [view(tt, "list", "ui.reader.derive-contents-list")],
+    },
+    {
+      key: "media",
+      label: tt("ui.reader.derive-contents-media"),
+      group: "Context",
+      icon: "play",
+      desc: tt("ui.reader.derive-contents-images-videos-records-their-scenarios-show"),
+      count: f.media,
+      unit: tt("ui.reader.derive-contents-media-unit"),
+      views: [
+        view(tt, "gallery", "ui.reader.derive-contents-gallery"),
+        view(tt, "tree", "ui.reader.derive-contents-tree"),
+      ],
     },
   ];
 }

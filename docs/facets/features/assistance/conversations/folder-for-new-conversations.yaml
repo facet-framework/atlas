@@ -1,0 +1,40 @@
+schema_version: '0.1'
+id: assistance/conversations/folder-for-new-conversations
+lifecycle: active
+intent:
+  summary: Let the reader choose one session folder that every new Ask Atlas conversation is filed in.
+contract:
+  scenarios:
+    - id: folder-for-new-conversations
+      statement: |
+        Given the reader chose a folder in its menu with New conversations land here
+        When the reader starts a new conversation
+        Then it is filed in that folder, the folder opens, and the choice holds after a reload
+    - id: one-folder-for-new-conversations
+      statement: |
+        Given a folder is chosen for new conversations
+        When the reader chooses another folder, clears the choice or deletes the folder
+        Then at most one folder is chosen, and without one new conversations go to the history
+lineage:
+  owner:
+    team: atlas
+  created_at: '2026-12-10'
+  depends_on:
+    - assistance/conversations/conversation-folders
+verification:
+  unit_tests:
+    - id: frontend/src/reader/chat-folders.spec.tsx::files every new conversation in the chosen
+        folder, opens it, and remembers the choice
+      proves:
+        - folder-for-new-conversations
+    - id: frontend/src/reader/chat-folders.spec.tsx::keeps one chosen folder, and new conversations
+        return to the history when none is
+      proves:
+        - one-folder-for-new-conversations
+    - id: frontend/src/reader/chat-folders.spec.tsx::lets new conversations return to the history
+        once the chosen folder is deleted
+      proves:
+        - one-folder-for-new-conversations
+    - id: frontend/src/ask/folders.spec.ts::keeps the mark for new conversations on one folder only
+      proves:
+        - one-folder-for-new-conversations

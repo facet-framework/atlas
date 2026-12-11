@@ -1,5 +1,14 @@
 import { useMenuTrigger } from "@facet-tools/ui";
-import { useId, type KeyboardEvent, type ReactNode, type Ref, type SyntheticEvent } from "react";
+import {
+  useId,
+  useRef,
+  useState,
+  type DragEvent,
+  type KeyboardEvent,
+  type ReactNode,
+  type Ref,
+  type SyntheticEvent,
+} from "react";
 import {
   Icon,
   type IconName,
@@ -8,7 +17,6 @@ import {
   Chip,
   IconButton,
   Kbd,
-  SearchField,
   EmptyState,
   Menu,
   MenuButton,
@@ -20,6 +28,7 @@ import type { TextKey } from "../text";
 import { useText } from "../text";
 import { Inline, Markdown, noop } from "./shared";
 import { useConversationScroll } from "./chatScroll";
+import { SearchField } from "../fields/SearchField";
 
 /** View model -------------------------------------------------------------------- */
 
@@ -1019,6 +1028,8 @@ export type ChatSessionVM = {
   rounds: number;
   mode: ChatMode;
   pinned?: boolean;
+  /** The folder it is filed in; absent for a session in the history. */
+  folder?: string;
   /** Absent when it was not determined how the session continues. */
   continuation?: Continuation;
   running?: boolean;
@@ -1026,12 +1037,28 @@ export type ChatSessionVM = {
   unread?: boolean;
 };
 
+export type ChatFolderVM = {
+  id: string;
+  name: string;
+  collapsed?: boolean;
+  /** New conversations land in this folder. */
+  active?: boolean;
+};
+
+type Renaming = { id: string; value: string; error?: string };
+
 export type ChatFullProps = Omit<ChatDockProps, "onExpand"> & {
   sessions: ChatSessionVM[];
+  /** The reader's folders, in the order they were made. */
+  folders?: ChatFolderVM[];
   currentId: string;
   query: string;
-  renaming?: { id: string; value: string; error?: string } | null;
+  renaming?: Renaming | null;
+  folderRenaming?: Renaming | null;
   menuFor?: string | null;
+  folderMenuFor?: string | null;
+  /** False once the folder limit is reached. */
+  canAddFolder?: boolean;
   sessionsOpen?: boolean;
   onQuery?: (q: string) => void;
   onPick?: (id: string) => void;
@@ -1042,31 +1069,73 @@ export type ChatFullProps = Omit<ChatDockProps, "onExpand"> & {
   onRenameSave?: () => void;
   onRenameCancel?: () => void;
   onDelete?: (id: string) => void;
+  /** A new folder; with a session id, that session is filed in it at once. */
+  onNewFolder?: (sessionId?: string) => void;
+  onFolderToggle?: (id: string) => void;
+  onFolderMenu?: (id: string | null) => void;
+  /** Makes the folder the one new conversations land in, or stops it. */
+  onFolderActive?: (id: string) => void;
+  onFolderRename?: (id: string) => void;
+  onFolderRenameValue?: (v: string) => void;
+  onFolderRenameSave?: () => void;
+  onFolderRenameCancel?: () => void;
+  onFolderDelete?: (id: string) => void;
+  /** Files a session in a folder, or takes it back into the history with `null`. */
+  onMove?: (sessionId: string, folderId: string | null) => void;
   onSessions?: () => void;
   onShrink?: () => void;
 };
 
+/** The drag payload of a session row. A type of its own, so a dropped file or
+ * text never moves a session. */
+const SESSION_DRAG = "application/x-atlas-session";
+
+/** Whether a row menu opens upwards: a menu opened low in the window would run
+ * past its bottom edge, so it opens above its button there. Measured when it opens. */
+function useOpensUp(): [(el: HTMLElement | null) => void, boolean, () => void] {
+  const anchor = useRef<HTMLElement | null>(null);
+  const [up, setUp] = useState(false);
+  const measure = () => {
+    const box = anchor.current?.getBoundingClientRect();
+    setUp(!!box && box.bottom > window.innerHeight * 0.55);
+  };
+  return [(el) => void (anchor.current = el), up, measure];
+}
+
 /** A conversation's "more" button and its menu, opened by pointer or keyboard. */
 function SessionActions({
   session: s,
+  folders,
   open,
   onToggle,
   onPin,
   onRename,
   onDelete,
+  onMove,
+  onNewFolder,
+  canAddFolder,
 }: {
   session: ChatSessionVM;
+  folders: ChatFolderVM[];
   open: boolean;
   onToggle: () => void;
   onPin: (id: string) => void;
   onRename: (id: string) => void;
   onDelete: (id: string) => void;
+  onMove: (id: string, folder: string | null) => void;
+  onNewFolder: (sessionId?: string) => void;
+  canAddFolder: boolean;
 }) {
   const { t } = useText();
-  const keys = useMenuTrigger(open, onToggle);
+  const [anchor, up, measure] = useOpensUp();
+  const keys = useMenuTrigger(open, () => {
+    if (!open) measure();
+    onToggle();
+  });
   return (
     <>
       <IconButton
+        ref={anchor}
         icon="more"
         label={t("ui.screens-plugins.chat-actions-title", { title: s.title })}
         size="small"
@@ -1080,6 +1149,7 @@ function SessionActions({
         <Menu
           label={t("ui.screens-plugins.chat-session")}
           className="t-d-session__menu"
+          data-up={up || undefined}
           openFocus={keys.focus}
           groups={[
             {
@@ -1098,6 +1168,42 @@ function SessionActions({
                   icon: "edit",
                   onSelect: () => onRename(s.id),
                 },
+              ],
+            },
+            {
+              label: t("ui.screens-plugins.chat-move"),
+              items: [
+                ...folders.map((f) => ({
+                  key: `folder-${f.id}`,
+                  label: f.name,
+                  icon: "folder" as const,
+                  current: s.folder === f.id,
+                  onSelect: () => onMove(s.id, f.id),
+                })),
+                ...(s.folder !== undefined
+                  ? [
+                      {
+                        key: "out",
+                        label: t("ui.screens-plugins.chat-out-folder"),
+                        icon: "history" as const,
+                        onSelect: () => onMove(s.id, null),
+                      },
+                    ]
+                  : []),
+                ...(canAddFolder
+                  ? [
+                      {
+                        key: "new-folder",
+                        label: t("ui.screens-plugins.chat-new-folder"),
+                        icon: "plus" as const,
+                        onSelect: () => onNewFolder(s.id),
+                      },
+                    ]
+                  : []),
+              ],
+            },
+            {
+              items: [
                 {
                   key: "delete",
                   label: t("ui.screens-plugins.chat-delete"),
@@ -1113,12 +1219,194 @@ function SessionActions({
   );
 }
 
+/** A folder's "more" button and its menu. */
+function FolderActions({
+  folder: f,
+  open,
+  onToggle,
+  onRename,
+  onDelete,
+  onActive,
+}: {
+  folder: ChatFolderVM;
+  open: boolean;
+  onToggle: () => void;
+  onRename: (id: string) => void;
+  onDelete: (id: string) => void;
+  onActive: (id: string) => void;
+}) {
+  const { t } = useText();
+  const [anchor, up, measure] = useOpensUp();
+  const keys = useMenuTrigger(open, () => {
+    if (!open) measure();
+    onToggle();
+  });
+  return (
+    <>
+      <IconButton
+        ref={anchor}
+        icon="more"
+        label={t("ui.screens-plugins.chat-actions-folder-name", { name: f.name })}
+        size="small"
+        variant="quiet"
+        aria-haspopup="menu"
+        aria-expanded={open}
+        onClick={keys.onClick}
+        onKeyDown={keys.onKeyDown}
+      />
+      {open ? (
+        <Menu
+          label={t("ui.screens-plugins.chat-folder")}
+          className="t-d-session__menu"
+          data-up={up || undefined}
+          openFocus={keys.focus}
+          groups={[
+            {
+              select: "multiple",
+              items: [
+                {
+                  key: "active",
+                  label: t("ui.screens-plugins.chat-new-conversations-land-here"),
+                  icon: "download",
+                  checked: !!f.active,
+                  onSelect: () => onActive(f.id),
+                },
+              ],
+            },
+            {
+              items: [
+                {
+                  key: "rename",
+                  label: t("ui.screens-plugins.chat-rename"),
+                  icon: "edit",
+                  onSelect: () => onRename(f.id),
+                },
+                {
+                  key: "delete",
+                  label: t("ui.screens-plugins.chat-delete-folder"),
+                  icon: "trash",
+                  onSelect: () => onDelete(f.id),
+                },
+              ],
+            },
+          ]}
+        />
+      ) : null}
+    </>
+  );
+}
+
+/** The inline form that renames a session or a folder. It takes the focus with
+ * its text selected, so typing replaces the name; Esc keeps the old one. */
+function RenameForm({
+  formLabel,
+  inputLabel,
+  renaming,
+  onValue,
+  onSave,
+  onCancel,
+}: {
+  formLabel: string;
+  inputLabel: string;
+  renaming: Renaming;
+  onValue: (v: string) => void;
+  onSave: () => void;
+  onCancel: () => void;
+}) {
+  const { t } = useText();
+  return (
+    <form
+      className="t-d-rename"
+      aria-label={formLabel}
+      onSubmit={(e) => {
+        e.preventDefault();
+        onSave();
+      }}
+    >
+      <input
+        className="t-input"
+        aria-label={inputLabel}
+        aria-invalid={!!renaming.error}
+        value={renaming.value}
+        ref={(el) => {
+          if (el && document.activeElement !== el && !el.dataset.focused) {
+            el.dataset.focused = "";
+            el.focus();
+            el.select();
+          }
+        }}
+        onKeyDown={(e) => {
+          if (e.key === "Escape") {
+            e.preventDefault();
+            e.stopPropagation();
+            onCancel();
+          }
+        }}
+        onChange={(e) => onValue(e.target.value)}
+      />
+      {renaming.error ? <span className="t-field__error">{renaming.error}</span> : null}
+      <div className="t-row" style={{ gap: 6 }}>
+        <Button size="small" type="submit" variant="primary" disabled={!!renaming.error}>
+          {t("ui.screens-plugins.chat-save")}
+        </Button>
+        <Button size="small" variant="quiet" onClick={onCancel}>
+          {t("ui.screens-plugins.chat-cancel")}
+        </Button>
+      </div>
+    </form>
+  );
+}
+
+/** Whether a drag carries a session. */
+const carriesSession = (e: DragEvent) => e.dataTransfer.types.includes(SESSION_DRAG);
+
+/** Drop-target handlers for a place a session can be dropped on. */
+function dropTarget(
+  key: string,
+  over: string | null,
+  setOver: (k: string | null) => void,
+  onDrop: (sessionId: string) => void,
+) {
+  return {
+    "data-drop": over === key || undefined,
+    onDragEnter: (e: DragEvent) => {
+      if (!carriesSession(e)) return;
+      e.preventDefault();
+      setOver(key);
+    },
+    onDragOver: (e: DragEvent) => {
+      if (!carriesSession(e)) return;
+      e.preventDefault();
+      e.dataTransfer.dropEffect = "move";
+      if (over !== key) setOver(key);
+    },
+    onDragLeave: (e: DragEvent) => {
+      const next = e.relatedTarget as Node | null;
+      if (next && e.currentTarget.contains(next)) return;
+      if (over === key) setOver(null);
+    },
+    onDrop: (e: DragEvent) => {
+      if (!carriesSession(e)) return;
+      e.preventDefault();
+      setOver(null);
+      const id = e.dataTransfer.getData(SESSION_DRAG);
+      if (id) onDrop(id);
+    },
+  };
+}
+
+// @facet: assistance/conversations/conversation-folders
+// @facet-role: primary
 function SessionList({
   sessions,
+  folders = [],
   currentId,
   query,
   renaming,
+  folderRenaming,
   menuFor,
+  folderMenuFor,
+  canAddFolder = true,
   onQuery = noop,
   onPick = noop,
   onMenu = noop,
@@ -1128,109 +1416,255 @@ function SessionList({
   onRenameSave = noop,
   onRenameCancel = noop,
   onDelete = noop,
+  onNewFolder = noop,
+  onFolderToggle = noop,
+  onFolderMenu = noop,
+  onFolderActive = noop,
+  onFolderRename = noop,
+  onFolderRenameValue = noop,
+  onFolderRenameSave = noop,
+  onFolderRenameCancel = noop,
+  onFolderDelete = noop,
+  onMove = noop,
   onNew = noop,
 }: ChatFullProps) {
   const { t, plural } = useText();
   const glowBase = useId();
-  const pinned = sessions.filter((s) => s.pinned);
-  const rest = sessions.filter((s) => !s.pinned);
-  const group = (label: string, list: ChatSessionVM[]): ReactNode =>
-    list.length ? (
-      <section key={label} className="t-stack" style={{ gap: 2 }}>
+  const folderBase = useId();
+  // Rows animate in only after the list is on screen: a session that moves or a
+  // folder that is made arrives with motion, the first paint does not.
+  // Only what arrives moves: a session or folder made after the list appeared,
+  // and a session just moved. What was there at the first paint stays still.
+  const [initial] = useState(
+    () => new Set([...sessions.map((s) => s.id), ...folders.map((f) => `folder-${f.id}`)]),
+  );
+  const [arrived, setArrived] = useState<string | null>(null);
+  const arrives = (key: string) => (!initial.has(key) || arrived === key ? "" : undefined);
+  const [dragging, setDragging] = useState<string | null>(null);
+  const [over, setOver] = useState<string | null>(null);
+  // The folder that just received a session; its count answers with a pulse.
+  const [landed, setLanded] = useState<{ id: string; n: number } | null>(null);
+  const searching = query.trim() !== "";
+  const known = new Set(folders.map((f) => f.id));
+  // A session shows in one place: its folder when it is filed, else Pinned or History.
+  // Pinned sessions lead their folder.
+  const unfiled = sessions.filter((s) => s.folder === undefined || !known.has(s.folder));
+  const pinned = unfiled.filter((s) => s.pinned);
+  const filed = (id: string) =>
+    sessions.filter((s) => s.folder === id).sort((a, b) => Number(!!b.pinned) - Number(!!a.pinned));
+  const rest = unfiled.filter((s) => !s.pinned);
+  const move = (sessionId: string, folder: string | null) => {
+    const s = sessions.find((x) => x.id === sessionId);
+    if (!s || (s.folder ?? null) === folder) return;
+    onMove(sessionId, folder);
+    setArrived(sessionId);
+    if (folder !== null) setLanded((l) => ({ id: folder, n: (l?.n ?? 0) + 1 }));
+  };
+
+  const row = (s: ChatSessionVM): ReactNode =>
+    renaming?.id === s.id ? (
+      <RenameForm
+        key={s.id}
+        formLabel={t("ui.screens-plugins.chat-rename-session")}
+        inputLabel={t("ui.screens-plugins.chat-new-title")}
+        renaming={renaming}
+        onValue={onRenameValue}
+        onSave={onRenameSave}
+        onCancel={onRenameCancel}
+      />
+    ) : (
+      <div
+        key={s.id}
+        className="t-d-session"
+        aria-current={s.id === currentId ? "true" : undefined}
+        data-unread={(s.unread && !s.running) || undefined}
+        data-dragging={dragging === s.id || undefined}
+        data-arrive={arrives(s.id)}
+        draggable
+        onDragStart={(e) => {
+          e.dataTransfer.setData(SESSION_DRAG, s.id);
+          e.dataTransfer.effectAllowed = "move";
+          setDragging(s.id);
+        }}
+        onDragEnd={() => {
+          setDragging(null);
+          setOver(null);
+        }}
+      >
+        <button
+          type="button"
+          className="t-d-session__main"
+          aria-describedby={s.unread && !s.running ? `${glowBase}-${s.id}` : undefined}
+          onClick={() => onPick(s.id)}
+        >
+          <span className="t-row" style={{ gap: 6, minWidth: 0 }}>
+            {s.running ? (
+              <span
+                className="t-d-trail__pulse"
+                aria-label={t("ui.screens-plugins.chat-running")}
+              />
+            ) : s.unread ? (
+              <Glow id={`${glowBase}-${s.id}`} />
+            ) : null}
+            <span className="t-wrap">{s.title}</span>
+          </span>
+          <span className="t-meta">
+            {[
+              s.when,
+              plural("ui.screens-plugins.chat-count-rounds", s.rounds),
+              s.continuation ? t(CONT_KEY[s.continuation]) : null,
+            ]
+              .filter(Boolean)
+              .join(" · ")}
+          </span>
+        </button>
+        <SessionActions
+          session={s}
+          folders={folders}
+          open={menuFor === s.id}
+          onToggle={() => onMenu(menuFor === s.id ? null : s.id)}
+          onPin={onPin}
+          onRename={onRename}
+          onDelete={onDelete}
+          onMove={move}
+          onNewFolder={onNewFolder}
+          canAddFolder={canAddFolder}
+        />
+      </div>
+    );
+
+  const group = (label: string, list: ChatSessionVM[], drop?: string): ReactNode =>
+    list.length || (drop && dragging) ? (
+      <section
+        key={label}
+        className="t-d-sessions__group"
+        {...(drop ? dropTarget(drop, over, setOver, (id) => move(id, null)) : {})}
+      >
         <span className="t-menu-label">
           {label} · {list.length}
         </span>
-        {list.map((s) =>
-          renaming?.id === s.id ? (
-            <form
-              key={s.id}
-              className="t-d-rename"
-              aria-label={t("ui.screens-plugins.chat-rename-session")}
-              onSubmit={(e) => {
-                e.preventDefault();
-                onRenameSave();
-              }}
-            >
-              <input
-                className="t-input"
-                aria-label={t("ui.screens-plugins.chat-new-title")}
-                aria-invalid={!!renaming.error}
-                value={renaming.value}
-                onChange={(e) => onRenameValue(e.target.value)}
-              />
-              {renaming.error ? <span className="t-field__error">{renaming.error}</span> : null}
-              <div className="t-row" style={{ gap: 6 }}>
-                <Button size="small" type="submit" variant="primary" disabled={!!renaming.error}>
-                  {t("ui.screens-plugins.chat-save")}
-                </Button>
-                <Button size="small" variant="quiet" onClick={onRenameCancel}>
-                  {t("ui.screens-plugins.chat-cancel")}
-                </Button>
-              </div>
-            </form>
-          ) : (
-            <div
-              key={s.id}
-              className="t-d-session"
-              aria-current={s.id === currentId ? "true" : undefined}
-              data-unread={(s.unread && !s.running) || undefined}
-            >
-              <button
-                type="button"
-                className="t-d-session__main"
-                aria-describedby={s.unread && !s.running ? `${glowBase}-${s.id}` : undefined}
-                onClick={() => onPick(s.id)}
-              >
-                <span className="t-row" style={{ gap: 6, minWidth: 0 }}>
-                  {s.running ? (
-                    <span
-                      className="t-d-trail__pulse"
-                      aria-label={t("ui.screens-plugins.chat-running")}
-                    />
-                  ) : s.unread ? (
-                    <Glow id={`${glowBase}-${s.id}`} />
-                  ) : null}
-                  <span className="t-wrap">{s.title}</span>
-                </span>
-                <span className="t-meta">
-                  {[
-                    s.when,
-                    plural("ui.screens-plugins.chat-count-rounds", s.rounds),
-                    s.continuation ? t(CONT_KEY[s.continuation]) : null,
-                  ]
-                    .filter(Boolean)
-                    .join(" · ")}
-                </span>
-              </button>
-              <SessionActions
-                session={s}
-                open={menuFor === s.id}
-                onToggle={() => onMenu(menuFor === s.id ? null : s.id)}
-                onPin={onPin}
-                onRename={onRename}
-                onDelete={onDelete}
-              />
-            </div>
-          ),
-        )}
+        {list.map(row)}
       </section>
     ) : null;
+
+  const folder = (f: ChatFolderVM): ReactNode => {
+    const list = filed(f.id);
+    const open = searching || !f.collapsed;
+    const bodyId = `${folderBase}-${f.id}`;
+    const drop = dropTarget(`folder-${f.id}`, over, setOver, (id) => move(id, f.id));
+    return (
+      <section
+        key={f.id}
+        className="t-d-folder"
+        data-open={open || undefined}
+        data-arrive={arrives(`folder-${f.id}`)}
+      >
+        {folderRenaming?.id === f.id ? (
+          <RenameForm
+            formLabel={t("ui.screens-plugins.chat-rename-folder")}
+            inputLabel={t("ui.screens-plugins.chat-folder-name")}
+            renaming={folderRenaming}
+            onValue={onFolderRenameValue}
+            onSave={onFolderRenameSave}
+            onCancel={onFolderRenameCancel}
+          />
+        ) : (
+          <div className="t-d-folder__head" data-active={f.active || undefined} {...drop}>
+            <button
+              type="button"
+              className="t-d-folder__toggle"
+              aria-expanded={open}
+              aria-controls={bodyId}
+              aria-label={
+                f.active
+                  ? plural(
+                      "ui.screens-plugins.chat-name-count-conversations-new-conversations-land",
+                      list.length,
+                      {
+                        name: f.name,
+                      },
+                    )
+                  : plural("ui.screens-plugins.chat-name-count-conversations", list.length, {
+                      name: f.name,
+                    })
+              }
+              onClick={() => onFolderToggle(f.id)}
+            >
+              <Icon name="chevronRight" size={14} className="t-d-folder__chev" />
+              <Icon name="folder" size={16} className="t-d-folder__icon" />
+              <span className="t-wrap t-d-folder__name">{f.name}</span>
+              <span
+                key={landed?.id === f.id ? landed.n : 0}
+                className="t-d-folder__count t-num"
+                data-landed={landed?.id === f.id || undefined}
+                onAnimationEnd={() => setLanded(null)}
+              >
+                {list.length}
+              </span>
+            </button>
+            <FolderActions
+              folder={f}
+              open={folderMenuFor === f.id}
+              onToggle={() => onFolderMenu(folderMenuFor === f.id ? null : f.id)}
+              onRename={onFolderRename}
+              onDelete={onFolderDelete}
+              onActive={onFolderActive}
+            />
+          </div>
+        )}
+        <div className="t-d-folder__body" id={bodyId} inert={!open}>
+          <div className="t-d-folder__inner">
+            {list.length ? (
+              list.map(row)
+            ) : (
+              <span className="t-meta t-d-folder__empty">{t("ui.screens-plugins.chat-empty")}</span>
+            )}
+          </div>
+        </div>
+      </section>
+    );
+  };
+
   return (
-    <nav className="t-d-sessions" aria-label={t("ui.screens-plugins.chat-sessions")}>
-      {/* Send is the page's one filled button; starting another conversation is secondary. */}
-      <Button icon="plus" onClick={onNew}>
-        {t("ui.screens-plugins.chat-new-conversation")}
-      </Button>
+    <nav
+      className="t-d-sessions"
+      aria-label={t("ui.screens-plugins.chat-sessions")}
+      data-dragging={dragging ? "" : undefined}
+    >
+      <div className="t-d-sessions__start">
+        {/* Send is the page's one filled button; starting another conversation is secondary. */}
+        <Button icon="plus" onClick={onNew}>
+          {t("ui.screens-plugins.chat-new-conversation")}
+        </Button>
+        <IconButton
+          icon="folder"
+          label={t("ui.screens-plugins.chat-new-folder")}
+          disabled={!canAddFolder}
+          onClick={() => onNewFolder()}
+        />
+      </div>
       <SearchField
+        variant="floating"
         label={t("ui.screens-plugins.chat-search-sessions")}
         value={query}
-        placeholder={t("ui.screens-plugins.chat-sessions-sessionlist")}
+        placeholder={t("ui.screens-plugins.chat-title-folder")}
         onValueChange={onQuery}
       />
       <div className="t-d-sessions__list">
         {group(t("ui.screens-plugins.chat-pinned"), pinned)}
-        {group(t("ui.screens-plugins.chat-history"), rest)}
-        {!sessions.length ? (
+        {folders.length ? (
+          <section
+            className="t-d-sessions__group"
+            aria-label={t("ui.screens-plugins.chat-folders")}
+          >
+            <span className="t-menu-label">
+              {t("ui.screens-plugins.chat-folders")} · {folders.length}
+            </span>
+            {folders.map(folder)}
+          </section>
+        ) : null}
+        {group(t("ui.screens-plugins.chat-history"), rest, "history")}
+        {!sessions.length && !folders.length ? (
           <span className="t-meta">
             {t("ui.screens-plugins.chat-no-session-matches-query", { query })}
           </span>

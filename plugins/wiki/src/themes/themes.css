@@ -1,0 +1,235 @@
+/*
+ * What the wiki themes share: room for the chat dock, the "Ask about this" action
+ * on a marked passage, the Layout menu and the slim edit bar.
+ *
+ * Motion: the dock's room opens in `move` with --t-motion-ease-out (the page
+ * narrows while the dock slides in, both interruptible); the Ask action and the
+ * Layout menu appear in `enter`. A layout switch fades the new layout in `move`.
+ *
+ * @facet: customization/documents/wiki-plugin
+ * @facet-role: related
+ */
+
+.wiki-themes {
+  /* The Atlas chat dock: 440 px wide, 12 px from the edge, plus 12 px of air. */
+  --atlas-wiki-dock: 464px;
+
+  transition: padding-inline-end var(--t-motion-duration-move)
+    var(--t-motion-ease-out);
+}
+
+.wiki-themes[data-chat] {
+  padding-inline-end: var(--atlas-wiki-dock);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .wiki-themes {
+    transition: none;
+  }
+}
+
+/* Ask about a marked passage. */
+.wiki-ask-this {
+  position: fixed;
+  z-index: var(--t-layer-dropdown);
+  translate: -50% -100%;
+  padding-block-end: var(--t-space-sm);
+  animation: wiki-themes-in var(--t-motion-duration-enter)
+    var(--t-motion-ease-out);
+}
+
+.wiki-ask-this > * {
+  box-shadow: var(--t-shadow-overlay);
+}
+
+@keyframes wiki-themes-in {
+  from {
+    opacity: 0;
+  }
+}
+
+/* The Layout menu. */
+.wiki-layout {
+  position: relative;
+  display: inline-flex;
+}
+
+.wiki-layout__menu {
+  inset-block-start: 100%;
+  inset-inline: auto 0;
+  margin-block-start: var(--t-space-xs);
+}
+
+.wiki-layout__item {
+  display: inline-flex;
+  gap: var(--t-space-md);
+  align-items: center;
+}
+
+.wiki-layout__picto {
+  flex: none;
+  fill: none;
+  stroke: var(--t-fg-muted);
+  stroke-width: var(--t-size-hairline);
+  stroke-linecap: round;
+}
+
+.wiki-layout__picto .wiki-layout__accent {
+  stroke: var(--t-intent-signal);
+}
+
+/* The slim edit bar, in the wiki bar's place. */
+.wiki-editbar {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: var(--t-space-md);
+  align-items: center;
+  min-inline-size: 0;
+  animation: wiki-themes-in var(--t-motion-duration-enter)
+    var(--t-motion-ease-out);
+}
+
+.wiki-editbar__state {
+  display: flex;
+  gap: var(--t-space-lg);
+  align-items: baseline;
+  min-inline-size: 0;
+  margin: 0;
+}
+
+.wiki-editbar__title {
+  display: flex;
+  gap: var(--t-space-md);
+  align-items: baseline;
+  min-inline-size: 0;
+  overflow: hidden;
+  font-size: var(--t-text-base-size);
+  font-weight: var(--t-font-weight-medium);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.wiki-editbar__label {
+  font-size: var(--t-text-meta-size);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--t-intent-signal-text);
+}
+
+.wiki-editbar__dirty {
+  display: inline-flex;
+  gap: var(--t-space-xs);
+  align-items: center;
+  font-size: var(--t-text-meta-size);
+  white-space: nowrap;
+  color: var(--t-fg-muted);
+}
+
+.wiki-editbar__end,
+.wiki-editbar__picks {
+  display: flex;
+  gap: var(--t-space-xs);
+  align-items: center;
+}
+
+.wiki-editbar__end {
+  gap: var(--t-space-sm);
+}
+
+.wiki-editbar__rule {
+  align-self: stretch;
+  inline-size: var(--t-size-hairline);
+  margin-inline: var(--t-space-xs);
+  background: var(--t-border-default);
+}
+
+.wiki-editbar[data-narrow] {
+  gap: var(--t-space-sm);
+}
+
+.wiki-editbar[data-narrow] .wiki-editbar__end {
+  gap: var(--t-space-2xs);
+}
+
+.wiki-confirm {
+  display: flex;
+  gap: var(--t-space-sm);
+  justify-content: flex-end;
+}
+
+.wiki-editor-wait {
+  min-block-size: 60vh;
+}
+
+/* The title and lead while editing: the same type and a caret, no frame. */
+.wiki-line {
+  display: inline;
+  outline: none;
+  caret-color: var(--t-intent-signal);
+  cursor: text;
+}
+
+.wiki-line:empty::before {
+  color: var(--t-fg-faint);
+  content: attr(aria-label);
+}
+
+.wiki-themes .wiki-line:focus,
+.wiki-themes .wiki-line:focus-visible {
+  outline: none;
+}
+
+/* What the host measured about the wiki, above every page of it. */
+.wiki-notes {
+  display: grid;
+  gap: var(--t-space-xs);
+  margin: 0 0 var(--t-space-md);
+}
+
+.wiki-notes > p {
+  margin: 0;
+}
+
+/* What became of a save: proposed, written without Git, refused or overtaken. */
+.wiki-saved {
+  display: flex;
+  gap: var(--t-space-md);
+  align-items: flex-start;
+  margin-block-end: var(--t-space-lg);
+  padding: var(--t-space-md) var(--t-space-lg);
+  border-radius: var(--t-radius-panel);
+  background: var(--t-intent-ok-wash);
+}
+
+.wiki-saved[data-tone="bad"] {
+  background: var(--t-intent-bad-wash);
+}
+
+.wiki-saved__text {
+  display: grid;
+  flex: 1;
+  gap: var(--t-space-2xs);
+  min-width: 0;
+}
+
+.wiki-saved__text > p {
+  margin: 0;
+}
+
+.wiki-saved__title {
+  color: var(--t-fg-default);
+  font-size: var(--t-text-base-size);
+  font-weight: var(--t-font-weight-medium);
+}
+
+.wiki-saved__why {
+  color: var(--t-intent-bad-text);
+  font-weight: var(--t-font-weight-regular);
+}
+
+.wiki-saved__meta {
+  color: var(--t-fg-muted);
+  font-family: var(--t-font-mono);
+  font-size: var(--t-text-meta-size);
+  overflow-wrap: anywhere;
+}

@@ -5,14 +5,22 @@ root=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
 command -v pnpm >/dev/null 2>&1 || { echo 'pnpm is required' >&2; exit 1; }
 (cd "$root/frontend" && pnpm install --frozen-lockfile && pnpm build)
 test -e "$root/frontend/dist/index.html" || { echo "reader build produced no index in: $root/frontend/dist" >&2; exit 1; }
+# Besides the entry files, the bundler writes the chunks a dynamic import loads
+# later (the wiki editor and what only it uses), each named with its content hash.
+chunks=""
 for generated in "$root/frontend/dist"/*; do
-    case "$(basename "$generated")" in
+    name=$(basename "$generated")
+    case "$name" in
         index.html|atlas.js|atlas.css|theme-init.js|metafile-*.json) ;;
+        *-[A-Z0-9][A-Z0-9][A-Z0-9][A-Z0-9][A-Z0-9][A-Z0-9][A-Z0-9][A-Z0-9].js|*-[A-Z0-9][A-Z0-9][A-Z0-9][A-Z0-9][A-Z0-9][A-Z0-9][A-Z0-9][A-Z0-9].css)
+            chunks="$chunks $name" ;;
         *) echo "undeclared reader build output: $generated" >&2; exit 1 ;;
     esac
 done
 mkdir -p "$root/backend/server/assets"
-for file in index.html atlas.js atlas.css theme-init.js; do
+# Chunks of an earlier build would be embedded beside the new ones.
+find "$root/backend/server/assets" -maxdepth 1 -type f ! -name .gitkeep -delete
+for file in index.html atlas.js atlas.css theme-init.js $chunks; do
     test -f "$root/frontend/dist/$file" || { echo "missing reader asset: $file" >&2; exit 1; }
     cp "$root/frontend/dist/$file" "$root/backend/server/assets/$file"
 done

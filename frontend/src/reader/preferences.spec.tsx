@@ -488,6 +488,7 @@ describe("preferences store", () => {
           cityHeight: 500,
           cityNames: "never",
           cityLabels: "neon",
+          cityMedia: "on",
           storeyLens: "invalid",
           productWidth: "huge",
           cityMode: "castles",
@@ -502,6 +503,7 @@ describe("preferences store", () => {
       cityHeight: null,
       cityNames: "always",
       cityLabels: "tag",
+      cityMedia: false,
       storeyLens: "tests",
       productWidth: "standard",
       cityMode: "buildings",
@@ -515,6 +517,10 @@ describe("preferences store", () => {
         getItem: () => JSON.stringify({ cityHeight: 800, cityNames: "hover", cityLabels: "pin" }),
       }),
     ).toMatchObject({ cityHeight: 800, cityNames: "hover", cityLabels: "pin" });
+    // Lightening the windows with media is a choice the reader turns on.
+    expect(readPreferences({ getItem: () => JSON.stringify({ cityMedia: true }) }).cityMedia).toBe(
+      true,
+    );
     // A name style Atlas does not offer reads as the default.
     expect(
       readPreferences({ getItem: () => JSON.stringify({ cityLabels: "map" }) }).cityLabels,

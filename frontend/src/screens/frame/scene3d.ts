@@ -81,6 +81,8 @@ export type Floor3D = {
   kind: FloorKind;
   /** One state per scenario, in the record's order: the storey's windows. */
   windows: ScenarioState[];
+  /** Per window, in the same order: its scenario carries an image or a video. */
+  media: boolean[];
   lensColour: number | null;
   /** In Towers mode, the record's own tower on its capability's block: its
    * footprint, the height of its roof, and the side of its square cell of
@@ -104,6 +106,34 @@ export function windowsOf(f: FeatureView): ScenarioState[] {
     return f.mosaic.map((p) => (p ? "proven" : "open"));
   const proven = Math.max(0, Math.min(f.proven, f.scenarios));
   return Array.from({ length: f.scenarios }, (_, i) => (i < proven ? "proven" : "open"));
+}
+
+/** Per window of a record's storey, in the order of `windowsOf`: whether its
+ * scenario carries media. All false when the scenarios are known only by count. */
+export function mediaOf(f: FeatureView): boolean[] {
+  const m = f.scenarioMedia;
+  return m && m.length === f.scenarios ? [...m] : Array.from({ length: f.scenarios }, () => false);
+}
+
+/** How many windows of each state carry media: the shader draws them first in
+ * their state's group. */
+export function mediaCounts(f: Pick<Floor3D, "windows" | "media">): Record<ScenarioState, number> {
+  const out: Record<ScenarioState, number> = { proven: 0, unbacked: 0, open: 0 };
+  f.windows.forEach((s, i) => {
+    if (f.media[i]) out[s] += 1;
+  });
+  return out;
+}
+
+/** A storey's drift and its media in the one float the shader has left for them:
+ * drift in the lowest bit, then the media windows of each state in six bits each
+ * (proven, unbacked, open). A tower's storey sets the proven count to 1 when its
+ * scenario carries media. Exact in a float up to 2^24. */
+export function driftAndMedia(drift: boolean, media: Record<ScenarioState, number>): number {
+  const six = (n: number) => Math.min(63, Math.max(0, n));
+  return (
+    (drift ? 1 : 0) + 2 * (six(media.proven) + 64 * six(media.unbacked) + 4096 * six(media.open))
+  );
 }
 
 /** How many windows of each state a storey (or several) has. */
@@ -285,6 +315,7 @@ export function buildWorld(
           level: building.floors.length,
           kind: kindOf(f),
           windows: windowsOf(f),
+          media: mediaOf(f),
           lensColour: lens === "tests" ? null : storeyColour(f, lens),
         };
         floors.push(floor);
@@ -1555,6 +1586,8 @@ function walk(
         const colour = tintOf(f);
         const t = f.tower;
         const storeys = towerStoreys(f.feature);
+        // A storey is a scenario, bottom to top, in the order of its windows.
+        const withMedia = (k: number) => (f.media[k] ? 1 : 0);
         for (let k = 0; k < storeys; k += 1) {
           const y0 = PLAN_FLOOR + k * TOWER_STOREY;
           const top = k === storeys - 1;
@@ -1564,7 +1597,11 @@ function walk(
             [b.index, fi, b.district, k],
             [surface, 0, -1, 0],
             colour,
-            top && f.feature.drift ? 1 : 0,
+            driftAndMedia(top && !!f.feature.drift, {
+              proven: withMedia(k),
+              unbacked: 0,
+              open: 0,
+            }),
             colour,
             top,
           );
@@ -1589,7 +1626,14 @@ function walk(
           f.lensColour == null ? c.unbacked : 0,
         ],
         tintOf(f),
-        f.feature.drift ? 1 : 0,
+        // In a count lens the windows are not told apart by state: the media
+        // windows are simply the first ones.
+        driftAndMedia(
+          !!f.feature.drift,
+          f.lensColour == null
+            ? mediaCounts(f)
+            : { proven: f.media.filter(Boolean).length, unbacked: 0, open: 0 },
+        ),
         whole,
         f.level === b.floors.length - 1,
       );

@@ -6,8 +6,9 @@ import { confirmedIndex, withConfirmedFeatures } from "./confirmed";
 import { nextAfter, openScenario, scopeProgress, type ScenarioRef } from "./review-progress";
 import { ReviewNotice, ReviewStrip } from "@/chrome/ReviewStrip";
 import { NamesProvider } from "@/screens/names";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 import type { AtlasModel } from "@/model";
+import { mediaKindsOf } from "./record-extras";
 import { AppShell } from "@facet-tools/ui";
 import { MobileTabBar, MoreSheet, NavBar, TopBar, type NavItem } from "@/chrome";
 import { useSurfaceText as useText, type FacetText } from "@/screens/text";
@@ -34,6 +35,7 @@ import { contentFacts, contentKinds as contentKindsOf } from "./derive-contents"
 import { usePluginsOff } from "./shared-settings";
 import { testReportReader, useHostInfo, type HostReaders } from "./host";
 import { ChatSurface, chatPlaceOf, useChat } from "./chat";
+import { quotedDraft, type ChatAsk } from "@/plugin/chat-modes";
 import { exportScreen, postScreen, screenRoot, type Screen } from "./screen";
 import { useReducedMotion } from "./preferences";
 import { atlasDestinations } from "./navigation";
@@ -287,7 +289,10 @@ function AtlasSurface({
     [plainFeatures, confirmed],
   );
   const domains = useMemo(() => domainViews(model), [model]);
-  const rows = useMemo(() => recordRows(features), [features]);
+  const rows = useMemo(
+    () => recordRows(features, (id) => mediaKindsOf(model, id)),
+    [features, model],
+  );
   const { t, language } = useT();
   const { t: tt } = useText();
   // The catalogue's kinds by name, for the palette to find them.
@@ -339,9 +344,17 @@ function AtlasSurface({
     path: "",
     keys: [],
   });
-  const chatContext = chatPlace.context.filter(
-    (c) => removed.path !== app.path || !removed.keys.includes(c.key),
-  );
+  // A plugin that opened the chat about its place (`atlas.chat.ask`) names the
+  // chip itself, e.g. with the title of the wiki page; on the next page the
+  // chip takes the host's label again.
+  const [askedLabel, setAskedLabel] = useState<{ path: string; label: string } | null>(null);
+  const chatContext = chatPlace.context
+    .filter((c) => removed.path !== app.path || !removed.keys.includes(c.key))
+    .map((c) =>
+      askedLabel?.path === app.path && c.key.startsWith("page:plugin/")
+        ? { ...c, label: askedLabel.label }
+        : c,
+    );
   // The page as the reader sees it when they send, read from the live shell.
   // It goes with the context chip: where no chip is shown (the full chat) or
   // the reader removed it, the page is not sent either.
@@ -425,6 +438,24 @@ function AtlasSurface({
     modes: pluginHost.chatModes.list(),
     navigation,
   });
+  // `atlas.chat.ask`: only the plugin whose page is open may attach its chip
+  // and quote; the chat opens to the dock and keeps its conversation.
+  const answerPluginAsk = useEffectEvent((plugin: string, ask: ChatAsk): boolean => {
+    const route = app.route;
+    if (localChatGuide || route.area !== "plugin" || route.plugin !== plugin) return false;
+    const key = `page:plugin/${plugin}`;
+    setAskedLabel({ path: app.path, label: ask.label });
+    setRemoved((r) =>
+      r.path === app.path ? { path: r.path, keys: r.keys.filter((k) => k !== key) } : r,
+    );
+    if (ask.quote) chat.setDraft(quotedDraft(ask.quote, chat.draft));
+    if (chat.size === "pill") chat.setSize("dock");
+    return true;
+  });
+  useEffect(
+    () => pluginHost.chatAsk.listen((plugin, ask) => answerPluginAsk(plugin, ask)),
+    [pluginHost],
+  );
   const [menu, setMenu] = useState<null | "history" | "more" | "palette">(null);
   // The open breadcrumb list of each place, by path. A visit forgets the
   // target's list, so it opens closed; `‹ ›`, the history list and the

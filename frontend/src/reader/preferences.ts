@@ -45,6 +45,8 @@ export type Preferences = {
   cityNames: "always" | "hover";
   /** How the city draws its names. */
   cityLabels: CityLabels;
+  /** On: the city lightens the windows whose scenario carries media. */
+  cityMedia: boolean;
   storeyLens: StoreyLens;
   /** How wide the product page may grow on a wide screen. */
   productWidth: ProductWidth;
@@ -60,6 +62,7 @@ export const DEFAULT_PREFERENCES: Preferences = {
   cityHeight: null,
   cityNames: "always",
   cityLabels: "tag",
+  cityMedia: false,
   storeyLens: "tests",
   productWidth: "standard",
   cityMode: "buildings",
@@ -108,6 +111,7 @@ export function readPreferences(s: Pick<Storage, "getItem"> | undefined = storag
     cityNames:
       raw.cityNames === "hover" || raw.cityNames === "always" ? raw.cityNames : d.cityNames,
     cityLabels: CITY_LABELS.find((l) => l === raw.cityLabels) ?? d.cityLabels,
+    cityMedia: typeof raw.cityMedia === "boolean" ? raw.cityMedia : d.cityMedia,
     storeyLens: STOREY_LENSES.find((lens) => lens === raw.storeyLens) ?? d.storeyLens,
     productWidth: PRODUCT_WIDTHS.find((w) => w === raw.productWidth) ?? d.productWidth,
     cityMode: cityModeOf(raw.cityMode),

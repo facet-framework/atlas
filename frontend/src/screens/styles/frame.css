@@ -913,10 +913,18 @@
   box-shadow: none;
   padding: 0;
 }
-.t-a-product__aside {
+/* The selection and, when the record has recordings, its media card under it:
+ * one column that sticks beside the city. */
+.t-a-product__side {
+  display: flex;
+  flex-direction: column;
+  gap: var(--t-space-lg);
   align-self: start;
   position: sticky;
   top: calc(var(--t-layout-chrome-height) + 16px);
+  min-width: 0;
+}
+.t-a-product__aside {
   padding: var(--t-space-lg);
 }
 

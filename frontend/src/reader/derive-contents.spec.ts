@@ -202,7 +202,8 @@ describe("glossary and hub", () => {
   it("puts a measured number or null on every tile", () => {
     const facts = C.contentFacts(model, derived);
     const kinds = C.contentKinds(facts, atlasT("en"), uiT("en"));
-    expect(kinds).toHaveLength(18);
+    expect(kinds).toHaveLength(19);
+    expect(kinds.find((k) => k.key === "media")!.count).toBe(0);
     expect(kinds.find((k) => k.key === "data-shapes")!.count).toBe(model.entities.length);
     expect(kinds.find((k) => k.key === "glossary")!.count).toBeNull();
     expect(kinds.find((k) => k.key === "calibration")!.count).toBeNull();

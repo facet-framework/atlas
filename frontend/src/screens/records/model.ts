@@ -30,6 +30,10 @@ export type RecordRow = {
   changedAt: string | null;
   /** The owner confirmed every scenario of the record. */
   confirmed?: boolean;
+  /** Recordings on the record and its scenarios; absent where the host sends none. */
+  media?: number;
+  /** The same recordings by kind. */
+  mediaKinds?: { images: number; videos: number };
 };
 
 /** The text function of `useText()`, which the label helpers below read through. */

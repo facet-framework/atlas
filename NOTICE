@@ -7,6 +7,9 @@ FACET Core and facet-ui are licensed under Apache-2.0.
 THIRD_PARTY.json lists dependency versions and licenses. Verbatim notices and
 license texts are supplied in THIRD_PARTY_LICENSES/.
 Preserve that corpus with redistributed source and browser/application bundles.
+BlockNote (@blocknote/core, @blocknote/react) is licensed under MPL-2.0 and is
+bundled unmodified; its source form is the npm package that THIRD_PARTY.json
+names under source_url.
 This NOTICE does not modify any license.
 
 FACET name and logo

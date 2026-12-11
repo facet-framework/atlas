@@ -1,0 +1,128 @@
+schema_version: '0.1'
+id: assistance/conversations/session-file-deletion
+lifecycle: active
+intent:
+  summary: With atlas.companion.delete_sessions on, deleting an Ask Atlas conversation also deletes the Claude Code session files the companion wrote for it. The host deletes only a transcript that shows the Atlas companion profile working in this repository, inside this repository's Claude Code project directory. The setting is off by default.
+contract:
+  scenarios:
+    - id: delete-session-files
+      statement: |
+        Given atlas.companion.delete_sessions is true and a conversation continues a companion session
+        When the reader deletes the conversation
+        Then the host deletes that session's transcript and its session directory and no other file
+    - id: off-by-default
+      statement: |
+        Given atlas.companion.delete_sessions is absent or false
+        When the reader deletes a conversation
+        Then the reader sends no deletion and the host refuses one with the session files kept
+    - id: refuse-foreign-origin
+      statement: |
+        Given the setting is on
+        When a deletion arrives with a foreign Origin or none
+        Then the host refuses it with 403 and keeps the files
+    - id: accept-only-session-uuids
+      statement: |
+        Given the setting is on
+        When a deletion names an id that is not a session UUID, such as a path, a traversal or a pattern
+        Then the host refuses it and deletes nothing
+    - id: never-follow-links
+      statement: |
+        Given a transcript, session directory or project directory is a symbolic link
+        When the reader deletes the session
+        Then the host refuses and neither the link nor its target is deleted, and a link inside a deleted session directory is removed without touching its target
+    - id: only-companion-sessions-of-this-repository
+      statement: |
+        Given a transcript under this repository's project directory lacks the Atlas companion profile or names another working directory
+        When the reader deletes that session
+        Then the host refuses and keeps the transcript
+    - id: wait-for-running-turn
+      statement: |
+        Given a turn of the session is running
+        When the reader deletes the session
+        Then the host waits for the turn to end and refuses with 409 if it does not
+    - id: long-repository-path
+      statement: |
+        Given the repository path is longer than Claude Code keeps in a project directory name
+        When the reader deletes a session
+        Then the host deletes it from the directory whose transcript names this repository and leaves other directories with the same prefix alone
+    - id: notice-when-files-kept
+      statement: |
+        Given the setting is on and the host refuses or cannot be reached
+        When the reader deletes the conversation
+        Then the conversation leaves the list and the chat says that its session files were kept
+    - id: invalid-setting-stops-start
+      statement: |
+        Given atlas.companion.delete_sessions is not true or false
+        When facet ui starts
+        Then it stops with an error that names the setting
+    - id: report-partial-deletion
+      statement: |
+        Given the transcript is deleted but the session directory cannot be deleted completely
+        When the host answers the deletion
+        Then it answers partial with a non-2xx status, so the chat says that session files were kept
+    - id: shared-workspace-sessions-only
+      statement: |
+        Given the companion keeps the list of sessions a shared workspace started
+        When the reader deletes a session that is not on that list
+        Then the host refuses it and deletes only sessions on the list
+knowledge:
+  common_pitfalls:
+    question: Why is a session file still on the host after I deleted the conversation?
+    answer: A conversation deleted during its first answer has no session id yet, so Atlas cannot name its transcript and leaves it in Claude Code's project directory. Wait for the first answer to finish, or delete that transcript by hand.
+lineage:
+  owner:
+    team: atlas
+  created_at: '2026-12-10'
+verification:
+  unit_tests:
+    - id: backend/server/companion_sessions_test.go::TestSessionDeletionReportsADirectoryItCouldNotDeleteCompletely
+      proves:
+        - report-partial-deletion
+    - id: backend/server/companion_sessions_test.go::TestASharedWorkspaceDeletesOnlySessionsItStarted
+      proves:
+        - shared-workspace-sessions-only
+    - id: backend/server/companion_sessions_test.go::TestATurnMarksEachSessionAsRunningOnce
+      proves:
+        - wait-for-running-turn
+    - id: backend/cmd/facet/ui_sessions_test.go::TestAtlasDeleteSessionsReportsBrokenYAMLAsSuch
+      proves:
+        - invalid-setting-stops-start
+    - id: backend/server/companion_sessions_test.go::TestDeletingASessionRemovesItsTranscriptAndDirectoryAndNothingElse
+      proves:
+        - delete-session-files
+    - id: frontend/src/reader/chat-session-files.spec.tsx::asks the host to delete the session files of a deleted conversation when the host offers it
+      proves:
+        - delete-session-files
+    - id: backend/server/companion_sessions_test.go::TestSessionDeletionIsRefusedWhileTheSettingIsOff
+      proves:
+        - off-by-default
+    - id: backend/cmd/facet/ui_sessions_test.go::TestAtlasDeleteSessionsIsOffUnlessTheConfigurationSaysTrue
+      proves:
+        - off-by-default
+    - id: frontend/src/reader/chat-session-files.spec.tsx::leaves the session files alone when the host does not offer it
+      proves:
+        - off-by-default
+    - id: backend/server/companion_sessions_test.go::TestSessionDeletionRefusesAForeignOrigin
+      proves:
+        - refuse-foreign-origin
+    - id: backend/server/companion_sessions_test.go::TestSessionDeletionAcceptsOnlyAUUID
+      proves:
+        - accept-only-session-uuids
+    - id: backend/server/companion_sessions_test.go::TestSessionDeletionDoesNotFollowSymbolicLinks
+      proves:
+        - never-follow-links
+    - id: backend/server/companion_sessions_test.go::TestSessionDeletionRefusesSessionsTheCompanionDidNotRunHere
+      proves:
+        - only-companion-sessions-of-this-repository
+    - id: backend/server/companion_sessions_test.go::TestSessionDeletionWaitsForARunningTurnAndRefusesIfItDoesNotEnd
+      proves:
+        - wait-for-running-turn
+    - id: backend/server/companion_sessions_test.go::TestSessionDeletionFindsTheDirectoryOfALongRepositoryPath
+      proves:
+        - long-repository-path
+    - id: frontend/src/reader/chat-session-files.spec.tsx::removes the conversation and says the files were kept when the host refuses
+      proves:
+        - notice-when-files-kept
+    - id: backend/cmd/facet/ui_sessions_test.go::TestAtlasDeleteSessionsRefusesAValueThatIsNotABoolean
+      proves:
+        - invalid-setting-stops-start

@@ -2428,6 +2428,10 @@
   inset-inline-end: 0;
   min-width: 180px;
 }
+.t-d-session__menu.t-popover[data-up] {
+  top: auto;
+  bottom: calc(100% - 4px);
+}
 .t-d-rename {
   display: flex;
   flex-direction: column;
@@ -2436,6 +2440,182 @@
   border-radius: var(--t-radius-control);
   background: var(--t-bg-surface);
   box-shadow: inset 0 0 0 1px var(--t-intent-signal);
+}
+
+/** Session folders ---------------------------------------------------------------- */
+
+/* New conversation takes the width; the folder button keeps its own. */
+.t-d-sessions__start {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: var(--t-space-sm);
+}
+.t-d-sessions__group {
+  display: flex;
+  flex-direction: column;
+  gap: var(--t-space-2xs);
+  border-radius: var(--t-radius-control);
+  transition: background var(--t-motion-duration-hit) var(--t-motion-ease-out);
+}
+/* The history takes a session back out of its folder. */
+.t-d-sessions__group[data-drop] {
+  background: var(--t-bg-selected);
+}
+
+/* A session row lifts while it is carried. */
+.t-d-session[draggable="true"] {
+  cursor: grab;
+}
+.t-d-session[data-dragging] {
+  background: var(--t-bg-raised);
+  box-shadow: var(--t-shadow-raised);
+  cursor: grabbing;
+}
+/* A session or folder that arrives (new or moved) settles into place. */
+.t-d-session[data-arrive],
+.t-d-folder[data-arrive] {
+  animation: t-d-arrive var(--t-motion-duration-enter) var(--t-motion-ease-spring) both;
+}
+@keyframes t-d-arrive {
+  from {
+    opacity: 0;
+    transform: translateY(calc(-1 * var(--t-space-xs))) scale(0.98);
+  }
+}
+
+.t-d-folder {
+  display: flex;
+  flex-direction: column;
+}
+.t-d-folder__head {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: var(--t-space-2xs);
+  border-radius: var(--t-radius-control);
+  transition:
+    background var(--t-motion-duration-hit) var(--t-motion-ease-out),
+    box-shadow var(--t-motion-duration-hit) var(--t-motion-ease-out);
+}
+.t-d-folder__head:hover {
+  background: var(--t-bg-hover);
+}
+/* The folder new conversations land in, and a folder a session is carried over:
+ * the row tint with the signal bar. */
+.t-d-folder__head[data-active],
+.t-d-folder__head[data-drop] {
+  background: var(--t-bg-selected);
+  box-shadow: inset var(--t-size-rule) 0 0 var(--t-intent-signal);
+}
+.t-d-folder__toggle {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  gap: var(--t-space-sm);
+  min-width: 0;
+  padding: var(--t-space-sm);
+  border: 0;
+  border-radius: var(--t-radius-control);
+  background: none;
+  color: var(--t-fg-default);
+  font: inherit;
+  font-size: var(--t-text-base-size);
+  text-align: start;
+  cursor: pointer;
+}
+.t-d-folder__chev {
+  flex: none;
+  color: var(--t-fg-muted);
+  transition: transform var(--t-motion-duration-enter) var(--t-motion-ease-spring);
+}
+.t-d-folder[data-open] .t-d-folder__chev {
+  transform: rotate(90deg);
+}
+.t-d-folder__icon {
+  flex: none;
+  color: var(--t-fg-secondary);
+  transition:
+    color var(--t-motion-duration-hit) var(--t-motion-ease-out),
+    transform var(--t-motion-duration-enter) var(--t-motion-ease-spring);
+}
+.t-d-folder__head[data-active] .t-d-folder__icon {
+  color: var(--t-intent-signal);
+}
+.t-d-folder__head[data-drop] .t-d-folder__icon {
+  color: var(--t-intent-signal);
+  transform: scale(1.15);
+}
+.t-d-folder__name {
+  flex: 1;
+  min-width: 0;
+}
+.t-d-folder__count {
+  flex: none;
+  min-width: var(--t-space-xl);
+  padding: 0 var(--t-space-xs);
+  border-radius: var(--t-radius-pill);
+  background: var(--t-bg-sunken);
+  color: var(--t-fg-muted);
+  font-size: var(--t-text-meta-size);
+  line-height: var(--t-text-meta-line);
+  text-align: center;
+}
+/* The count answers when a session lands in the folder. */
+.t-d-folder__count[data-landed] {
+  animation: t-d-land var(--t-motion-duration-move) var(--t-motion-ease-spring);
+}
+@keyframes t-d-land {
+  40% {
+    background: var(--t-intent-signal-wash);
+    color: var(--t-intent-signal-text);
+    transform: scale(1.25);
+  }
+}
+/* The body folds on its row track: the height follows the content, and a
+ * folding that is reversed midway turns back from where it stands. */
+.t-d-folder__body {
+  display: grid;
+  grid-template-rows: 0fr;
+  transition: grid-template-rows var(--t-motion-duration-move) var(--t-motion-ease-out);
+}
+.t-d-folder[data-open] > .t-d-folder__body {
+  grid-template-rows: 1fr;
+}
+.t-d-folder__inner {
+  display: flex;
+  flex-direction: column;
+  gap: var(--t-space-2xs);
+  min-height: 0;
+  overflow: hidden;
+  padding-inline-start: var(--t-space-lg);
+  opacity: 0;
+  transform: translateY(calc(-1 * var(--t-space-xs)));
+  transition:
+    opacity var(--t-motion-duration-hit) var(--t-motion-ease-out),
+    transform var(--t-motion-duration-enter) var(--t-motion-ease-spring);
+}
+.t-d-folder[data-open] .t-d-folder__inner {
+  opacity: 1;
+  transform: none;
+  transition-delay: var(--t-motion-duration-hit), 0s;
+}
+.t-d-folder__empty {
+  padding: var(--t-space-xs) var(--t-space-sm) var(--t-space-sm);
+}
+@media (prefers-reduced-motion: reduce) {
+  .t-d-session[data-arrive],
+  .t-d-folder[data-arrive],
+  .t-d-folder__count[data-landed] {
+    animation: none;
+  }
+  .t-d-sessions__group,
+  .t-d-folder__head,
+  .t-d-folder__chev,
+  .t-d-folder__icon,
+  .t-d-folder__body,
+  .t-d-folder__inner {
+    transition: none;
+  }
 }
 
 /** Palette ------------------------------------------------------------------------ */

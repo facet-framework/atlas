@@ -68,3 +68,6 @@ export {
 export type { SourceFile, SourceFileAnchor } from "./SourceEditor";
 export { languageOf, tokenize } from "./syntax";
 export type { Token, TokenKind, SourceLanguage } from "./syntax";
+export { RecordMediaViewer, RecordMediaContent } from "./RecordMedia";
+export type { MediaReference } from "./RecordMedia";
+export { MediaThumb, MediaKindGlyph } from "./RecordMediaLayouts";

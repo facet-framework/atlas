@@ -42,6 +42,25 @@ export function declaredNames(model: AtlasModel): Names {
   };
 }
 
+/** Per scenario id, in the order given: whether the scenario declares media;
+ * nothing when none of them does. */
+function scenarioMediaOf(rec: FacetRecord, ids: string[]): { scenarioMedia?: boolean[] } {
+  // Only a feature's media are served; an assumption's would mark windows that open nothing.
+  if (rec.kind !== "feature") return {};
+  const contract = rec.doc.contract;
+  const declared = new Set<string>();
+  if (contract && typeof contract === "object" && !Array.isArray(contract)) {
+    const list = (contract as Record<string, unknown>).scenarios;
+    if (Array.isArray(list))
+      for (const s of list as unknown[])
+        if (s && typeof s === "object") {
+          const { id, media } = s as Record<string, unknown>;
+          if (typeof id === "string" && typeof media === "string" && media) declared.add(id);
+        }
+  }
+  return declared.size ? { scenarioMedia: ids.map((id) => declared.has(id)) } : {};
+}
+
 /** The records the surface lists: features first, then assumptions. */
 export function listedRecords(model: AtlasModel): FacetRecord[] {
   return [...model.features, ...model.assumptions];
@@ -96,6 +115,11 @@ export function featureView(
     scenarioIds: f
       ? f.scen.filter((s) => s.state !== "dev").map((s) => s.id)
       : rec.scenarios.map((s) => s.id),
+    // Which of the same scenarios carry a recording, only when one of them does.
+    ...scenarioMediaOf(
+      rec,
+      f ? f.scen.filter((s) => s.state !== "dev").map((s) => s.id) : rec.scenarios.map((s) => s.id),
+    ),
     // The declared names of the record's scenarios, only when one of them has one.
     ...(rec.scenarios.some((s) => s.label)
       ? {
@@ -696,8 +720,13 @@ export function nearestRecords(model: AtlasModel, wanted: string, n = 5) {
 
 export type RecordRow = records.RecordRow;
 
-export function recordRows(features: FeatureView[]): RecordRow[] {
+export function recordRows(
+  features: FeatureView[],
+  /** A record's recordings by kind, null when it has none. */
+  mediaOf?: (id: string) => { images: number; videos: number } | null,
+): RecordRow[] {
   return features.map((f) => ({
+    ...mediaFields(mediaOf?.(f.id) ?? null),
     id: f.id,
     slug: f.slug,
     ...(f.label ? { label: f.label } : {}),
@@ -716,6 +745,10 @@ export function recordRows(features: FeatureView[]): RecordRow[] {
     changedAt: null,
     confirmed: f.ownerConfirmed,
   }));
+}
+
+function mediaFields(kinds: { images: number; videos: number } | null) {
+  return kinds ? { media: kinds.images + kinds.videos, mediaKinds: kinds } : {};
 }
 
 export type RecordFilters = {

@@ -1,0 +1,39 @@
+schema_version: '0.1'
+id: workspace/controls/floating-search-field
+lifecycle: active
+intent:
+  summary: A search field whose label stands in the field at rest and floats up as a caption while the reader types.
+contract:
+  scenarios:
+    - id: label-names-input
+      statement: |
+        Given a floating search field
+        When it is drawn
+        Then its visible label is the input's accessible name and stands where the text goes
+    - id: label-floats-with-value
+      statement: |
+        Given a floating search field
+        When it holds a value, set by the reader or given to it
+        Then the field is marked filled and the label stays up, and it comes back down once the value is cleared
+    - id: other-variants-from-facet-ui
+      statement: |
+        Given a search field without the floating variant
+        When it is drawn
+        Then it is the design system's search field unchanged
+lineage:
+  owner:
+    team: atlas
+  created_at: '2026-12-10'
+verification:
+  unit_tests:
+    - id: frontend/src/screens/fields/SearchField.spec.tsx::names the input with its visible label,
+        which stands in the field at rest
+      proves:
+        - label-names-input
+    - id: frontend/src/screens/fields/SearchField.spec.tsx::marks the field filled while it holds a
+        value, controlled or not
+      proves:
+        - label-floats-with-value
+    - id: frontend/src/screens/fields/SearchField.spec.tsx::hands the other variants to facet-ui
+      proves:
+        - other-variants-from-facet-ui

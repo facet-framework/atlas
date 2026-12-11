@@ -5,13 +5,14 @@ import { germanLabel } from "@/i18n/testing-labels.spec-support";
  * denominator, and a knowledge count only stands where the record declares a
  * knowledge block. */
 
-import { act, render, screen, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { loadCorpus, type AtlasModel } from "@/model";
 import { FACETRC, INDEX, RECORDS, SCAN } from "@/model/fixtures";
 import { frame } from "@/screens";
 import i18n from "@/i18n";
 import Atlas from "./Atlas";
+import { mediaKindsOf } from "./record-extras";
 import { ROLE_STORAGE_KEY } from "./reader-role";
 
 const ID = "tasks/create/quick-add";
@@ -449,29 +450,59 @@ it("previews record images and browses scenarios with images and videos", async 
     );
     const preview = screen.getByRole("button", { name: "Open media preview" });
     expect(within(preview).getByRole("img").getAttribute("src")).toContain("overview.png");
-    expect(screen.queryByRole("button", { name: /media for empty-title-rejected/i })).toBeNull();
+    expect(screen.queryByRole("button", { name: /media of empty-title-rejected/i })).toBeNull();
 
-    await user.click(screen.getByRole("button", { name: /media for task-added/i }));
-    expect(within(preview).getByRole("img").getAttribute("src")).toContain("task-added.png");
-    await user.click(preview);
+    // A scenario's media mark opens its recording full screen.
+    const mark = screen.getByRole("button", { name: "Open media of task-added" });
+    await user.click(mark);
     const dialog = within(screen.getByRole("dialog", { name: "Media preview" }));
     expect(dialog.getByRole("heading", { name: "Intent" })).toBeVisible();
     expect(dialog.getByRole("heading", { name: "task-added" })).toBeVisible();
+    expect(dialog.getByRole("img").getAttribute("src")).toContain("task-added.png");
     await user.click(dialog.getByRole("button", { name: "Hide context" }));
     expect(dialog.queryByRole("heading", { name: "Intent" })).toBeNull();
     await user.keyboard("{ArrowRight}");
-    const video = dialog.getByLabelText("Record video");
-    expect(video).toHaveAttribute("controls");
-    expect(video.getAttribute("src")).toContain("offline%2Fhandoff.mp4");
+    // The rail along the bottom shows every recording as a still; the stage plays it.
+    const video = dialog
+      .getAllByLabelText("Record video")
+      .find((element) => element.hasAttribute("controls"));
+    expect(video).toBeDefined();
+    expect(video?.getAttribute("src")).toContain("offline%2Fhandoff.mp4");
     expect(dialog.getByRole("button", { name: "Next scenario" })).toBeDisabled();
     await user.keyboard("{ArrowLeft}");
     expect(dialog.getByRole("img").getAttribute("src")).toContain("task-added.png");
     await user.keyboard("{ArrowRight}");
     await user.click(dialog.getByRole("button", { name: "Close media" }));
-    expect(preview).toHaveFocus();
+    expect(mark).toHaveFocus();
+    // The head's preview shows the recording chosen last, still and without controls.
     const previewVideo = within(preview).getByLabelText("Record video");
     expect(previewVideo).not.toHaveAttribute("controls");
     expect(previewVideo.getAttribute("src")).toContain("offline%2Fhandoff.mp4");
+
+    // In the viewer the scenario's name leads to the scenario on this page.
+    await user.click(mark);
+    const again = within(screen.getByRole("dialog", { name: "Media preview" }));
+    await user.click(
+      within(again.getByRole("heading", { name: "task-added" })).getByRole("button"),
+    );
+    expect(screen.queryByRole("dialog", { name: "Media preview" })).toBeNull();
+    expect(screen.getByTestId("scenario-task-added")).toHaveClass("t-b-scn--addressed");
+
+    // The drawer under the head folds every recording away until its button opens it.
+    const toggle = screen.getByRole("button", { name: /3 media/ });
+    expect(toggle).toHaveAttribute("aria-expanded", "false");
+    await user.click(toggle);
+    expect(toggle).toHaveAttribute("aria-expanded", "true");
+    expect(document.getElementById(toggle.getAttribute("aria-controls") ?? "")).not.toHaveAttribute(
+      "inert",
+    );
+
+    // The stage beside the scenarios folds away and comes back.
+    expect(document.querySelector(".t-media-stage")).not.toBeNull();
+    await user.click(screen.getByRole("button", { name: "Hide media" }));
+    expect(document.querySelector(".t-media-stage")).toBeNull();
+    await user.click(screen.getByRole("button", { name: "Media" }));
+    expect(document.querySelector(".t-media-stage")).not.toBeNull();
   } finally {
     mounted?.unmount();
     mounted = null;
@@ -482,3 +513,216 @@ it("previews record images and browses scenarios with images and videos", async 
     }
   }
 });
+
+it("counts a feature's recordings by kind and shows them in the records list", async () => {
+  const model = modelWith((yaml) =>
+    yaml
+      .replace("contract:", "media: overview.png\ncontract:")
+      .replace(
+        "- id: offline-queue-handoff",
+        "- id: offline-queue-handoff\n      media: offline/handoff.mp4",
+      ),
+  );
+  expect(mediaKindsOf(model, ID)).toEqual({ images: 1, videos: 1 });
+  expect(mediaKindsOf(model, "no/such/record")).toBeNull();
+  mount("/records", model);
+  // The list pages; the query brings the record onto the first page.
+  fireEvent.change(screen.getByPlaceholderText("Id, name, file or team …"), {
+    target: { value: "quick-add" },
+  });
+  // The collection opens on its lens; the list carries a row per record.
+  fireEvent.click(screen.getByRole("radio", { name: /^List/ }));
+  const badges = await screen.findAllByLabelText("1 video, 1 image");
+  expect(badges.length).toBeGreaterThan(0);
+});
+
+it("opens a record at the scenario its address names and marks it", () => {
+  const scroll = jest.fn();
+  Element.prototype.scrollIntoView = scroll;
+  mount(
+    `/record/${ID}/-/task-added`,
+    modelWith((yaml) => yaml),
+  );
+  const card = screen.getByTestId("scenario-task-added");
+  expect(card).toHaveClass("t-b-scn--addressed");
+  expect(scroll.mock.contexts).toContain(card);
+});
+
+it("keeps the stage following the scenario in view after a filter brings cards back", async () => {
+  // A stub observer: it records what it watches and lets the test report an intersection.
+  const watched = new Set<Element>();
+  let report: ((entries: { isIntersecting: boolean; target: Element }[]) => void) | null = null;
+  const original = window.IntersectionObserver;
+  window.IntersectionObserver = class {
+    constructor(callback: (entries: { isIntersecting: boolean; target: Element }[]) => void) {
+      report = callback;
+    }
+    observe(el: Element) {
+      watched.add(el);
+    }
+    unobserve(el: Element) {
+      watched.delete(el);
+    }
+    disconnect() {
+      watched.clear();
+    }
+    takeRecords() {
+      return [];
+    }
+  } as unknown as typeof IntersectionObserver;
+  const user = userEvent.setup();
+  try {
+    mount(
+      `/record/${ID}`,
+      modelWith((yaml) =>
+        yaml
+          .replace("- id: task-added", "- id: task-added\n      media: task-added.png")
+          .replace(
+            "- id: offline-queue-handoff",
+            "- id: offline-queue-handoff\n      media: offline/handoff.mp4",
+          )
+          // Without its test the handoff is open: a filter can take it away alone.
+          .replace("proves: [offline-queue-handoff]", "proves: [task-added]"),
+      ),
+    );
+    const filter = screen.getByRole("radiogroup", { name: "Filter scenarios" });
+    const before = new Set(document.querySelectorAll("[data-media-scenario]"));
+    // One filter takes a card with a recording away, "all" brings it back as a new element.
+    for (const option of within(filter).getAllByRole("radio")) {
+      await user.click(option);
+      const left = document.querySelectorAll("[data-media-scenario]").length;
+      // The stage stays: at least one card with a recording is still on the page.
+      if (left > 0 && left < before.size) break;
+    }
+    const left = document.querySelectorAll("[data-media-scenario]").length;
+    expect(left).toBeGreaterThan(0);
+    expect(left).toBeLessThan(before.size);
+    await user.click(within(filter).getByRole("radio", { name: "all" }));
+    expect(
+      [...document.querySelectorAll("[data-media-scenario]")].some((c) => !before.has(c)),
+    ).toBe(true);
+    // Every card with a recording now on the page is watched, the remounted ones too.
+    const cards = [...document.querySelectorAll("[data-media-scenario]")];
+    expect(cards.length).toBe(2);
+    await act(async () => {});
+    for (const card of cards) expect(watched.has(card)).toBe(true);
+    const handoff = screen.getByTestId("scenario-offline-queue-handoff");
+    act(() => report?.([{ isIntersecting: true, target: handoff }]));
+    expect(handoff).toHaveClass("t-b-scn--media-active");
+  } finally {
+    window.IntersectionObserver = original;
+  }
+});
+
+/** Runs `body` with modal dialogs and `scrollIntoView`, which jsdom lacks, and restores both. */
+async function withDialogs(body: () => Promise<void>) {
+  const proto = HTMLDialogElement.prototype;
+  const dialog = Object.getOwnPropertyDescriptors(proto);
+  const scroll = Object.getOwnPropertyDescriptor(Element.prototype, "scrollIntoView");
+  Object.defineProperties(proto, {
+    showModal: {
+      configurable: true,
+      value(this: HTMLDialogElement) {
+        this.setAttribute("open", "");
+      },
+    },
+    close: {
+      configurable: true,
+      value(this: HTMLDialogElement) {
+        this.removeAttribute("open");
+      },
+    },
+  });
+  Element.prototype.scrollIntoView = jest.fn();
+  try {
+    await body();
+  } finally {
+    mounted?.unmount();
+    mounted = null;
+    for (const key of ["showModal", "close"] as const) {
+      const original = dialog[key];
+      if (original) Object.defineProperty(proto, key, original);
+      else Reflect.deleteProperty(proto, key);
+    }
+    if (scroll) Object.defineProperty(Element.prototype, "scrollIntoView", scroll);
+    else Reflect.deleteProperty(Element.prototype, "scrollIntoView");
+  }
+}
+
+it("follows a later scenario address after the viewer sent the reader to another one", () =>
+  withDialogs(async () => {
+    const user = userEvent.setup();
+    mount(
+      `/record/${ID}`,
+      modelWith((yaml) =>
+        yaml.replace("- id: task-added", "- id: task-added\n      media: task-added.png"),
+      ),
+    );
+    await user.click(screen.getByRole("button", { name: "Open media of task-added" }));
+    const dialog = within(screen.getByRole("dialog", { name: "Media preview" }));
+    await user.click(
+      within(dialog.getByRole("heading", { name: "task-added" })).getByRole("button"),
+    );
+    expect(screen.getByTestId("scenario-task-added")).toHaveClass("t-b-scn--addressed");
+    act(() => {
+      window.history.pushState(null, "", `/record/${ID}/-/empty-title-rejected`);
+      window.dispatchEvent(new PopStateEvent("popstate"));
+    });
+    expect(screen.getByTestId("scenario-empty-title-rejected")).toHaveClass("t-b-scn--addressed");
+    expect(screen.getByTestId("scenario-task-added")).not.toHaveClass("t-b-scn--addressed");
+  }));
+
+it("chooses a recording from the drawer, the stage and the viewer's controls", () =>
+  withDialogs(async () => {
+    const user = userEvent.setup();
+    mount(
+      `/record/${ID}`,
+      modelWith((yaml) =>
+        yaml
+          .replace("- id: task-added", "- id: task-added\n      media: task-added.png")
+          .replace(
+            "- id: offline-queue-handoff",
+            "- id: offline-queue-handoff\n      media: offline/handoff.mp4",
+          ),
+      ),
+    );
+    const stage = () => document.querySelector(".t-media-stage") as HTMLElement;
+    const staged = () =>
+      within(stage()).getAllByText(/task-added|offline-queue-handoff/)[0].textContent;
+    expect(staged()).toBe("task-added");
+
+    // A still in the drawer under the head chooses its recording for the stage.
+    await user.click(screen.getByRole("button", { name: /2 media/ }));
+    const drawer = screen.getAllByRole("list", { name: "Media" })[0];
+    await user.click(within(drawer).getByRole("button", { name: /offline-queue-handoff/ }));
+    expect(staged()).toBe("offline-queue-handoff");
+    expect(screen.getByTestId("scenario-offline-queue-handoff")).toHaveClass(
+      "t-b-scn--media-active",
+    );
+
+    // So does a still along the stage's foot.
+    const thumbs = stage().querySelector(".t-media-stage__thumbs") as HTMLElement;
+    await user.click(within(thumbs).getByRole("button", { name: /task-added/ }));
+    expect(staged()).toBe("task-added");
+
+    // The stage opens its recording full screen; the viewer's buttons and rail step through.
+    await user.click(within(stage()).getByRole("button", { name: "Full screen" }));
+    const dialog = within(screen.getByRole("dialog", { name: "Media preview" }));
+    const heading = () => dialog.getAllByRole("heading", { level: 2 })[0].textContent;
+    expect(heading()).toContain("task-added");
+    await user.click(dialog.getByRole("button", { name: "Next scenario" }));
+    expect(heading()).toContain("offline-queue-handoff");
+    await user.click(dialog.getByRole("button", { name: "Previous scenario" }));
+    expect(heading()).toContain("task-added");
+    await user.click(dialog.getByRole("button", { name: "offline-queue-handoff" }));
+    expect(heading()).toContain("offline-queue-handoff");
+
+    // The browser's cancel (Escape) closes it, and the stage keeps the last recording shown.
+    act(() => {
+      screen
+        .getByRole("dialog", { name: "Media preview" })
+        .dispatchEvent(new Event("cancel", { cancelable: true }));
+    });
+    expect(screen.queryByRole("dialog", { name: "Media preview" })).toBeNull();
+    expect(staged()).toBe("offline-queue-handoff");
+  }));

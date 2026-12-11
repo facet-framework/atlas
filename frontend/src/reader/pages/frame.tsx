@@ -227,6 +227,7 @@ export function ProductPlace({ ctx }: { ctx: PageContext }) {
     <frame.ProductPage
       cityHeight={prefs.cityHeight}
       cityNames={prefs.cityNames}
+      cityMedia={prefs.cityMedia}
       cityLabels={prefs.cityLabels}
       storeyLens={prefs.storeyLens}
       onStoreyLens={(storeyLens) => writePreferences({ storeyLens })}
@@ -258,6 +259,22 @@ export function ProductPlace({ ctx }: { ctx: PageContext }) {
           ? { ...found, confirmed: scenarioConfirmed(ctx.confirmed, record, scenario) }
           : null;
       }}
+      mediaOf={(record) => {
+        // The recordings the record page shows: the record's own, then its scenarios'.
+        const base = recordOf(ctx.model, record);
+        const full = base ? withDeclarations(ctx.model, base) : null;
+        if (!full) return [];
+        return [
+          ...(full.media
+            ? [{ scenario: null, label: full.label ?? full.slug, media: full.media }]
+            : []),
+          ...full.scenarios.flatMap((x) =>
+            x.media
+              ? [{ scenario: x.id, label: x.label ?? x.id, media: x.media, steps: x.steps }]
+              : [],
+          ),
+        ];
+      }}
       time={time}
       mobile={ctx.mobile}
       driftMeasured={driftMeasured(ctx.model)}
@@ -281,6 +298,7 @@ export function ProductPlace({ ctx }: { ctx: PageContext }) {
           page: 1,
         })
       }
+      onOpenScenario={(id, scenario) => ctx.go(href({ area: "record", id, section: scenario }))}
       onOpenRecord={(id) => ctx.go(record(id))}
       onOpenDomain={(domain) => ctx.go(href({ area: "domain", domain }))}
       onOpenCapability={(domain, capability) =>

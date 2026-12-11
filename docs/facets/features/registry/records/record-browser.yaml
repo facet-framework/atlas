@@ -27,12 +27,20 @@ contract:
         Then the record is found and listed by its label
         And the palette shows the record's id beneath the label
         And opening the hit opens the record at its id
+    - id: count-record-media
+      statement: |
+        Given a feature that declares images or videos on the record or its scenarios
+        When the reader browses the records as a list or a table
+        Then the feature's row names how many videos and images it carries
+        And the table has a sortable media column while any record carries media
 lineage:
   owner:
     team: atlas
   created_at: '2026-11-20'
 verification:
   unit_tests:
+    - id: frontend/src/reader/record-page.spec.tsx::counts a feature's recordings by kind and shows them in the records list
+      proves: [count-record-media]
     - id: frontend/src/reader/record-labels.spec.tsx::finds a record by a word of its label in the team's language and ranks it as a name hit
       proves: [find-records-by-label]
     - id: frontend/src/reader/record-labels.spec.tsx::lists a labelled record by its label and an unlabelled one by its slug

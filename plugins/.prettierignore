@@ -5,3 +5,8 @@ node_modules/
 # turn every regeneration into a formatting failure; the test compares the
 # file as values, so its layout carries no meaning.
 bpmn/src/testdata/order.json
+
+# Wiki pages the editor must write back byte for byte, as authors wrote them
+# (aligned tables, soft wraps, raw HTML). Formatting them would test a
+# different text than the one on disk.
+wiki/src/themes/editor/fixtures/

@@ -2,6 +2,7 @@
  * the app derives these from the Atlas model, stories derive them from fixtures. */
 
 import { type IconName } from "@facet-tools/ui";
+import type { MediaReference } from "../records/RecordMedia";
 
 export type Tone = "ok" | "warn" | "plan" | "bad" | "signal" | "neutral";
 
@@ -27,7 +28,8 @@ export type ContentKindKey =
   | "glossary"
   | "cycles"
   | "read-errors"
-  | "decisions";
+  | "decisions"
+  | "media";
 
 export type ContentGroup = "Registry" | "Evidence" | "Code" | "Context";
 
@@ -356,4 +358,41 @@ export type GrantItem = {
   why: string;
   state: "granted" | "open" | "refuses";
   risk?: "writes" | "reads" | "network";
+};
+
+/** Media ------------------------------------------------------------------- */
+
+/** One recording a feature declares: its own (`scenarioId: null`) or a scenario's. */
+export type MediaEntry = {
+  /** `recordId`, or `recordId#scenarioId` for a scenario's recording. */
+  key: string;
+  recordId: string;
+  recordLabel: string | null;
+  scenarioId: string | null;
+  scenarioLabel: string | null;
+  domain: string;
+  capability: string;
+  media: MediaReference;
+};
+
+/** A record in the media tree: its own recording and its scenarios'. */
+export type MediaTreeRecord = {
+  id: string;
+  label: string | null;
+  own: MediaEntry | null;
+  scenarios: MediaEntry[];
+};
+
+export type MediaTreeCapability = {
+  /** `domain/capability`. */
+  id: string;
+  name: string;
+  records: MediaTreeRecord[];
+  count: number;
+};
+
+export type MediaTreeDomain = {
+  id: string;
+  capabilities: MediaTreeCapability[];
+  count: number;
 };

@@ -20,6 +20,17 @@ contract:
         Given a plugin contributes a chat mode under a built-in mode ID
         When the plugin registers that mode
         Then Atlas refuses the registration
+    - id: plugin-opens-chat-about-its-page
+      statement: |
+        Given a plugin's page is open
+        When the plugin asks the chat to open with a label and a marked passage
+        Then the chat opens with a chip under that label and the passage quoted in the composer
+        And the plugin learns only whether the chat opened
+    - id: ask-refused-elsewhere
+      statement: |
+        Given another page than the plugin's is open
+        When the plugin asks the chat to open
+        Then Atlas refuses the ask and the chat stays closed
 lineage:
   owner:
     team: atlas
@@ -32,5 +43,9 @@ verification:
         into the question
       proves:
         - apply-plugin-guidance
-
-
+    - id: frontend/src/reader/plugin-contributions.spec.tsx::opens the chat about the plugin's page with its chip label and the quoted passage
+      proves: [plugin-opens-chat-about-its-page]
+    - id: frontend/src/reader/plugin-contributions.spec.tsx::is refused while another page is open
+      proves: [ask-refused-elsewhere]
+    - id: frontend/src/plugin/chat-modes.spec.ts::passes a trimmed ask to the shell and refuses without one
+      proves: [plugin-opens-chat-about-its-page]

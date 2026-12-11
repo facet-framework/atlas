@@ -19,7 +19,7 @@ from the archive together.
 For example, on Linux x64:
 
 ```sh
-archive=facet-atlas_0.1.0-rc.8_linux_amd64.tar.gz
+archive=facet-atlas_0.1.0-rc.9_linux_amd64.tar.gz
 grep "  $archive\$" checksums.txt | sha256sum --check
 gh attestation verify "$archive" --repo facet-framework/atlas
 tar -xzf "$archive"
@@ -30,7 +30,7 @@ On macOS use `shasum -a 256 --check` for the checksum. In the extraction
 directory, remove the browser quarantine attribute from all four executables
 with `xattr -dr com.apple.quarantine .` once.
 
-On Windows, compare `(Get-FileHash .\facet-atlas_0.1.0-rc.8_windows_amd64.zip -Algorithm SHA256).Hash`
+On Windows, compare `(Get-FileHash .\facet-atlas_0.1.0-rc.9_windows_amd64.zip -Algorithm SHA256).Hash`
 with its entry in `checksums.txt`, run `gh attestation verify` on that archive,
 extract it with `Expand-Archive`, then run `.\facet.exe --root C:\path\to\project ui`.
 
@@ -69,6 +69,31 @@ Terra and Sol (the model catalogue is `backend/internal/aimodels/models.yaml`); 
 Codex turn that answers and can open the matching Atlas page. When Claude Code
 is signed out, Ask offers only these models and preselects Luna. Your Codex
 account needs access to the model you choose.
+
+### Deleting session files with a conversation
+
+Claude Code keeps every Ask Atlas conversation as a session on the host, under
+`~/.claude/projects/<project>/` (or `$CLAUDE_CONFIG_DIR/projects/<project>/`).
+Deleting a conversation in Atlas removes it from the browser only. To delete
+the session files too, set the following in the project’s `.facetrc.yaml`.
+
+```yaml
+atlas:
+  companion:
+    delete_sessions: true
+```
+
+Atlas then deletes `<session-id>.jsonl` and the `<session-id>/` directory
+beside it from this repository’s Claude Code project directory when you delete
+the conversation. It deletes only a session whose transcript shows the Atlas
+companion working in this repository, never follows a symbolic link, and
+waits up to 5 seconds for a running answer in that session to end; if the
+answer is still running then, the deletion is refused and the files are kept. Codex turns keep no
+session on the host. The setting is off by default; a value other than `true` or
+`false` stops `facet ui`. `facet ui --global` ignores it. When Atlas keeps the
+files, the chat says so and the conversation is still deleted. A conversation
+deleted during its first answer has no session id yet, so its transcript stays
+on the host.
 
 ## Listening address
 

@@ -86,3 +86,65 @@ export function withDefaults(question: string, mode: RegisteredMode | null): str
   if (!mode) return question;
   return `${mode.systemPrompt}\n\n${question}`;
 }
+
+/** What a plugin asks the chat to open with: the chip for the place the reader
+ * is on, under the plugin's own label, and optionally a passage the reader
+ * marked, set into the composer as a quote. */
+export type ChatAsk = {
+  /** The chip's label, e.g. the title of the wiki page that is open. */
+  label: string;
+  /** A passage the reader marked; it becomes a quote at the start of the draft. */
+  quote?: string | null;
+};
+
+/** The shell's answer to an ask: whether the chat opened with it. */
+export type ChatAskListener = (plugin: string, ask: ChatAsk) => boolean;
+
+/** Longest chip label and quote the channel passes on. */
+export const CHAT_ASK_LABEL_MAX = 120;
+export const CHAT_ASK_QUOTE_MAX = 4000;
+
+/**
+ * The host's side of `atlas.chat.ask`: a plugin opens the reader's chat about
+ * the place it shows. The channel is write-only. A plugin hands over a label
+ * and a quote and learns only whether the chat opened; it never reads the
+ * conversation, the draft or the answer, which is why `openSheet` stays
+ * withheld (`verbs.ts`) while this is offered. The shell decides what the ask
+ * may do: it only attaches the chip while the asking plugin's page is open,
+ * and the reader can still remove the chip or the quote before sending.
+ */
+// @facet: customization/contributions/plugin-chat-modes
+// @facet-role: related
+export class ChatAskChannel {
+  private listener: ChatAskListener | null = null;
+
+  /** The shell listens; the returned function stops listening. */
+  listen(listener: ChatAskListener): () => void {
+    this.listener = listener;
+    return () => {
+      if (this.listener === listener) this.listener = null;
+    };
+  }
+
+  /** A plugin's ask, trimmed to the channel's bounds. False without a shell or an answer. */
+  ask(plugin: string, ask: ChatAsk): boolean {
+    const label = String(ask?.label ?? "")
+      .replace(/\s+/g, " ")
+      .trim()
+      .slice(0, CHAT_ASK_LABEL_MAX);
+    if (!label || !this.listener) return false;
+    const quote = String(ask.quote ?? "")
+      .trim()
+      .slice(0, CHAT_ASK_QUOTE_MAX);
+    return this.listener(plugin, quote ? { label, quote } : { label });
+  }
+}
+
+/** The draft with a marked passage quoted ahead of what the reader already typed. */
+export function quotedDraft(quote: string, draft: string): string {
+  const block = quote
+    .split(/\r?\n/)
+    .map((line) => `> ${line}`)
+    .join("\n");
+  return draft.trim() ? `${block}\n\n${draft}` : `${block}\n\n`;
+}

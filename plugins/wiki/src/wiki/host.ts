@@ -337,6 +337,18 @@ export async function editPage(
   );
 }
 
+/**
+ * The prose the host would treat as the body: the file after its head and the
+ * single blank line that belongs to the head. A page without a head is all
+ * body. Only this part is edited; the head is never loaded into the editor and
+ * never sent, so the host keeps it byte for byte.
+ */
+export function editableBody(p: { raw: string; body: string }): string {
+  const hasHead = p.raw !== p.body;
+  if (!hasHead) return p.body;
+  return p.body.replace(/^\r?\n/, "");
+}
+
 /** A short, sortable suffix that differs between two edits. */
 function stamp(): string {
   return Date.now().toString(36);
