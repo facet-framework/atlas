@@ -14,8 +14,11 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
+
+	"github.com/facet-framework/atlas/backend/internal/readerfiles"
 )
 
 func smoke(dir, platform string) error {
@@ -164,10 +167,21 @@ func smokeServer(bin, project string) error {
 	if err != nil {
 		return err
 	}
-	if !strings.Contains(html, "<html") || !strings.Contains(html, "atlas.js") {
-		return errors.New("start page is missing embedded application")
+	if !strings.Contains(html, "<html") {
+		return errors.New("start page is not HTML")
 	}
-	fmt.Println("GET /: 200, HTML with atlas.js")
+	fmt.Println("GET /: 200, HTML")
+	started := time.Now()
+	files, err := readerfiles.Crawl(func(name string) ([]byte, error) {
+		return getSubresource(&client, address, name)
+	})
+	if err != nil {
+		return fmt.Errorf("reader file missing from the archive: %w", err)
+	}
+	if !slices.ContainsFunc(files, func(name string) bool { return strings.HasSuffix(name, ".js") }) {
+		return errors.New("start page loads no script: the embedded reader is missing")
+	}
+	fmt.Printf("GET every file the start page loads, transitively: %d files, 200, %s\n", len(files), time.Since(started).Round(time.Millisecond))
 	repo, err := get("/api/repo/state")
 	if err != nil {
 		return err
@@ -329,4 +343,41 @@ func post(client *http.Client, address, endpoint, token string, body, result any
 		return fmt.Errorf("POST %s: %s", endpoint, resp.Status)
 	}
 	return json.NewDecoder(resp.Body).Decode(result)
+}
+
+// getSubresource fetches a reader file the way the browser does. For any path
+// it has no file for, the server answers a navigation with the index page, so
+// a bare GET of a missing chunk returns 200 and HTML. The browser marks a
+// script or stylesheet request with Sec-Fetch-Dest, which the server answers
+// with 404; the smoke check sends the same header and also requires the
+// content type the browser would execute.
+func getSubresource(client *http.Client, address, name string) ([]byte, error) {
+	endpoint, dest, kind := "/"+name, "", ""
+	switch {
+	case name == readerfiles.Entry:
+		endpoint, dest, kind = "/", "document", "text/html"
+	case strings.HasSuffix(name, ".js"), strings.HasSuffix(name, ".mjs"):
+		dest, kind = "script", "javascript"
+	case strings.HasSuffix(name, ".css"):
+		dest, kind = "style", "text/css"
+	default:
+		dest = "empty"
+	}
+	request, err := http.NewRequest(http.MethodGet, address+endpoint, nil)
+	if err != nil {
+		return nil, err
+	}
+	request.Header.Set("Sec-Fetch-Dest", dest)
+	resp, err := client.Do(request)
+	if err != nil {
+		return nil, err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return nil, fmt.Errorf("GET %s: %s", endpoint, resp.Status)
+	}
+	if contentType := resp.Header.Get("Content-Type"); kind != "" && !strings.Contains(contentType, kind) {
+		return nil, fmt.Errorf("GET %s: Content-Type %q, want %s", endpoint, contentType, kind)
+	}
+	return io.ReadAll(resp.Body)
 }

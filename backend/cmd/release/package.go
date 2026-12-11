@@ -9,6 +9,8 @@ import (
 	"slices"
 	"strings"
 	"time"
+
+	"github.com/facet-framework/atlas/backend/internal/readerfiles"
 )
 
 type inventory struct {
@@ -69,11 +71,12 @@ func releaseInputs(version, platform string) (manifest, inventory, error) {
 	if status != "" {
 		return info, licenses, errors.New("release packaging requires a clean checkout")
 	}
-	for _, asset := range []string{"index.html", "atlas.js", "atlas.css", "theme-init.js"} {
-		stat, err := os.Stat(filepath.Join("backend", "server", "assets", asset))
-		if err != nil || !stat.Mode().IsRegular() {
-			return info, licenses, fmt.Errorf("missing embedded browser asset: %s", asset)
-		}
+	// The reader is complete when every file its index page loads, directly or
+	// through an import, is present; the bundler names its chunks by content
+	// hash, so no list of names written here would stay true.
+	assets := os.DirFS(filepath.Join("backend", "server", "assets"))
+	if _, err := readerfiles.Crawl(func(name string) ([]byte, error) { return fs.ReadFile(assets, name) }); err != nil {
+		return info, licenses, fmt.Errorf("incomplete embedded browser: %w", err)
 	}
 	if err := readJSON("THIRD_PARTY.json", &licenses); err != nil {
 		return info, licenses, err
