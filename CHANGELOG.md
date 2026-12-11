@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.0-rc.10
+
+Tenth release candidate: Atlas on FACET Core 0.1.0-rc.9.
+
+- Atlas is built on FACET Core 0.1.0-rc.9.
+
 ## 0.1.0-rc.9
 
 Ninth release candidate: Ask Atlas session folders, record media, a wiki with Book and Panes layouts and in-place editing, security update.
@@ -17,7 +23,6 @@ Ninth release candidate: Ask Atlas session folders, record media, a wiki with Bo
 - The wiki plugin shows wiki pages in two layouts, Book and Panes, chosen in the wiki bar ("Layout") or in the wiki settings. Book sets the article in large type, with records, terms and links in the margin beside the sentence that names them and a fixed table of contents of the current page on the left. In Panes, a link opens its target page as a column beside the current one and a record opens as a column of its own; older columns fold into spines and the table of contents follows the scroll. Switching keeps the page and the reading position.
 - A wiki page can be edited in place with a block editor that loads when the editor opens. Each block is drawn where and at the size of the reading view, so "Edit" does not move the page. Saving writes only the body and keeps the front matter byte for byte. Unchanged blocks are written back byte for byte, so a one-word change is one line in the commit, and CRLF, LF and mixed line endings stay as they are. Content the editor cannot carry without loss, such as images, HTML, footnotes, reference links, aligned tables, links with a title, strikethrough, task items and thematic breaks, stays a raw block that is edited in the Markdown view. A save that would drop a link, an image or an embed the reader did not delete writes nothing and says what would be lost. "Save" is unavailable without a change and says why. "New page" uses the same editor. A "Link" button picks a page, record, scenario or term, and the slash group "Atlas", `[[` and `@` insert links.
 - "Ask" on a wiki page opens the Atlas chat with the page as a chip, and "Ask about this" quotes a passage. Wiki search is an icon button (Cmd+K, `/`) and weights title, path and tags before the excerpt. Long page lists are limited and unfold with "All n"; the directory and the bar jump to a page by keyboard. A numbered list directly after bullet points, or the reverse, is a list of its own, as in CommonMark.
-
 ### Security
 
 - Release binaries are built with Go 1.27.5, which fixes GO-2026-7052 and GO-2026-7051 in `net/http` and its HTTP/2 code, GO-2026-7049 in `net/http`, and GO-2026-7038 in `encoding/json`, and all earlier standard library advisories.

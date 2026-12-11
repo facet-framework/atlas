@@ -101,7 +101,7 @@ differs there.
 Keep Atlas capability records in `docs/facets`. Add `@facet:` and
 `@facet-role:` comments at the implementing symbols for active records.
 When behavior changes, update its record and any affected anchors in the same
-change. Run `npx --yes facet-framework@0.1.0-rc.8 lint` from the repository
+change. Run `npx --yes facet-framework@0.1.0-rc.9 lint` from the repository
 root and fix any errors before submitting.
 
 

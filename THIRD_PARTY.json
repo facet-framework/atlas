@@ -565,16 +565,16 @@
     {
       "ecosystem": "Go",
       "name": "github.com/facet-framework/core",
-      "version": "v0.1.0-rc.8",
+      "version": "v0.1.0-rc.9",
       "license": "Apache-2.0",
       "role": "compiled in the backend build",
       "license_files": [
         {
-          "path": "THIRD_PARTY_LICENSES/go/github.com%2Ffacet-framework%2Fcore@v0.1.0-rc.8/NOTICE",
+          "path": "THIRD_PARTY_LICENSES/go/github.com%2Ffacet-framework%2Fcore@v0.1.0-rc.9/NOTICE",
           "sha256": "e7b3de7e70619bfb8093b8ad4fb92879fbf6c116d324c76f4f4eb6c4f73fd3c1"
         },
         {
-          "path": "THIRD_PARTY_LICENSES/go/github.com%2Ffacet-framework%2Fcore@v0.1.0-rc.8/LICENSE",
+          "path": "THIRD_PARTY_LICENSES/go/github.com%2Ffacet-framework%2Fcore@v0.1.0-rc.9/LICENSE",
           "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30"
         }
       ]
