@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.1.0-rc.11
+
+Eleventh release candidate: the reader opens again from the release archives.
+
+### Fixed
+
+- The release archives include every file the reader loads; 0.1.0-rc.9 and 0.1.0-rc.10 opened to a blank page.
+
 ## 0.1.0-rc.10
 
 Tenth release candidate: Atlas on FACET Core 0.1.0-rc.9.

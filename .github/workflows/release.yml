@@ -80,11 +80,8 @@ jobs:
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: reader
-          path: |
-            backend/server/assets/index.html
-            backend/server/assets/atlas.js
-            backend/server/assets/atlas.css
-            backend/server/assets/theme-init.js
+          # The whole directory: the bundler adds chunks named by content hash.
+          path: backend/server/assets/
           if-no-files-found: error
           retention-days: 7
   native:

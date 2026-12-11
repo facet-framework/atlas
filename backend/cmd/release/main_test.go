@@ -75,13 +75,31 @@ func TestReleaseRequiresCleanCheckoutAndEmbeddedAssets(t *testing.T) {
 		}
 	}
 	check("clean checkout")
-	if _, err := output(nil, "git", "add", "frontend/package.json"); err != nil {
+	if err := os.WriteFile(".gitignore", []byte("/backend/server/assets/\n"), 0644); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := output(nil, "git", "add", "frontend/package.json", ".gitignore"); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := output(nil, "git", "-c", "user.name=Atlas", "-c", "user.email=atlas@example.invalid", "commit", "-qm", "Add release fixture"); err != nil {
 		t.Fatal(err)
 	}
-	check("missing embedded browser asset")
+	check("incomplete embedded browser: index.html")
+	// A chunk the entry module imports but the assets lack is what left a
+	// release with a blank page.
+	assets := filepath.Join("backend", "server", "assets")
+	if err := os.MkdirAll(assets, 0755); err != nil {
+		t.Fatal(err)
+	}
+	for name, content := range map[string]string{
+		"index.html": `<script type="module" src="/atlas.js"></script>`,
+		"atlas.js":   `import{a}from"./chunk-AAAAAAAA.js";`,
+	} {
+		if err := os.WriteFile(filepath.Join(assets, name), []byte(content), 0644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	check("chunk-AAAAAAAA.js, referenced by atlas.js")
 }
 
 func writeReleaseSource(t *testing.T, version string) {
