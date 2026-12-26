@@ -10,8 +10,8 @@ require (
 	github.com/modelcontextprotocol/go-sdk v1.9.0
 	github.com/spf13/cobra v1.10.2
 	github.com/yuin/goldmark v1.8.7
-	golang.org/x/net v0.63.0
-	golang.org/x/text v0.44.0
+	golang.org/x/net v0.65.0
+	golang.org/x/text v0.45.0
 	gopkg.in/yaml.v3 v3.0.1
 )
 
@@ -22,8 +22,8 @@ require (
 )
 
 require (
-	github.com/JohannesKaufmann/dom v0.3.1 // indirect
-	github.com/JohannesKaufmann/html-to-markdown/v2 v2.5.2
+	github.com/JohannesKaufmann/dom v0.3.2 // indirect
+	github.com/JohannesKaufmann/html-to-markdown/v2 v2.5.3
 	github.com/boyter/gocodewalker v1.5.1 // indirect
 	github.com/cucumber/gherkin/go/v41 v41.0.0 // indirect
 	github.com/cucumber/messages/go/v33 v33.0.4 // indirect
@@ -40,6 +40,6 @@ require (
 	github.com/yosida95/uritemplate/v3 v3.0.2 // indirect
 	golang.org/x/oauth2 v0.35.0 // indirect
 	golang.org/x/sync v0.25.0 // indirect
-	golang.org/x/sys v0.50.0 // indirect
-	golang.org/x/term v0.48.0 // indirect
+	golang.org/x/sys v0.51.0 // indirect
+	golang.org/x/term v0.49.0 // indirect
 )
